@@ -21,12 +21,21 @@
   .seat { padding: 2px 12px; border-radius: 99px; background: #0b0705a8; font-size: 15px; white-space: nowrap; transition: box-shadow .25s; }
   .seat.turn { box-shadow: 0 0 0 2px var(--brass), 0 0 18px #d8ad5f88; }
   .seat b { color: var(--brass); }
-  .pick { pointer-events: auto; width: 170px; height: 190px; padding: 0; border: 0; border-radius: 14px; background: none; font-size: 18px; text-shadow: 0 1px 3px #000, 0 0 14px #000; }
-  .pick span { position: absolute; top: 158px; left: -20px; right: -20px; line-height: 1.2; }
-  .pick small { display: block; font-size: 13.5px; opacity: .8; }
-  @media (max-aspect-ratio: 4/5) { .pick { width: 140px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; } .pick small { font-size: 12px; } }
+  .seat small { opacity: .75; }
+  .pick { pointer-events: auto; width: 23.6vh; height: 26.4vh; padding: 0; border: 0; border-radius: 14px; background: none; font-size: max(12px, 2.5vh); text-shadow: 0 1px 3px #000, 0 0 14px #000; }
+  .pick span { position: absolute; top: 22vh; left: -2.6vh; right: -2.6vh; line-height: 1.2; }
+  .pick small { display: block; font-size: 1.85vh; opacity: .8; }
+  @media (max-height: 560px) { .pick small { display: none; } }
+  @media (max-aspect-ratio: 4/5) { .pick { width: 176px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; left: 0; right: 0; } .pick small { font-size: 12px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
-  #say { position: fixed; left: 0; right: 0; bottom: 33%; margin: 0; text-align: center; pointer-events: none; font-style: italic; text-shadow: 0 1px 4px #000, 0 0 12px #000; }
+  #tray { position: fixed; left: 0; right: 0; bottom: 30%; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
+  #say { margin: 0 10px; padding: 3px 16px; border-radius: 99px; background: #0b0705b0; text-align: center; font-style: italic; }
+  #say:empty { visibility: hidden; }
+  #acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 10px; }
+  #acts button { pointer-events: auto; min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; color: var(--ink); background: linear-gradient(#f0d59a, #b98a3e); box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 3px #6b471c66, 0 4px 10px #0008; }
+  #acts button:active { transform: translateY(1px); }
+  #acts .small { min-width: 44px; padding: 0 10px; font-size: 20px; }
+  @media (max-aspect-ratio: 4/5) { #tray { bottom: 29%; } }
   #bar { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
   #bar:hover, #bar:focus-within { opacity: 1; }
   #bar button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #0b070599; font-size: 19px; }
@@ -37,13 +46,19 @@
   dialog h2 { margin: 0 0 4px; font-size: 27px; font-weight: 600; }
   dialog p { margin: 0 0 18px; }
   dialog button { display: block; width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid #2b1a1055; border-radius: 4px; background: none; }
+  dialog label { display: grid; gap: 2px; margin-bottom: 10px; font-size: 15px; }
+  dialog input:not([type=checkbox]), dialog select { font: inherit; font-size: 17px; min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 10px; border: 1px solid #2b1a1055; border-radius: 4px; background: #fffaf0; color: inherit; }
+  dialog .check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+  dialog .check input { width: 20px; height: 20px; accent-color: #6a1018; }
+  dialog .qr { display: block; width: 168px; margin: 0 auto 12px; image-rendering: pixelated; border-radius: 4px; }
+  dialog ul { margin: 0 0 6px; padding: 0; list-style: none; columns: 2; }
   dialog .main { background: #6a1018; border-color: #6a1018; color: #fff6e2; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
 <main id="pins" aria-label="Card table"></main>
-<p id="say" role="status"></p>
+<div id="tray"><p id="say" role="status"></p><div id="acts"></div></div>
 <div id="moves" role="group" aria-label="Cards you can play"></div>
 <nav id="bar" aria-label="Table">
   <button id="menu" aria-label="Menu" hidden>☰</button>

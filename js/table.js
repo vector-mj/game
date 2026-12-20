@@ -184,7 +184,7 @@ function send(b, pose, delay) {
 }
 
 // zones: [{ id, cards: [face | null], pose: i => pose, from?: i => zoneId }]
-// A null is a card we can't see. When a hidden card is revealed, `from` says whose hand it left.
+// A null is a card we can't see. `from` says which zone a card that is new to this one came from.
 let current = [];
 export function arrange(zones, { stagger = 0 } = {}) {
   current = zones;
@@ -194,8 +194,8 @@ export function arrange(zones, { stagger = 0 } = {}) {
   const claim = (slot, b) => { if (b && free.delete(b)) slot.b = b; };
   const find = test => { for (const b of free) if (test(b)) return b; };
   for (const s of slots) if (s.face !== null) claim(s, byFace.get(s.face));
-  for (const s of slots) if (!s.b && s.face !== null && s.z.from) claim(s, find(b => b.zone === s.z.from(s.i)));
   for (const s of slots) if (!s.b) claim(s, find(b => b.zone === s.z.id && b.face === null));
+  for (const s of slots) if (!s.b && s.z.from) claim(s, find(b => b.zone === s.z.from(s.i)));
   for (const s of slots) if (!s.b) {
     s.b = find(b => b.zone === 'stock') ?? find(() => true) ?? newBody();
     free.delete(s.b);
@@ -206,7 +206,7 @@ export function arrange(zones, { stagger = 0 } = {}) {
     b.face = face;
     if (face !== null) b.shown = face;
     b.zone = z.id;
-    b.up = false;
+    if (moved) b.up = false;
     send(b, z.pose(i), moved ? n++ * stagger : 0);
   }
   for (const b of free) bodies.splice(bodies.indexOf(b), 1);
@@ -260,6 +260,16 @@ export function won(ours, i) {
 export const stack = (x, z, i, s = 1) => ({
   s, p: new V3(x + jitter(i) * .012, .004 + i * .0042 * s, z + jitter(i + 70) * .012),
   q: turn(Y, jitter(i + 30) * .03).multiply(turn(Z, Math.PI)),
+});
+
+// A face-up row on the felt; slots may be fractional to leave gaps.
+export const row = (slot, n, z, s = 1) => ({
+  s, p: new V3((slot - (n - 1) / 2) * Math.min(.42 * s, reachX() * 1.8 / n), .012 + slot * .005, z), q: turn(Y, jitter(slot) * .05),
+});
+// An untidy face-down pile in the middle.
+export const heap = (x, z, i, s = 1) => ({
+  s, p: new V3(x + jitter(i * 3) * .7, .006 + i * .0045 * s, z + jitter(i * 5 + 1) * .5),
+  q: turn(Y, jitter(i * 7 + 2) * 2.4).multiply(turn(Z, Math.PI)),
 });
 
 export const faceUp = (x, z, i, seed, s = 1) => ({ s, p: new V3(x, .006 + i * .0042 * s, z), q: turn(Y, jitter(seed) * .5) });
@@ -319,16 +329,17 @@ export function score(lines) { // [[name, value], ...] or null to put the pad aw
     pad.material.map = drawn(400, 320, (g, w, h) => {
       g.fillStyle = '#f3ead2'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#9fb6c4'; g.lineWidth = 2;
-      for (let y = 86; y < h; y += 74) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-      g.fillStyle = '#26304f'; g.font = 'italic 58px "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
-      lines.slice(0, 4).forEach(([name, value], i) => {
-        const y = 72 + i * 74;
+      const gap = h / Math.max(4.3, lines.length + .3);
+      for (let y = gap * 1.16; y < h; y += gap) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      g.fillStyle = '#26304f'; g.font = `italic ${gap * .78}px "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive`;
+      lines.forEach(([name, value], i) => {
+        const y = gap * (i + .97);
         g.textAlign = 'left'; g.fillText(name, 22, y, 280);
         g.textAlign = 'right'; g.fillText(value, w - 22, y);
       });
     });
     pad.material.needsUpdate = true;
-    pad.position.set(portrait ? -1.6 : -3, .03, portrait ? 2.2 : 1.7);
+    pad.position.set(portrait ? -1.65 : -3, .03, portrait ? 1.95 : 1.7);
     pad.rotation.y = .12;
   }
   wake();
@@ -429,10 +440,11 @@ function frame(now) {
 const landed = [];
 export const settled = () => new Promise(done => { landed.push(done); wake(); }); // resolves when nothing is moving
 
-// ---------- touch and mouse: cards in zone "me" can be tapped, or dragged onto the table ----------
+// ---------- touch and mouse: your cards can be tapped or dragged onto the table; "hot" zones can be tapped ----------
 export const on = { tap() {}, drop() {}, resize() {} };
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-let hovered = null, grab = null;
+let hovered = null, grab = null, hotZones = new Set();
+export const hot = zones => { hotZones = new Set(zones); };
 function aim(e) {
   mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
   ray.setFromCamera(mouse, camera);
@@ -440,7 +452,7 @@ function aim(e) {
 function pick(e) {
   aim(e);
   const hit = ray.intersectObject(cards)[0], b = hit && bodies[hit.instanceId];
-  return b?.zone === 'me' ? b : null;
+  return b && (b.zone === 'me' || hotZones.has(b.zone)) ? b : null;
 }
 canvas.addEventListener('pointerdown', e => {
   const b = pick(e);
@@ -451,10 +463,11 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (!grab) {
     const b = e.pointerType === 'mouse' ? pick(e) : null;
-    canvas.style.cursor = b ? 'grab' : '';
+    canvas.style.cursor = !b ? '' : b.zone === 'me' ? 'grab' : 'pointer';
     if (b !== hovered) { hovered = b; wake(); }
     return;
   }
+  if (grab.b.zone !== 'me') return;
   if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 9) return;
   grab.moved = true;
   aim(e);
@@ -471,7 +484,7 @@ function release(e) {
   grab = null;
   hovered = null;
   if (e.type === 'pointercancel') return relayout();
-  if (!moved) return on.tap(b.face, e.pointerType);
+  if (!moved) return on.tap(b.face, e.pointerType, b.zone);
   if (e.clientY > innerHeight * .68 || !on.drop(b.face)) relayout();
 }
 canvas.addEventListener('pointerup', release);

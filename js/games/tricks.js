@@ -63,9 +63,12 @@ export function moves(s, seat) {
   return (follow.length ? follow : hand).map(card => ({ t: 'play', card }));
 }
 
+export const same = (a, b) => ['t', 'card', 'suit', 'from', 'to'].every(k => a?.[k] === b?.[k]);
+export const legal = (s, seat, m) => moves(s, seat).some(x => same(x, m));
+
 // Moves arrive from other people's browsers, so anything not in moves() is rejected.
 export function apply(s, seat, m, rng) {
-  if (!moves(s, seat).some(x => x.t === m?.t && x.card === m.card && x.suit === m.suit)) throw Error('illegal move');
+  if (!legal(s, seat, m)) throw Error('illegal move');
   if (m.t === 'next') return deal(s, rng);
   if (m.t === 'trump') {
     s.trump = m.suit;
@@ -83,7 +86,7 @@ export function apply(s, seat, m, rng) {
 
 function endTrick(s) {
   const { seat } = winning(s), team = seat % 2, callerTeam = s.caller % 2;
-  s.last = { trick: s.trick, winner: seat };
+  s.last = { n: s.round * 100 + s.played.length, trick: s.trick, winner: seat };
   s.piles[team].push(...s.trick.map(t => t.card));
   s.trick = [];
   s.turn = seat;
