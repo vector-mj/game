@@ -1,8 +1,9 @@
-// The notepad for tic-tac-toe, and for dots and boxes: a page with a hand-drawn grid or dots, and a coloured pencil for every player that really draws.
+// The notepad for the paper games: a page with a hand-drawn grid, with dots, or empty to draw on, and a coloured pencil for every player that really draws.
 import * as THREE from '../vendor/three.js';
 import { scene, canvas, ticks, wake, snap, drawn, calm, isPortrait, cast } from './table.js';
 import { on } from './goban.js';
 import { sides, ends } from './games/dots.js';
+import { COLORS, RUBBER, SIZES } from './games/sketch.js';
 
 const W = 4.2, D = 4.5, TOP = .1, PX = 1024, PY = Math.round(PX * D / W), UNIT = W / PX, GRID = 940; // the page in table units, and in pixels
 const shake = n => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x) - .5; };
@@ -89,12 +90,13 @@ const loose = add(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), old);
 
 const THIN = .07, wood = new THREE.MeshPhysicalMaterial({ color: 0xd9b27c, roughness: .8 });
 const parts = [[.07, .07, 1.7, 6, 1.13], [.07, .022, .2, 6, .18], [.022, .004, .08, 8, .04]].map(([a, b, h, n, y]) => new THREE.CylinderGeometry(a, b, h, n).translate(0, y, 0));
-const pencils = SHAPES.map(([, color]) => { // the tip is at the origin
+const pencils = [...SHAPES, ['any', '#26262c']].map(([, color]) => { // the tip is at the origin. The last one takes the colour of whoever draws a picture
   const p = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color, roughness: .4, clearcoat: .6, clearcoatRoughness: .3 });
   parts.forEach((shape, i) => add(shape, i === 1 ? wood : paint, p));
   group.add(p);
-  return p;
+  return Object.assign(p, { paint });
 });
+const crayon = pencils.pop();
 
 // ---------- what's on the page ----------
 const REACH = .24, GAP = .07, TEAR = .55;
@@ -132,7 +134,14 @@ function drawingPose(home, flat) { // where the pencil that's drawing is now, an
   const t = Math.min(1, (clock - start) / (finish - start));
   return [hop(from, home, t, .5), WRITING.clone().lerp(flat, t).normalize()];
 }
+function tear() { // the old page flies off
+  loose.visible = slide < 1;
+  loose.position.set(-9 * slide * slide, TOP + .01 + Math.sin(Math.PI * slide) * .8, slide * .6);
+  loose.rotation.z = slide * .5;
+}
 function draw() {
+  crayon.visible = !!spec.ops && !spec.mine;
+  if (spec.ops) return drawSketch();
   page.drawImage(still.canvas, 0, 0);
   for (const s of fresh) if (clock > s.start) pencil(page, s, Math.min(1, (clock - s.start) / (s.end - s.start)));
   const at = can?.has(hover) ? hover : can?.has(picked) ? picked : -1;
@@ -142,9 +151,7 @@ function draw() {
   });
   page.drawImage(grain.canvas, 0, 0);
   face.map.needsUpdate = true;
-  loose.visible = slide < 1;
-  loose.position.set(-9 * slide * slide, TOP + .01 + Math.sin(Math.PI * slide) * .8, slide * .6);
-  loose.rotation.z = slide * .5;
+  tear();
   const artist = clock < finish ? (spec.lines ?? spec.cells)[spec.last] - 1 : -1;
   pencils.forEach((p, i) => {
     p.visible = spec.at ? i === 0 : i < spec.players;
@@ -158,7 +165,8 @@ function draw() {
 // { size, cells, last, line, round, players, at: [x, z], scale, lines, pace } or null to put it away. With lines, it's dots and boxes
 const used = s => (s.lines ?? s.cells).some(Boolean);
 function setBoard(next) {
-  const before = spec?.at ? null : spec, newPage = before && (before.round !== next?.round || (used(before) && !used(next)));
+  if (next?.ops) return setSketch(next);
+  const before = spec?.at || spec?.ops ? null : spec, newPage = before && (before.round !== next?.round || (used(before) && !used(next)));
   group.visible = !!next;
   spec = next;
   if (!next) return wake();
@@ -199,6 +207,7 @@ function setBoard(next) {
   wake();
 }
 ticks.push(dt => {
+  if (spec?.ops) return sketching(dt);
   if (!spec || (clock >= finish && slide >= 1)) return false;
   if (slide < 1) {
     if (!slide) snap(.3, 2600);
@@ -210,6 +219,130 @@ ticks.push(dt => {
   draw();
   return clock < finish || slide < 1;
 });
+
+// ---------- an empty page to draw a picture on ----------
+// spec: { ops, round, mine }. ops is a list that only grows; see games/sketch.js for what's in it. Your own lines appear at once, other people's as if they were drawn now.
+const ink = sheet(), tool = { color: 0, size: 1 };
+let strokes = [], read = [0, 0], rush = false, rested = 1, tip = null; // read: how far we are in ops. rested: how long since the last line moved
+const thick = ({ color, size }) => SIZES[size] * (color === RUBBER ? 2.4 : 1);
+function closeLine(g, s) { // from the last of those middles to the last point. It's not part of the line while that still goes on, or corners would get spikes
+  const d = s?.dots;
+  if (!(d?.length > 2)) return;
+  g.globalCompositeOperation = s.color === RUBBER ? 'destination-out' : 'source-over';
+  g.globalAlpha = 1;
+  g.strokeStyle = COLORS[s.color] ?? '#000';
+  g.lineCap = 'round';
+  g.lineWidth = thick(s);
+  g.beginPath();
+  g.moveTo((d.at(-4) + d.at(-2)) / 2, (d.at(-3) + d.at(-1)) / 2);
+  g.lineTo(d.at(-2), d.at(-1));
+  g.stroke();
+}
+function paint({ color, size, dots }, from = 0) { // smoothly through the middle between each two points
+  const wide = thick({ color, size }), n = dots.length / 2, x = i => dots[Math.max(0, i) * 2], y = i => dots[Math.max(0, i) * 2 + 1], mid = (f, i) => (f(i) + f(i - 1)) / 2;
+  ink.globalCompositeOperation = color === RUBBER ? 'destination-out' : 'source-over';
+  ink.strokeStyle = ink.fillStyle = COLORS[color] ?? '#000';
+  ink.lineCap = ink.lineJoin = 'round';
+  ink.lineWidth = wide;
+  ink.beginPath();
+  if (n === 1) { ink.arc(dots[0], dots[1], wide / 2, 0, 7); return ink.fill(); }
+  const first = Math.max(1, from);
+  ink.moveTo(first > 1 ? mid(x, first - 1) : x(0), first > 1 ? mid(y, first - 1) : y(0));
+  for (let i = first; i < n; i++) ink.quadraticCurveTo(x(i - 1), y(i - 1), mid(x, i), mid(y, i));
+  ink.stroke();
+}
+function repaint() {
+  ink.globalCompositeOperation = 'source-over';
+  ink.clearRect(0, 0, PX, PY);
+  strokes.slice(strokes.findLastIndex(s => s.wipe) + 1).forEach(s => { paint(s); closeLine(ink, s); });
+}
+function follow(most) { // reads on in ops, for at most this many points
+  for (; read[0] < spec.ops.length && most > 0; read = [read[0] + 1, 0]) {
+    const [kind, ...n] = spec.ops[read[0]];
+    if (kind === 'u' || kind === 'c') { if (kind === 'u') strokes.pop(); else strokes.push({ wipe: true }); repaint(); continue; }
+    const spots = kind === 's' ? n.slice(2) : n, left = spots.slice(read[1]), part = left.slice(0, Math.max(1, Math.ceil(most)) * 2);
+    if (kind === 's' && !read[1]) { closeLine(ink, strokes.at(-1)); strokes.push({ color: n[0], size: n[1], dots: [] }); }
+    const now = strokes.at(-1);
+    if (!now?.dots) continue;
+    const had = now.dots.length / 2;
+    now.dots.push(...part);
+    paint(now, had);
+    most -= part.length / 2;
+    [tip, rested] = [part.slice(-2), 0];
+    crayon.paint.color.set(COLORS[now.color] ?? '#f2a0a0');
+    if (part.length < left.length) { read[1] += part.length; return; }
+  }
+}
+const unread = () => spec.ops.slice(read[0]).reduce((sum, op) => sum + op.length / 2, -read[1] / 2);
+function drawSketch() {
+  const last = strokes.at(-1);
+  if (last?.color === RUBBER) closeLine(ink, last);
+  for (const { canvas } of [blank, ink]) page.drawImage(canvas, 0, 0);
+  if (last?.color !== RUBBER) closeLine(page, last);
+  page.drawImage(grain.canvas, 0, 0);
+  face.map.needsUpdate = true;
+  tear();
+}
+function setSketch(next) {
+  const before = spec?.ops ? spec : null, same = before?.ops === next.ops;
+  group.visible = true;
+  pencils.forEach(p => { p.visible = false; });
+  spec = next;
+  if (!same) {
+    slide = before && before.round !== next.round && !calm ? 0 : 1;
+    if (!slide) { torn.drawImage(page.canvas, 0, 0); old.map.needsUpdate = true; }
+    [strokes, read, rush, clock, finish, fresh] = [[], [0, 0], true, 0, 0, []];
+    repaint();
+  }
+  group.position.set(0, 0, 0);
+  group.scale.setScalar(1);
+  canvas.style.cursor = next.mine ? 'crosshair' : '';
+  if (!next.mine) down = null;
+  draw();
+  wake();
+}
+const lying = [new V(2.4, THIN, 1), new V(-.1, 0, -1).normalize()];
+function sketching(dt) {
+  const left = unread();
+  if (left > 0) {
+    follow(rush || spec.mine ? Infinity : Math.max(1, left * Math.min(1, dt / .11)));
+    if (!spec.mine && (scratch += dt) > .05) { scratch = 0; snap(.05, 3600); }
+  }
+  rush = false;
+  rested += dt;
+  if (slide < 1) { if (!slide) snap(.3, 2600); slide = Math.min(1, slide + dt / TEAR); }
+  const [spot, lean] = tip && rested < .7 ? [onPage(tip), WRITING] : lying, near = calm ? 1 : 1 - Math.exp(-dt * 22);
+  crayon.position.lerp(spot, near);
+  crayon.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(UP, lean), near);
+  drawSketch();
+  return left > 0 || slide < 1 || rested < .7 || (!spec.mine && crayon.position.distanceTo(spot) > .01);
+}
+let down = null; // the line you're drawing: null, or { last: [x, y] }, where last is null while you're off the page
+function spotsOf(e) {
+  return (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]).map(c => {
+    cast(c, ray);
+    return ray.ray.intersectPlane(plane, hit) && [Math.round(hit.x / UNIT + PX / 2), Math.round(hit.z / UNIT + PY / 2)];
+  }).map(p => p && p[0] >= 0 && p[1] >= 0 && p[0] <= PX && p[1] <= PY ? p : null);
+}
+function move(e) {
+  for (const p of spotsOf(e)) {
+    if (p && down.last && Math.hypot(p[0] - down.last[0], p[1] - down.last[1]) < 3) continue;
+    if (p) on.ink(down.last ? ['m', ...p] : ['s', tool.color, tool.size, ...p]);
+    down.last = p;
+  }
+  wake();
+}
+canvas.addEventListener('pointerdown', e => {
+  if (!spec?.mine || down || e.button) return;
+  canvas.setPointerCapture(e.pointerId);
+  down = { last: null, id: e.pointerId };
+  move(e);
+});
+canvas.addEventListener('pointermove', e => {
+  if (spec?.mine) canvas.style.cursor = 'crosshair';
+  if (down && spec?.mine && e.pointerId === down.id) move(e);
+});
+for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, e => { if (e.pointerId === down?.id) down = null; });
 
 // ---------- choosing a square ----------
 let can = null, who = 0, picked = -1, hover = -1;
@@ -245,4 +378,4 @@ canvas.addEventListener('pointerup', e => {
   if (e.pointerType !== 'mouse') hover = -1; // a finger doesn't stay over the page
   if (can?.has(at)) on.point(at, e.pointerType === 'mouse');
 });
-export const paper = { setBoard, aim };
+export const paper = { setBoard, aim, tool, wake };

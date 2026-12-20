@@ -10,6 +10,7 @@ import * as Go from './js/games/go.js';
 import * as Othello from './js/games/othello.js';
 import * as Tic from './js/games/tictactoe.js';
 import * as Dots from './js/games/dots.js';
+import * as Sketch from './js/games/sketch.js';
 import * as Spy from './js/games/spy.js';
 import * as Chess from './js/games/chess.js';
 import { think as chessThink } from './js/games/chess-bot.js';
@@ -434,11 +435,70 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const s = Dots.setup('dots', undefined, 2, { size: 3 + k % 2 }), { size } = s.rules;
     while (s.phase === 'play') {
       const { at } = Dots.bot({ ...s, rules: { size, level: 'hard' } }, s.turn), open = s.lines.filter(c => !c).length;
-      if (open < 15) { checked++; assert.equal(worth(size, s.lines, at), best(size, s.lines), `${size}: ${s.lines}, not ${at}`); }
+      if (open < 15) { checked++; assert(worth(size, s.lines, at) === best(size, s.lines), `${size}: ${s.lines}, not ${at}`); }
       Dots.apply(s, s.turn, Dots.bot({ ...s, rules: { size, level: k % 3 ? 'normal' : 'hard' } }, s.turn));
     }
   }
   console.log(`dots and boxes: rules ok; hard beat normal ${hard}/40, normal beat easy ${normal}/40, hard won ${four}/40 against three; ${checked} last moves all perfect`);
+}
+// Draw and Guess: the word stays secret, points and hints follow the clock, whoever is gone holds nobody up, and no bad line gets onto the page.
+{
+  const all = Object.values(Sketch.WORDS).flat(), real = Date.now;
+  let now = 1e12;
+  Date.now = () => now;
+  try {
+    assert.equal(new Set(all).size, all.length);
+    for (const w of all) { assert(/^[A-Z][A-Za-z -]{2,24}(\/[A-Z][A-Za-z -]+)*$/.test(w), w); for (const n of w.split('/')) assert.equal(Sketch.judge(n, w), 'right'); }
+    const sure = new Map(all.flatMap(w => w.split('/').map(n => [n, w])));
+    for (const [n, w] of sure) for (const other of all) if (other !== w) assert.notEqual(Sketch.judge(n, other), 'right', `${n} counts for ${other}`);
+    assert.deepEqual(['  The ICE-cream ', 'a bike', 'cats', 'elefant', 'hosre', 'cot', 'dog'].map((t, i) => Sketch.judge(t, ['Ice cream', 'Bicycle/Bike', 'Cat', 'Elephant', 'Horse', 'Cat', 'Cat'][i])), ['right', 'right', 'right', 'near', 'near', 'wrong', 'wrong']);
+    const tick = s => { now = Math.max(now, Sketch.due(s)); return Sketch.apply(s, -1, { t: 'next' }); }, guess = (s, seat, text) => Sketch.apply(s, seat, { t: 'guess', text });
+    const secret = s => { for (let i = 0; i < s.players; i++) { const v = Sketch.view(s, i), text = JSON.stringify(v).toLowerCase(), name = s.word?.split('/')[0].toLowerCase(), knows = i === s.drawer || s.got.includes(i) || ['show', 'over'].includes(s.phase); assert(!('ink' in v) && !('hints' in v) && !('open' in v)); assert.equal(v.words !== null, s.phase === 'pick' && i === s.drawer); if (name) { assert.equal(v.word?.toLowerCase() ?? null, knows ? name : null); assert(knows || !text.includes('"' + name + '"')); } } };
+    let s = Sketch.setup('sketch', undefined, 4, { rounds: 2, seconds: 80, words: 'mixed' });
+    secret(s);
+    for (const [seat, m] of [[1, { t: 'pick', word: 0 }], [0, { t: 'pick', word: 3 }], [0, { t: 'guess', text: 'cat' }], [1, { t: 'guess', text: 'cat' }], [0, { t: 'next' }], [0, null]]) assert(!Sketch.legal(s, seat, m));
+    s.words[1] = 'Elephant';
+    Sketch.apply(s, 0, { t: 'pick', word: 1 });
+    for (const [seat, text] of [[0, 'elephant'], [1, ''], [1, ' !'], [1, 'x'.repeat(41)], [1, 7], [-1, 'cat'], [1, undefined]]) assert(!Sketch.legal(s, seat, { t: 'guess', text }));
+    guess(guess(s, 1, 'lion'), 2, 'elefant');
+    assert.deepEqual([0, 1, 2, 3].map(i => Sketch.view(s, i).said.map(x => x.text)), [['lion', 'elefant'], ['lion', null], ['lion', 'elefant'], ['lion', null]]);
+    secret(s);
+    guess(s, 2, 'elephants');
+    assert.deepEqual([s.gained[2], s.phase, Sketch.legal(s, 2, { t: 'guess', text: 'cat' })], [12, 'draw', false]);
+    secret(s);
+    let shown = 0;
+    for (; s.hints.length; shown++) { const before = now; tick(s); assert(now > before && s.phase === 'draw'); secret(s); }
+    assert.deepEqual([shown, s.open.length, Sketch.view(s, 1).hint.filter(Boolean).length], [2, 2, 2]);
+    now = s.ends - 40000; guess(s, 1, 'Elephant');
+    assert.equal(s.gained[1], 8, 'half of the time left');
+    tick(s);
+    assert.deepEqual([s.phase, s.gained, s.score], ['show', [7, 8, 12, 0], [7, 8, 12, 0]]);
+    secret(s);
+    const line = ['s', 0, 1, 5, 5, 9, 9];
+    tick(s);
+    assert(s.drawer === 1 && s.phase === 'pick' && !Sketch.draw(s, 1, 2, [line]));
+    tick(s); // the time to choose is up: the game picks a word
+    for (const [seat, round, ops] of [[0, 2, [line]], [1, 1, [line]], [1, 2, 'no'], [1, 2, [['s', 0, 1]]], [1, 2, [['s', 99, 1, 5, 5]]], [1, 2, [['s', 0, 3, 5, 5]]], [1, 2, [['m', 5]]], [1, 2, [['m', -1, 5]]], [1, 2, [['m', 5, 1e9]]], [1, 2, [['m', .5, 1]]], [1, 2, [['x']]], [1, 2, [['u', 1]]], [1, 2, Array(81).fill(['u'])], [1, 2, [null]]]) assert(!Sketch.draw(s, seat, round, ops), JSON.stringify(ops)?.slice(0, 50));
+    assert(Sketch.draw(s, 1, 2, [line, ['m', 1, 2], ['u'], ['c']]) && s.ink.length === 4);
+    const big = ['m', ...Array(400).fill(7)]; let sent = 0;
+    while (Sketch.draw(s, 1, 2, Array(20).fill(big))) sent++;
+    assert(sent > 3 && sent < 10, 'a drawing has an end');
+    Sketch.here(s, [true, false, true, true]); // whoever draws is gone: ten seconds, unless they come back
+    assert.equal(s.ends, now + 10000);
+    Sketch.here(s, [true, true, true, false]);
+    assert(s.ends === s.full && s.phase === 'draw');
+    const name = s.word.split('/')[0]; guess(guess(s, 0, name), 2, name);
+    assert.equal(s.phase, 'show', 'nobody waits for someone who is gone');
+    tick(s); tick(s); Sketch.here(s, [true, true, true, false]); assert.equal(s.drawer, 2); tick(s); while (s.phase === 'draw') tick(s);
+    tick(s);
+    assert(s.drawer === 0 && s.page === 4, 'their turn to draw is skipped');
+    let n = 0;
+    while (s.phase !== 'over') { assert(n++ < 100); secret(s); tick(s); }
+    assert(s.turn === 0 && s.result.winners.every(i => s.score[i] === Math.max(...s.score)) && s.score.every(Number.isInteger));
+    secret(s);
+    for (const words of ['easy', 'hard']) { const s = Sketch.setup('sketch', undefined, 3, { words }); assert(new Set(s.words).size === 3 && s.words.every(w => Sketch.WORDS[words].includes(w))); }
+    console.log(`draw and guess: ${all.length} words, kept secret all the way; points, hints and people who leave are right`);
+  } finally { Date.now = real; }
 }
 // Spy: nothing secret leaves the host before the end, bad votes are refused, and each way to win works.
 {

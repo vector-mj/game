@@ -10,6 +10,7 @@ import * as go from './games/go.js';
 import * as othello from './games/othello.js';
 import * as tictactoe from './games/tictactoe.js';
 import * as dots from './games/dots.js';
+import * as sketch from './games/sketch.js';
 import * as spy from './games/spy.js';
 import * as chess from './games/chess.js';
 import * as backgammon from './games/backgammon.js';
@@ -75,11 +76,22 @@ const GAMES = {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     first: ['Who starts', ['host', 'random'], 'host', x => ({ host: 'You', random: 'Anyone' })[x]],
   } },
+  sketch: { title: 'Draw and Guess', about: 'One draws, the others guess the word.', group: 'paper', people: true, least: () => 2, engine: sketch, scene: scenes.sketch, settings: {
+    players: seatsFor(2, 12, 8), rounds: ['Everyone draws', [1, 2, 3, 4, 5], 2, n => ['', 'Once', 'Twice'][n] ?? `${n} times`], seconds: ['Time to draw', [40, 60, 80, 100, 120, 180], 80, n => `${n} seconds`],
+    words: ['Words', ['easy', 'mixed', 'hard'], 'mixed', x => ({ easy: 'Easy', mixed: 'Easy and hard', hard: 'Hard' })[x]], hints: ['Letters as hints', ['on', 'off'], 'on', x => ({ on: 'Yes', off: 'No' })[x]],
+  }, how: [
+    'Everyone plays on their own phone or computer. You take turns drawing.',
+    'When it’s your turn, choose one of three words and draw it on the paper with your finger, a pen or the mouse. Don’t write letters or say the word!',
+    'The others watch your picture grow and type what they think it is. Spelling has to be right, but the game tells you when you’re very close.',
+    'From halfway through the time, some letters of the word appear, one by one.',
+    'A right guess is worth 5 to 10 points: the faster, the more. The first one to get it earns 2 extra. Whoever draws gets the average of what all the others got, so draw clearly.',
+    'When everyone has drawn as often as you agreed, the most points win.',
+  ] },
   chess: { title: 'Chess', seats: 2, about: 'Trap the other king.', group: 'chess', engine: chess, scene: scenes.chess, settings: {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     white: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'White', guest: 'Black', random: 'Either' })[x]],
   } },
-  spy: { title: 'Spy', about: 'Spot who’s faking it.', group: 'spy', people: true, engine: spy, scene: scenes.spy, settings: { // people: no computer players, so everyone joins with their own phone
+  spy: { title: 'Spy', about: 'Spot who’s faking it.', group: 'spy', people: true, least: r => 2 * r.spies + 1, engine: spy, scene: scenes.spy, settings: { // people: no computer players, so everyone joins with their own phone
     players: seatsFor(3, 12, 5), spies: ['Spies', upTo(1, 5), 1, n => n === 1 ? '1 spy' : `${n} spies`, null, (n, r) => n <= spy.mostSpies(r.players)],
     minutes: ['Time to talk', [1, 2, 3, 5, 8, 10, 15, 20, 30], 5, n => n === 1 ? '1 minute' : `${n} minutes`],
   }, how: [
@@ -90,8 +102,8 @@ const GAMES = {
     'The players win if every spy gets more votes than anyone else. The spies win if one of them guesses the word, or if they aren’t all found.',
   ] },
 };
-const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, dots: paper, chess: chessBoard, backgammon: backgammonBoard };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], backgammon: [GAMES.backgammon.title, GAMES.backgammon.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], paper: ['Paper Games', 'Dots, boxes, Xs and Os.'], spy: [GAMES.spy.title, GAMES.spy.about] };
+const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, dots: paper, sketch: paper, chess: chessBoard, backgammon: backgammonBoard };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], backgammon: [GAMES.backgammon.title, GAMES.backgammon.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], paper: ['Paper Games', 'Draw, guess, Xs and Os.'], spy: [GAMES.spy.title, GAMES.spy.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -159,6 +171,7 @@ const here = g => g === game || (g === game?.lesson?.paused && !!g.net); // at t
 
 function publish(g) { // host only: show everyone the new state, then let a computer player move if it's their turn
   const step = ++g.step;
+  if (g.state) g.engine.here?.(g.state, g.seats.map(s => !s.bot));
   g.seats.forEach((s, i) => { if (s.user && !s.bot) g.net?.send(messageFor(g, i), s.user); });
   if (!g.state) return;
   present(g, structuredClone(g.engine.view(g.state, g.me))).then(async () => {
@@ -184,9 +197,11 @@ function play(move) {
   const g = game;
   if (!g || g.locked || !g.engine.legal(g.view, g.me, move)) return false;
   if (g.lesson) return answer(g, move);
-  g.locked = true;
-  g.picked.clear();
-  drawOptions(g);
+  if (!g.scene.studio) {
+    g.locked = true;
+    g.picked.clear();
+    drawOptions(g);
+  }
   if (g.host) act(g, g.me, move);
   else g.net.send({ k: 'move', move }, g.hostUser);
   return true;
@@ -200,6 +215,7 @@ const present = (g, v) => {
 
 async function show(g, v) {
   const prev = g.view, fresh = v.round !== prev?.round || (prev.result && !v.result);
+  if (g.scene.studio) return showStudio(g, v, fresh);
   const n = v.last?.n ?? null, flash = !fresh && n !== g.lastN && g.scene.flash?.(v, prev, namesOf(g), g.me);
   if (fresh || n !== g.lastN || v.turn !== prev.turn) g.picked.clear(); // someone reconnecting doesn't make you pick again
   g.view = v;
@@ -254,6 +270,7 @@ function layout(g, v, dealing) {
   setBoard(s.board ?? null, g.id);
   table.coins(s.coins ?? {});
   clearPins();
+  if (!g.scene.studio) $('studio').hidden = true;
   if (s.score) { // in a corner, or where there's room on the table when the screen is tall
     const card = scoreCard(s.score, teams), at = s.scoreAt ?? (g.seats.length > 4 ? [0, 1.9] : null);
     if (table.isPortrait() && teams && g.seats.length < 5) { card.classList.add('hangs'); pin(card, table.seatSpot(.75)); } // hangs below the name on the left
@@ -270,6 +287,85 @@ function layout(g, v, dealing) {
     if (s.crown === i) tag.append(el('b', { title: 'King' }, ' ♛'));
   });
   return s;
+}
+
+// ---------- Draw and Guess: the page, and everything around it ----------
+const pen = { batch: [], timer: 0 };
+async function showStudio(g, v, fresh) {
+  if (fresh && !g.notice) closeSheet();
+  if (g.ink?.round !== v.round) { g.ink = { round: v.round, ops: [] }; pen.batch = []; }
+  v.ops = g.ink.ops;
+  Object.assign(g, { view: v, locked: false });
+  layout(g, v);
+  drawOptions(g);
+  drawStudio(g, v);
+  if (!v.result) return;
+  await wait(600);
+  if (g === game && g.view === v) drawResult(g);
+}
+function drawStudio(g, v) {
+  const s = g.scene.studio(v, g.me, namesOf(g)), talk = $('talk'), guess = $('guess'), input = guess.elements[0], typed = guess.hidden;
+  $('studio').hidden = false;
+  $('task').replaceChildren(s.letters ? el('p', { className: 'letters', ariaLabel: `A word with ${s.letters.filter(c => c === null || /[a-z]/i.test(c)).length} letters: ${s.letters.map(c => c ?? 'blank').join(' ')}` }, ...s.letters.map(c => el('span', { className: c === ' ' ? 'gap' : '' }, c ?? '_')))
+    : el('p', {}, s.task), ...(s.clock ? [clock] : []));
+  if (s.clock) tick();
+  $('choose').replaceChildren(...(s.words ?? []).map((w, i) => button(w, () => play({ t: 'pick', word: i }))));
+  $('choose').hidden = !s.words;
+  guess.hidden = !s.guesses;
+  input.placeholder = s.tip;
+  if (s.guesses && typed) { input.value = ''; if (matchMedia('(pointer: fine)').matches && !sheetEl.open) input.focus(); }
+  $('kit').hidden = !s.draws;
+  if (Number(talk.dataset.round) !== v.round) { talk.replaceChildren(); talk.dataset.round = v.round; talk.dataset.last = 0; }
+  for (const t of s.talk) if (t.id > talk.dataset.last) { talk.append(el('li', { className: t.is }, t.text)); talk.dataset.last = t.id; }
+  while (talk.children.length > 30) talk.firstChild.remove();
+  talk.scrollTop = talk.scrollHeight;
+  $('folk').replaceChildren(el('li', { className: 'head' }, s.page), ...s.folk.map(f => el('li', { className: `${f.draws ? 'draws' : ''} ${f.got ? 'got' : ''} ${f.away ? 'away' : ''}` },
+    el('span', {}, f.draws ? '✎ ' : f.got ? '✓ ' : '', f.name), el('b', {}, String(f.score)), ...(f.gain ? [el('i', {}, `+${f.gain}`)] : []))));
+}
+$('guess').onsubmit = e => {
+  e.preventDefault();
+  const input = e.target.elements[0];
+  if (play({ t: 'guess', text: input.value.trim() })) input.value = '';
+};
+{ // the pencil case
+  const tool = paper.tool, pick = (key, value) => { tool[key] = value; mark(); }, all = [];
+  const add = (key, value, name, className, style = '') => { const b = button('', () => pick(key, value), className); b.ariaLabel = b.title = name; b.style = style; all.push([b, key, value]); return b; };
+  const mark = () => all.forEach(([b, key, value]) => { b.ariaPressed = tool[key] === value; });
+  $('kit').append(
+    el('div', { className: 'colors' }, ...sketch.COLORS.map((c, i) => add('color', i, sketch.COLOR_NAMES[i], 'color', `--c: ${c}`)), add('color', sketch.RUBBER, 'Rubber', 'color rubber', '--c: #f2a0a0')),
+    el('div', { className: 'tools' }, ...['Thin', 'Medium', 'Thick'].map((name, i) => add('size', i, name, 'size', `--s: ${[5, 11, 20][i]}px`)), button('Undo', () => boards.ink(['u'])), button('Clear', () => boards.ink(['c']))),
+  );
+  mark();
+}
+boards.ink = op => { // a piece of your own picture: on your page at once, and to the others a few times a second
+  const g = game, v = g?.view;
+  if (v?.phase !== 'draw' || v.drawer !== g.me || !g.ink) return;
+  if (op[0] === 'u' && !g.ink.ops.length) return;
+  g.ink.ops.push(op);
+  paper.wake();
+  const last = pen.batch.at(-1);
+  if (op[0] === 'm' && last && last[0] !== 'u' && last[0] !== 'c' && last.length < 400) last.push(...op.slice(1)); else pen.batch.push([...op]);
+  pen.timer ||= setTimeout(() => {
+    pen.timer = 0;
+    const ops = pen.batch.splice(0);
+    if (!ops.length || !here(g)) return;
+    if (g.host) passOn(g, g.me, v.round, ops); else g.net.send({ k: 'ink', round: v.round, ops }, g.hostUser);
+  }, 90);
+};
+function passOn(g, seat, round, ops) { // host only
+  const at = g.state?.ink?.length;
+  if (!g.engine.draw?.(g.state, seat, round, ops)) return;
+  g.seats.forEach((s, i) => { if (s.user && !s.bot && i !== seat) g.net?.send({ k: 'ink', round, at, ops }, s.user); });
+  if (seat !== g.me) takeInk(g, { round, at, ops });
+}
+function takeInk(g, { round, at, ops }) { // false: a piece is missing
+  if (g.ink?.round === round && g.ink.ops.length === at) g.ink.ops.push(...ops);
+  else if (at === 0) g.ink = { round, ops };
+  else return false;
+  if (g !== game || g.view?.round !== round) return true;
+  g.view.ops = g.ink.ops;
+  setBoard(g.scene.draw(g.view, g.me).board, g.id);
+  return true;
 }
 
 const clock = el('div', { className: 'clock', role: 'timer' });
@@ -419,9 +515,12 @@ async function hostTable(id, anyone = false) {
         const s = g.seats.find(x => x.user === user) ?? g.seats.find(x => x.bot && !x.user);
         if (!s) return g.net?.send({ k: 'full' }, user);
         Object.assign(s, { user, bot: false, name: clean(msg.name) });
-        return changed();
+        changed();
+        if (g.state?.ink) g.net.send({ k: 'ink', round: g.state.round, at: 0, ops: g.state.ink }, user);
+        return;
       }
       const seat = g.seats.findIndex(s => s.user === user && !s.bot);
+      if (msg.k === 'ink' && g.state && seat >= 0) return passOn(g, seat, msg.round, msg.ops);
       if (msg.k === 'move' && g.state && seat >= 0 && !act(g, seat, msg.move)) g.net.send(messageFor(g, seat), user);
     },
     error(code) { if (code === 'relay-failed' && g === game && !g.state) drawRoom(g, 'Having trouble reaching the network. Still trying.'); },
@@ -447,7 +546,7 @@ async function drawRoom(g, warning = '') {
       share.textContent = 'Link copied';
     } catch (e) { if (e.name !== 'AbortError') prompt('Copy this link', link); }
   });
-  const people = g.seats.filter(s => !s.bot).length, missing = g.people ? 2 * g.rules.spies + 1 - people : 0;
+  const people = g.seats.filter(s => !s.bot).length, missing = (g.least?.(g.rules) ?? 0) - people;
   const go = button(missing > 0 ? `Waiting for ${missing} more` : g.people ? `Start with ${people} players` : 'Start the game', () => { closeSheet(); start(g); }, 'main');
   go.disabled = missing > 0;
   const open = el('input', { type: 'checkbox', checked: !!g.lobby, onchange: async () => {
@@ -481,6 +580,7 @@ async function joinTable(id, code, hostUser) {
   };
   status('Finding the table', 'This can take a few seconds.');
   const slow = setTimeout(() => status('Still looking', 'Ask your friend to keep the game open on their screen.'), 20000);
+  let asked = 0;
   const hello = () => g.net?.send({ k: 'hello', name: myName() }, hostUser);
   const { openTable } = await import('./net.js');
   const net = await openTable(code, 12, { // the host keeps to the real number of seats
@@ -490,6 +590,10 @@ async function joinTable(id, code, hostUser) {
       if (user !== hostUser || !here(g)) return; // only the host speaks for the table
       clearTimeout(slow);
       if (msg.k === 'full') return g.people ? status('You can’t sit down yet', 'They’re in the middle of a round, or every seat is taken. Open the link again when the round is over.') : status('This table is full', 'Ask your friend to open another one.');
+      if (msg.k === 'ink') {
+        if (g.engine.readable?.(msg.ops, 1e5) && !takeInk(g, msg) && Date.now() - asked > 1500) { asked = Date.now(); hello(); } // the host then sends all of it
+        return;
+      }
       if (msg.k !== 'table' || !Array.isArray(msg.seats) || !msg.seats[msg.me]) return;
       g.seats = msg.seats.map(s => ({ name: clean(s.name), bot: !!s.bot }));
       g.me = msg.me;
@@ -536,7 +640,7 @@ async function findTables(id) {
   });
 }
 
-// Spy is mostly talking, so nobody touches their screen. A phone that goes to sleep drops out of the table.
+// In Spy people mostly talk, and in Draw and Guess they mostly watch, so nobody touches their screen. A phone that goes to sleep drops out of the table.
 let awake = null;
 function stayAwake() {
   if (!game?.people || document.hidden) return;
@@ -567,6 +671,7 @@ function catalog(which = null) {
   closeCoach();
   group = which;
   $('back').hidden = !which;
+  $('studio').hidden = true;
   delete document.body.dataset.game;
   table.setStage('cards');
   $('menu').hidden = true;

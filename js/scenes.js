@@ -6,6 +6,7 @@
 //                                      score: { title?, rows: [[name, value, mark?]], turn? }
 //   tag(v, seat, me)                -> small text beside a player's name. teams(players): whether every other seat is on your team
 //   board                           -> played on a board, seen from above ('pieces': from a bit lower). spots: null when the score card names everyone
+//   studio(v, me, names)            -> what's around the page while somebody draws a picture. Such a game is shown at once, without waiting for anything to settle
 //   think                           -> how long a computer player waits before moving, when it's not the usual time
 //   clock                           -> where to show the time left until v.ends
 //   paper                           -> a sheet only you may see: { label, title, text }, and for a vote also { suspects, most, guess? }
@@ -24,6 +25,7 @@ import * as othello from './games/othello.js';
 import * as chess from './games/chess.js';
 import * as backgammon from './games/backgammon.js';
 import * as dots from './games/dots.js';
+import { due } from './games/sketch.js';
 
 const { suitOf, rankOf } = tricks;
 export const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
@@ -616,4 +618,32 @@ const dotsAndBoxes = {
   },
 };
 
-export const scenes = { dots: dotsAndBoxes, backgammon: backgammonGame, chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+// ---------- Draw and Guess ----------
+const sketchGame = {
+  board: true,
+  pause: s => due(s) - Date.now(),
+  draw: (v, me) => ({ mine: [], zones: [], spots: null, board: v.ops && { ops: v.ops, round: v.round, mine: v.phase === 'draw' && v.drawer === me } }),
+  options: () => ({ say: '' }),
+  studio(v, me, names) {
+    const mine = v.drawer === me, artist = names[v.drawer], got = v.got.includes(me), last = v.said.findLast(x => x.seat === me);
+    return {
+      task: v.phase === 'pick' ? mine ? 'Choose a word to draw' : `${artist} is choosing a word`
+        : v.phase === 'show' ? `It was “${v.word}”` : v.phase === 'over' ? '' : mine ? `Draw “${v.word}”` : got ? `You got it: ${v.word}` : null,
+      letters: v.phase === 'draw' && !mine && !got ? v.hint : null, clock: v.phase === 'pick' || v.phase === 'draw',
+      words: v.words, draws: mine && v.phase === 'draw', guesses: !mine && !got && v.phase === 'draw',
+      tip: !last?.text ? 'Type your guess' : last.is === 'near' ? `${last.text}: so close!` : `Not ${last.text}`,
+      page: `Drawing ${Math.min(v.page + 1, v.rules.rounds * v.players)} of ${v.rules.rounds * v.players}`,
+      folk: names.map((name, i) => ({ name: who(i, me, names), score: v.score[i], gain: v.phase === 'show' ? v.gained[i] : 0, draws: i === v.drawer, got: v.got.includes(i), away: !v.here[i] })),
+      talk: v.said.map(x => {
+        const name = who(x.seat, me, names), be = x.seat === me ? 'are' : 'is';
+        return { id: x.id, is: x.is, text: x.is === 'right' ? `${name} got it: ${x.points} points` : x.is === 'near' ? `${x.text ? `${name}: ${x.text}. ` : ''}${x.text ? 'So close!' : `${name} ${be} very close`}` : `${name}: ${x.text}` };
+      }),
+    };
+  },
+  result(v, me, names) {
+    const { winners } = v.result, all = v.score.map((n, i) => [n, i]).sort((a, b) => b[0] - a[0]).map(([n, i]) => `${who(i, me, names)} ${n}`);
+    return { title: winners.length > 1 ? 'It’s a draw' : `${who(winners[0], me, names)} won`, text: `Points: ${all.join(', ')}.` };
+  },
+};
+
+export const scenes = { sketch: sketchGame, dots: dotsAndBoxes, backgammon: backgammonGame, chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

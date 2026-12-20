@@ -19,7 +19,7 @@ const side = new THREE.MeshPhysicalMaterial({ map: drawn(1024, 256, grain), roug
 // Yours is on your right; on a tall screen it goes below the board.
 export const bowlSpot = mine => isPortrait() ? [mine ? 1.35 : -1.35, mine ? 3.35 : -3.15] : [mine ? 3.15 : -3.15, mine ? .9 : -1.2];
 const lidSpot = mine => { const [x, z] = bowlSpot(mine); return isPortrait() ? [x + (mine ? -1.2 : 1.2), z] : [x, z + 1.15]; };
-export const on = { point() {} };
+export const on = { point() {}, ink() {} }; // ink: a piece of the picture you're drawing
 
 function makeBoard(discs) {
 const D = discs ? W : 4.54, FLAT = discs ? .16 : .42; // a real Go board is 42 x 45 cm
