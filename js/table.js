@@ -339,7 +339,7 @@ export function score(lines) { // [[name, value], ...] or null to put the pad aw
       });
     });
     pad.material.needsUpdate = true;
-    pad.position.set(portrait ? -1.65 : -3, .03, portrait ? 1.95 : 1.7);
+    pad.position.set(portrait ? -1.65 : -2.5, .03, portrait ? 1.95 : 1.05);
     pad.rotation.y = .12;
   }
   wake();

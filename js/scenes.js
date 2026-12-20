@@ -82,7 +82,7 @@ const ginRummy = {
       const groups = [...melds, laid.filter(c => !melds.flat().includes(c)), dead].filter(g => g.length);
       const cards = groups.flat(), slot = groups.flatMap((g, k) => g.map(() => k * .9)).map((gap, i) => i + gap);
       zones.unshift({ id: 'shown' + seat, cards, from: () => 'hand' + seat,
-        pose: i => table.row(slot[i], slot.at(-1) + 1, seat === me ? 1.5 : -2.1, 1.15) });
+        pose: i => table.row(slot[i], slot.at(-1) + 1, seat === me ? 3.1 : -2.1, 1.15) });
     });
     return { mine: [], zones, pad: scores(v, me, names) };
   },
