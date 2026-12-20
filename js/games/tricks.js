@@ -1,0 +1,128 @@
+// Court Piece family: one engine, five games. Only card order and trump differ.
+// Cards are 0..51: suit = c/13|0 (spades, hearts, clubs, diamonds), rank 1 = Ace ... 13 = King.
+// Seats 0..3 in playing order; partners sit opposite (seat % 2 is the team).
+export const suitOf = c => c / 13 | 0;
+export const rankOf = c => c % 13 + 1;
+
+const aceHigh = r => r === 1 ? 14 : r;
+// Bigger wins within a suit.
+export const POWER = {
+  courtpiece: aceHigh,                        // A K Q ... 2, plus trump
+  notrumpace: aceHigh,                    // A K Q ... 2
+  notrump: r => r,                        // K Q J ... 2 A (use aceHigh if Ace should be on top)
+  lownotrump: r => r === 1 ? 0 : 14 - r,      // 2 3 4 ... K A
+  lownotrumpace: r => r === 1 ? 14 : 14 - r,  // A 2 3 ... K
+};
+
+const TRICKS_TO_WIN = 7, POINTS_TO_WIN = 7;
+const DECK = [...Array(52).keys()];
+const best = (list, score) => list.reduce((a, b) => score(b) > score(a) ? b : a);
+
+export function shuffle(a, rng = Math.random) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rng() * (i + 1) | 0;
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function setup(game, rng) {
+  if (!Object.hasOwn(POWER, game)) throw Error('unknown game');
+  const caller = shuffle([...DECK], rng).findIndex(c => rankOf(c) === 1) % 4; // first Ace dealt
+  return deal({ game, caller, score: [0, 0], round: 0 }, rng);
+}
+
+const dealOut = (s, n) => s.hands.forEach(h => h.push(...s.stock.splice(0, n)));
+
+function deal(s, rng) {
+  Object.assign(s, {
+    hands: [[], [], [], []], stock: shuffle([...DECK], rng), trump: null, turn: s.caller,
+    phase: s.game === 'courtpiece' ? 'trump' : 'play',
+    trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null, round: s.round + 1,
+  });
+  dealOut(s, s.phase === 'trump' ? 5 : 13); // the caller names trump from five cards
+  return s;
+}
+
+function strength(s, card, led) {
+  const p = POWER[s.game](rankOf(card)), suit = suitOf(card);
+  return suit === s.trump ? 100 + p : suit === led ? p : -1;
+}
+
+export function winning(s, trick = s.trick) {
+  const led = suitOf(trick[0].card);
+  return best(trick, t => strength(s, t.card, led));
+}
+
+export function moves(s, seat) {
+  if (s.phase === 'handover') return [{ t: 'next' }];
+  if (seat !== s.turn || s.phase === 'over') return [];
+  if (s.phase === 'trump') return [0, 1, 2, 3].map(suit => ({ t: 'trump', suit }));
+  const hand = s.hands[seat];
+  const follow = s.trick.length ? hand.filter(c => suitOf(c) === suitOf(s.trick[0].card)) : [];
+  return (follow.length ? follow : hand).map(card => ({ t: 'play', card }));
+}
+
+// Moves arrive from other people's browsers, so anything not in moves() is rejected.
+export function apply(s, seat, m, rng) {
+  if (!moves(s, seat).some(x => x.t === m?.t && x.card === m.card && x.suit === m.suit)) throw Error('illegal move');
+  if (m.t === 'next') return deal(s, rng);
+  if (m.t === 'trump') {
+    s.trump = m.suit;
+    s.phase = 'play';
+    dealOut(s, 8);
+    return s;
+  }
+  s.hands[seat].splice(s.hands[seat].indexOf(m.card), 1);
+  s.trick.push({ seat, card: m.card });
+  s.played.push(m.card);
+  s.turn = (seat + 1) % 4;
+  if (s.trick.length === 4) endTrick(s);
+  return s;
+}
+
+function endTrick(s) {
+  const { seat } = winning(s), team = seat % 2, callerTeam = s.caller % 2;
+  s.last = { trick: s.trick, winner: seat };
+  s.piles[team].push(...s.trick.map(t => t.card));
+  s.trick = [];
+  s.turn = seat;
+  if (++s.taken[team] < TRICKS_TO_WIN) return;
+  // A court (7-0) is worth 2, or 3 against the caller's own team.
+  const points = s.taken[1 - team] ? 1 : team === callerTeam ? 2 : 3;
+  s.score[team] += points;
+  s.result = { team, points };
+  if (team !== callerTeam) s.caller = (s.caller + 1) % 4;
+  s.phase = s.score[team] >= POINTS_TO_WIN ? 'over' : 'handover';
+}
+
+// What one seat is allowed to see. Only this ever leaves the host.
+export const view = (s, seat) => ({
+  ...s,
+  stock: s.stock.length,
+  hands: s.hands.map((h, i) => i === seat ? [...h] : h.map(() => null)),
+});
+
+// Plays from a view, so computer players can't peek either.
+export function bot(v, seat) {
+  const opts = moves(v, seat), mine = v.hands[seat];
+  if (opts.length < 2) return opts[0];
+  const pow = c => POWER[v.game](rankOf(c));
+  const inSuit = suit => mine.filter(c => suitOf(c) === suit);
+  if (v.phase === 'trump') return best(opts, m => inSuit(m.suit).reduce((n, c) => n + 10 + pow(c), 0));
+
+  const known = new Set([...v.played, ...mine]);
+  const isBoss = c => !DECK.some(d => suitOf(d) === suitOf(c) && !known.has(d) && pow(d) > pow(c));
+  const cost = m => pow(m.card) + (suitOf(m.card) === v.trump ? 100 : 0);
+  const cheapest = list => best(list, m => -cost(m));
+
+  if (!v.trick.length) {
+    return opts.find(m => suitOf(m.card) !== v.trump && isBoss(m.card))
+      ?? best(opts, m => inSuit(suitOf(m.card)).length * 20 - cost(m));
+  }
+  const top = winning(v), isLast = v.trick.length === 3;
+  if (top.seat % 2 === seat % 2 && (isLast || isBoss(top.card))) return cheapest(opts);
+  const wins = opts.filter(m => winning(v, [...v.trick, { seat, card: m.card }]).seat === seat);
+  if (!wins.length) return cheapest(opts);
+  return (!isLast && wins.find(m => isBoss(m.card))) || cheapest(wins);
+}
