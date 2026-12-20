@@ -9,6 +9,7 @@
 //   expect(s)  must be true when the text appears. Only the tests use it, and best: they check that the wanted move is as good as any, or the only good one (best: 'only'). }
 import { POWER, rankOf, same, toWin } from './games/tricks.js';
 import { cardsFor } from './games/gin.js';
+import { safeLines } from './games/dots.js';
 import { flips, places, colorOf } from './games/othello.js';
 import { start as chessFrom, squareAt, NAMES as MEN } from './games/chess.js';
 import { start as backgammonFrom, lay as put15, START, pips } from './games/backgammon.js';
@@ -346,7 +347,26 @@ const backgammonMore = {
   ],
 };
 
-const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe, chess, 'chess+': chessMore, backgammon, 'backgammon+': backgammonMore };
+// Lines on a page of 3 x 3 boxes: h is a flat one and v an upright one, with the column and the row of the dot where it starts.
+const rule = t => t[0] === 'h' ? +t[2] * 3 + +t[1] : 12 + t[2] * 4 + +t[1], line = t => draw(rule(t));
+const ruled = text => s => text.split(' ').forEach((t, i) => { s.lines[rule(t)] = i % 2 + 1; });
+const CHAINS = 'h00 h10 h20 h01 h11 h21 h02 h12 h03 h13 h23 v31 v32'; // the top row is open from end to end, and so is the way through the other six
+const dots = {
+  players: 2, rules: { size: 3, level: 'easy', first: 'host' }, steps: [
+    { text: 'You take turns drawing one line between two dots that are next to each other. Your lines are blue and Emma’s are red. Draw your first one anywhere.', set: () => {}, want: line('h10'), ok: m => m.t === 'place', hint: 'Tap between two dots.' },
+    { text: 'Some moves later, the box in the middle has three sides. Whoever draws the fourth side gets the box. Draw its bottom side.', set: ruled('h11 v11 v21 v12 v22 h00 v30'), want: line('h12'), hint: 'Tap the bottom side of the middle box.', best: true },
+    { text: 'It’s yours, with your blue cross in it. And closing a box means you draw again! Now the box below has three sides too. Close it.', want: line('h13'), hint: 'Draw the bottom side of the box below the middle.', best: true, expect: s => s.boxes[4] === 1 && s.turn === 0 },
+    { text: 'Two boxes in one turn, and you still draw again. So be careful with the third side of a box: draw it, and the next player closes that box.', glow: '.score', expect: s => s.score[0] === 2 && s.turn === 0 },
+    { text: 'Here only one line is safe. Any other would put a third side on some box and give it away. The safe one belongs to the middle box. Find it.', set: ruled('h00 h10 h21 h12 h03 h13 h23 v10 v30 v01 v31 v02 v32'), want: line('v11'), hint: 'Draw the left side of the middle box.', best: true, expect: s => safeLines(3, s.lines).length === 1 },
+    { text: 'In the end every line gives something away. Boxes that fall one after another are a chain. Here the top row is a chain of 3, and the rest is a chain of 6. Open the short one for Emma.', set: ruled(CHAINS), want: line('v30'), ok: m => ['v00', 'v10', 'v20', 'v30'].some(t => rule(t) === m.at), hint: 'Draw any upright line in the top row.', best: true, expect: s => !safeLines(3, s.lines).length },
+    { text: 'Now turn it round: Emma had to open the top row for you. Take all 3, and you must open the chain of 6 for her. There’s something better. First close the box on the right.', set: ruled(CHAINS + ' v30'), want: line('v20'), hint: 'Draw the left side of the top right box.', best: true },
+    { text: 'Now the best trick in this game: leave the last two! Don’t close a box. Draw the far end of the row instead, the left side of the top left box.', want: line('v00'), hint: 'Draw the upright line at the left end of the top row.', best: true },
+    { auto: [[1, line('v10')], [1, line('v01')]], text: 'Emma closed both with one line, but then she had to draw again and open the long chain. You get all 6 and win 7 to 2, not 3 to 6. Close the first one.', want: line('v11'), hint: 'In the middle row, draw the right side of the left box.', best: true, expect: s => s.turn === 0 && s.score.join() === '1,2' },
+    { text: 'Most boxes wins. Up to eight can play, each with their own symbol, on pages from 3 × 3 to 20 × 20. With two players, try to make the other one open the first long chain. That usually decides the game.' },
+  ],
+};
+
+const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe, dots, chess, 'chess+': chessMore, backgammon, 'backgammon+': backgammonMore };
 export const hasMore = id => `${id}+` in LESSONS; // a second lesson, with advanced techniques
 const fill = (text, rules) => text.replace(/\{(\w+)\}/g, (_, key) => rules[key]);
 // rules: the settings of the table. The lesson uses them too, except where it needs its own.

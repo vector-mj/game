@@ -9,6 +9,7 @@ import * as Poker from './js/games/poker.js';
 import * as Go from './js/games/go.js';
 import * as Othello from './js/games/othello.js';
 import * as Tic from './js/games/tictactoe.js';
+import * as Dots from './js/games/dots.js';
 import * as Spy from './js/games/spy.js';
 import * as Chess from './js/games/chess.js';
 import { think as chessThink } from './js/games/chess-bot.js';
@@ -401,6 +402,44 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.deepEqual([s.phase, s.result.winner, s.cells[8]], ['handover', null, 0]);
   console.log(`tic-tac-toe: hard survived all ${games.join(' + ')} games on 3 x 3; beat easy ${two}/8 for two, ${four}/24 for four (6 would be luck)`);
 }
+// Dots and boxes: whoever closes a box draws again, every size and number of players comes to an end, better levels win more,
+// and near the end the hard player can't be beaten.
+{
+  const play = (players, rules, levels) => {
+    const s = Dots.setup('dots', undefined, players, { first: 'random', ...rules }), { size } = s.rules;
+    for (let drawn = 0; s.phase === 'play'; drawn++) {
+      const seat = s.turn, { at } = Dots.bot({ ...s, rules: { ...s.rules, level: levels[seat] ?? levels.at(-1) } }, seat), won = Dots.closes(size, s.lines, at), had = s.score[seat];
+      for (const bad of [null, {}, { t: 'next' }, ...[-1, s.lines.length, .5, undefined, s.lines.findIndex(Boolean)].map(at => ({ t: 'place', at }))]) assert(!Dots.legal(s, seat, bad));
+      assert(!Dots.legal(s, (seat + 1) % players, { t: 'place', at }));
+      Dots.apply(s, seat, { t: 'place', at });
+      assert(s.score[seat] === had + won.length && won.every(b => s.boxes[b] === seat + 1) && s.lines.filter(Boolean).length === drawn + 1);
+      assert(s.phase === 'over' || s.turn === (won.length ? seat : (seat + 1) % players));
+      assert(s.boxes.every((b, i) => !!b === Dots.sides(size, i).every(l => s.lines[l])));
+    }
+    assert(s.lines.every(Boolean) && s.score.reduce((a, b) => a + b) === size * size && s.result.winners.every(i => s.score[i] === Math.max(...s.score)));
+    return s.result.winners.includes(0);
+  };
+  for (const n of [1, 3, 20]) { const beside = Array(2 * n * (n + 1)).fill(0); for (let b = 0; b < n * n; b++) Dots.sides(n, b).forEach(l => beside[l]++); assert(beside.every(x => x === 1 || x === 2) && beside.filter(x => x === 1).length === 4 * n); }
+  assert.deepEqual([0, 11, 12, 23].map(l => Dots.ends(3, l)), [[[0, 0], [1, 0]], [[2, 3], [3, 3]], [[0, 0], [0, 1]], [[3, 2], [3, 3]]]);
+  const won = (...args) => Array.from({ length: 40 }, () => play(...args)).filter(Boolean).length, hard = won(2, { size: 5 }, ['hard', 'normal']), normal = won(2, { size: 5 }, ['normal', 'easy']), four = won(4, { size: 5 }, ['hard', 'easy']);
+  assert(hard > 30 && normal > 30 && four > 25, `${hard} ${normal} ${four}`);
+  for (const [size, players] of [[3, 3], [4, 5], [5, 8], [8, 7], [12, 2], [20, 8], [20, 2]]) play(players, { size }, ['hard', 'normal', 'easy']);
+  const known = new Map(), best = (n, lines) => { // tries everything: how many more boxes the player to move can get
+    const key = lines.map(c => c ? 1 : 0).join('');
+    if (!known.has(key)) known.set(key, lines.includes(0) ? Math.max(...lines.flatMap((c, at) => c ? [] : [worth(n, lines, at)])) : 0);
+    return known.get(key);
+  }, worth = (n, lines, at) => { const won = Dots.closes(n, lines, at).length, rest = best(n, lines.with(at, 1)); return won ? won + rest : -rest; };
+  let checked = 0;
+  for (let k = 0; k < 36; k++) {
+    const s = Dots.setup('dots', undefined, 2, { size: 3 + k % 2 }), { size } = s.rules;
+    while (s.phase === 'play') {
+      const { at } = Dots.bot({ ...s, rules: { size, level: 'hard' } }, s.turn), open = s.lines.filter(c => !c).length;
+      if (open < 15) { checked++; assert.equal(worth(size, s.lines, at), best(size, s.lines), `${size}: ${s.lines}, not ${at}`); }
+      Dots.apply(s, s.turn, Dots.bot({ ...s, rules: { size, level: k % 3 ? 'normal' : 'hard' } }, s.turn));
+    }
+  }
+  console.log(`dots and boxes: rules ok; hard beat normal ${hard}/40, normal beat easy ${normal}/40, hard won ${four}/40 against three; ${checked} last moves all perfect`);
+}
 // Spy: nothing secret leaves the host before the end, bad votes are refused, and each way to win works.
 {
   const all = Object.values(Spy.WORDS).flat(), rules = { spies: 2, minutes: 5 }, vote = (seats, word) => ({ t: 'vote', seats, ...(word && { word }) });
@@ -529,7 +568,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 // The lessons: play each one from start to end. Every move must be allowed, the wanted move must count and others must not,
 // what the text claims must be true, and going back must give the same position.
 {
-  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic, chess: Chess, 'chess+': Chess, backgammon: Gammon, 'backgammon+': Gammon };
+  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic, dots: Dots, chess: Chess, 'chess+': Chess, backgammon: Gammon, 'backgammon+': Gammon };
   const settings = { target: 7, aces: 3, style: 'classic' }, plain = s => JSON.stringify(s, (k, v) => k === 'dead' || k === 'lead' ? undefined : v);
   let taught = 0, wrong = 0;
   for (const key of [...Object.keys(T.POWER), ...Object.keys(engines)]) {
@@ -557,6 +596,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
         const value = rated.find(r => r[0] === move)[1], next = rated.find(r => r[0] !== move)?.[1] ?? -Infinity;
         assert(value > rated[0][1] - 60 && (step.best !== 'only' || value > next), `${about}worth ${value}, the best is ${rated[0]}`);
       }
+      if (key === 'dots' && step.best) assert(Lessons.isRight(step, Dots.bot({ ...s, rules: { ...s.rules, level: 'hard' } }, 0)), about + 'the computer would draw another line');
       if (id === 'backgammon') {
         assert(s.men.every(men => men[0] >= 0) && s.men[0].every((n, p) => !n || p < 1 || p > 24 || !s.men[1][25 - p]), about + 'both on one point');
         if (step.want.t === 'double' && s.men[1][0] === 14) assert.equal([1, 2, 3, 4, 5, 6].flatMap(a => [1, 2, 3, 4, 5, 6].map(c => Dice.plays(Gammon.boardOf(s, 0), Dice.fan([a, c])).some(p => p[0][0] === 15))).filter(Boolean).length, 19);

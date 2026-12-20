@@ -23,6 +23,7 @@ import * as go from './games/go.js';
 import * as othello from './games/othello.js';
 import * as chess from './games/chess.js';
 import * as backgammon from './games/backgammon.js';
+import * as dots from './games/dots.js';
 
 const { suitOf, rankOf } = tricks;
 export const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
@@ -440,12 +441,13 @@ const othelloGame = {
 };
 
 // ---------- Tic-tac-toe ----------
+const belowPad = players => [0, 2.75 + .13 * (players > 3 ? Math.ceil(players / 2) : players)]; // where the score card goes
 const ticTacToe = {
   board: true,
   think: 150,
   pause: () => 2200,
   draw: (v, me, at, names) => ({
-    mine: v.cells.map((_, i) => i), zones: [], spots: null, scoreAt: [0, 2.75 + .13 * (v.players > 3 ? Math.ceil(v.players / 2) : v.players)],
+    mine: v.cells.map((_, i) => i), zones: [], spots: null, scoreAt: belowPad(v.players),
     board: { size: v.rules.size, cells: v.cells, last: v.at, line: v.line, round: v.round, players: v.players },
     score: { title: `${v.rules.rounds > 1 ? `Round ${v.round} of ${v.rules.rounds}. ` : ''}${v.need} in a row wins`, rows: v.score.map((n, i) => [who(i, me, names), n, i]), turn: v.turn },
   }),
@@ -587,4 +589,31 @@ const spyGame = {
   },
 };
 
-export const scenes = { backgammon: backgammonGame, chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+// ---------- Dots and Boxes ----------
+const dotsAndBoxes = {
+  board: true,
+  think: 150,
+  draw: (v, me, at, names) => ({
+    mine: v.lines.map((_, i) => i), zones: [], spots: null, scoreAt: belowPad(v.players),
+    board: { size: v.rules.size, cells: v.boxes, lines: v.lines, last: v.at, line: null, round: v.round, players: v.players, pace: v.again ? 2 : 1.5 },
+    score: { title: `${v.boxes.filter(b => !b).length} of ${v.boxes.length} boxes left`, rows: v.score.map((n, i) => [who(i, me, names), n, i]), turn: v.turn },
+  }),
+  options(v, me, names, picked) {
+    const closed = v.again === 1 ? 'a box' : `${COUNT[v.again]} boxes`, { size } = v.rules, spot = [...picked][0], now = size < 6; // on big pages a tap shows your line first
+    if (v.turn !== me) return { say: v.again ? `${names[v.turn]} closed ${closed} and goes on` : `${names[v.turn]} is thinking` };
+    return {
+      say: v.again ? `You closed ${closed}. Draw again` : 'Your turn. Draw a line', cards: v.lines.flatMap((c, i) => c ? [] : [i]), play: i => ({ t: 'place', at: i }), stone: me + 1, now,
+      label(i) {
+        const [[x, y], [, down]] = dots.ends(size, i), flat = down === y, last = (flat ? y : x) === size, done = dots.closes(size, v.lines, i).length;
+        return `Draw the ${flat ? last ? 'bottom' : 'top' : last ? 'right side' : 'left side'} of row ${y + !(flat && last)}, column ${x + !(!flat && last)}${done ? `, closes ${done === 1 ? 'a box' : 'two boxes'}` : ''}`;
+      },
+      buttons: now || spot === undefined ? [] : [{ label: 'Draw this line', move: { t: 'place', at: spot } }],
+    };
+  },
+  result(v, me, names) {
+    const { winners } = v.result, all = v.score.map((n, i) => [n, i]).sort((a, b) => b[0] - a[0]).map(([n, i]) => `${who(i, me, names)} ${n}`);
+    return { title: winners.length > 1 ? 'It’s a draw' : `${who(winners[0], me, names)} won`, text: `${winners.length > 1 ? `${winners.length} players share the first place. ` : ''}Boxes: ${all.join(', ')}.` };
+  },
+};
+
+export const scenes = { dots: dotsAndBoxes, backgammon: backgammonGame, chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

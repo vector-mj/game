@@ -1,7 +1,8 @@
-// The notepad for tic-tac-toe: a page with a hand-drawn grid, and a coloured pencil for every player that really draws.
+// The notepad for tic-tac-toe, and for dots and boxes: a page with a hand-drawn grid or dots, and a coloured pencil for every player that really draws.
 import * as THREE from '../vendor/three.js';
 import { scene, canvas, ticks, wake, snap, drawn, calm, isPortrait, cast } from './table.js';
 import { on } from './goban.js';
+import { sides, ends } from './games/dots.js';
 
 const W = 4.2, D = 4.5, TOP = .1, PX = 1024, PY = Math.round(PX * D / W), UNIT = W / PX, GRID = 940; // the page in table units, and in pixels
 const shake = n => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x) - .5; };
@@ -30,7 +31,8 @@ function trace(corners, x, y, r, seed) {
 }
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const along = (way, part) => { const n = part * (way.length - 1), i = Math.min(Math.floor(n), way.length - 2); return mix(way[i], way[i + 1], n - i); };
-function pencil(g, { way, color, wide }, part = 1, faint = 1) { // three passes, like a real lead that wears unevenly
+function pencil(g, { way, color, wide, tint }, part = 1, faint = 1) { // three passes, like a real lead that wears unevenly
+  if (tint) { g.fillStyle = color; g.globalAlpha = .13 * part; g.fillRect(...tint); } // a won box
   const whole = Math.floor(part * (way.length - 1)), end = along(way, part);
   g.strokeStyle = color;
   g.lineCap = g.lineJoin = 'round';
@@ -100,8 +102,16 @@ let spec = null, fresh = [], clock = 0, finish = 0, slide = 1, scratch = 0; // f
 const V = THREE.Vector3, UP = new V(0, 1, 0), WRITING = new V(.5, .85, .5).normalize();
 const cell = () => GRID / spec.size;
 const middle = at => [PX / 2 - GRID / 2 + (at % spec.size + .5) * cell(), PY / 2 - GRID / 2 + ((at / spec.size | 0) + .5) * cell()];
-const width = () => Math.max(6, Math.min(16, cell() * .055));
-const marks = (seat, at) => { const [, color, ...strokes] = SHAPES[seat], [x, y] = middle(at); return strokes.map((s, i) => ({ way: trace(s, x, y, cell() * .31, spec.round * 97 + at * 7 + i), color, wide: width() })); };
+const width = () => spec.lines ? Math.max(3.5, Math.min(13, cell() * .065)) : Math.max(6, Math.min(16, cell() * .055));
+const marks = (seat, at) => { // in a square
+  const [, color, ...strokes] = SHAPES[seat], [x, y] = middle(at), c = cell(), tint = spec.lines && [x - c * .46, y - c * .46, c * .92, c * .92];
+  return strokes.map((s, i) => ({ way: trace(s, x, y, c * (tint ? .27 : .31), spec.round * 97 + at * 7 + i), color, wide: width(), ...(tint && !i && { tint }) }));
+};
+const dot = ([x, y]) => [PX / 2 - GRID / 2 + x * cell(), PY / 2 - GRID / 2 + y * cell()];
+const between = (seat, at) => { // a line from one dot to the next
+  const [a, b] = ends(spec.size, at).map(dot), c = cell();
+  return [{ way: trace([[(a[0] - b[0]) / c / 2, (a[1] - b[1]) / c / 2], [(b[0] - a[0]) / c / 2, (b[1] - a[1]) / c / 2]], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, c, at * 3), color: SHAPES[seat][1], wide: width() * 1.15 }];
+};
 const onPage = ([x, y]) => new V((x - PX / 2) * UNIT, TOP, (y - PY / 2) * UNIT);
 
 function rest(i) { // the pencils lie in a row: beside the page, or above it on a tall screen
@@ -126,13 +136,16 @@ function draw() {
   page.drawImage(still.canvas, 0, 0);
   for (const s of fresh) if (clock > s.start) pencil(page, s, Math.min(1, (clock - s.start) / (s.end - s.start)));
   const at = can?.has(hover) ? hover : can?.has(picked) ? picked : -1;
-  if (at >= 0 && clock >= finish) marks(who, at).forEach(s => pencil(page, s, 1, .35));
+  if (at >= 0 && clock >= finish) (spec.lines ? between : marks)(who, at).forEach(s => {
+    if (spec.lines) pencil(page, { ...s, color: '#ffcf3f', wide: Math.max(32, cell() * .2) }, 1, .75); // easy to find on a huge page
+    pencil(page, s, 1, spec.lines ? .7 : .35);
+  });
   page.drawImage(grain.canvas, 0, 0);
   face.map.needsUpdate = true;
   loose.visible = slide < 1;
   loose.position.set(-9 * slide * slide, TOP + .01 + Math.sin(Math.PI * slide) * .8, slide * .6);
   loose.rotation.z = slide * .5;
-  const artist = clock < finish ? spec.cells[spec.last] - 1 : -1;
+  const artist = clock < finish ? (spec.lines ?? spec.cells)[spec.last] - 1 : -1;
   pencils.forEach((p, i) => {
     p.visible = spec.at ? i === 0 : i < spec.players;
     if (!p.visible) return;
@@ -142,21 +155,24 @@ function draw() {
   });
 }
 
-// { size, cells, last, line, round, players, at: [x, z], scale } or null to put it away
+// { size, cells, last, line, round, players, at: [x, z], scale, lines, pace } or null to put it away. With lines, it's dots and boxes
+const used = s => (s.lines ?? s.cells).some(Boolean);
 function setBoard(next) {
-  const before = spec?.at ? null : spec, newPage = before && (before.round !== next?.round || (before.cells.some(Boolean) && !next.cells.some(Boolean)));
+  const before = spec?.at ? null : spec, newPage = before && (before.round !== next?.round || (used(before) && !used(next)));
   group.visible = !!next;
   spec = next;
   if (!next) return wake();
   slide = newPage && !calm ? 0 : 1;
   if (!slide) { torn.drawImage(page.canvas, 0, 0); old.map.needsUpdate = true; }
-  const animate = before && !newPage && !calm, done = [], wide = Math.max(4, width() * .7);
+  const animate = before && !newPage && !calm, done = [], wide = Math.max(4, width() * .7), lists = next.lines ? [['lines', between], ['cells', marks]] : [['cells', marks]];
+  const goesOn = before && !newPage && !before.line && before.size === next.size && !before.lines === !next.lines && lists.every(([k]) => before[k].every((c, at) => !c || next[k][at] === c)); // then only what's new has to be drawn
+  if (goesOn) done.push(...fresh);
   fresh = [];
-  for (let i = 1; i < next.size; i++) for (const upright of [true, false]) { // the grid
+  if (!goesOn && !next.lines) for (let i = 1; i < next.size; i++) for (const upright of [true, false]) { // the grid
     const seed = next.round * 31 + i * 2 + upright, off = i * cell() - GRID / 2, way = loop(70, t => [off + Math.sin(t * 5 + seed) * 2 + shake(seed) * 7 * (t - .5), (t - .5) * GRID]);
     done.push({ way: way.map(([a, b]) => upright ? [PX / 2 + a, PY / 2 + b] : [PX / 2 + b, PY / 2 + a]), color: '#4c4c55', wide });
   }
-  next.cells.forEach((c, at) => { if (c) (animate && !before.cells[at] ? fresh : done).push(...marks(c - 1, at)); });
+  for (const [k, strokes] of lists) next[k].forEach((c, at) => { if (c && !(goesOn && before[k][at])) (animate && !before[k]?.[at] ? fresh : done).push(...strokes(c - 1, at)); });
   if (next.line) {
     const a = middle(next.line[0]), b = middle(next.line.at(-1)), past = cell() * .36 / Math.hypot(b[0] - a[0], b[1] - a[1]);
     (animate && !before.line ? fresh : done).push({ way: trace([mix(a, b, -past), mix(a, b, 1 + past)], 0, 0, 1, 5), color: SHAPES[next.cells[next.line[0]] - 1][1], wide: width() * 1.5 });
@@ -169,7 +185,11 @@ function setBoard(next) {
   }
   clock = 0;
   finish = fresh.length ? t + REACH : 0;
-  still.drawImage(blank.canvas, 0, 0);
+  if (!goesOn) {
+    still.drawImage(blank.canvas, 0, 0);
+    still.fillStyle = '#3c3c46';
+    if (next.lines) for (let i = 0; i < (next.size + 1) ** 2; i++) { still.beginPath(); still.arc(...dot([i % (next.size + 1), i / (next.size + 1) | 0]), width() * .95 + shake(i), 0, 7); still.fill(); }
+  }
   done.forEach(s => pencil(still, s));
   const [x, z] = next.at ?? [0, 0];
   group.position.set(x, 0, z);
@@ -184,7 +204,7 @@ ticks.push(dt => {
     if (!slide) snap(.3, 2600);
     slide = Math.min(1, slide + dt / TEAR);
   } else {
-    clock += dt;
+    clock += dt * (spec.pace ?? 1);
     if (fresh.some(s => clock > s.start && clock < s.end) && (scratch += dt) > .045) { scratch = 0; snap(.06, 3600); }
   }
   draw();
@@ -203,7 +223,12 @@ const ray = new THREE.Raycaster(), plane = new THREE.Plane(UP, -TOP), hit = new 
 function nearest(e) {
   cast(e, ray);
   if (!spec || !ray.ray.intersectPlane(plane, hit)) return -1;
-  const x = Math.floor((hit.x / UNIT + GRID / 2) / cell()), y = Math.floor((hit.z / UNIT + GRID / 2) / cell());
+  const px = (hit.x / UNIT + GRID / 2) / cell(), py = (hit.z / UNIT + GRID / 2) / cell(), x = Math.floor(px), y = Math.floor(py);
+  if (spec.lines) { // the closest free side of the box you point at, or of the one at the edge
+    const [i, j] = [x, y].map(k => Math.max(0, Math.min(spec.size - 1, k))), far = [py - j, i + 1 - px, j + 1 - py, px - i].map(Math.abs);
+    const [at, away] = sides(spec.size, j * spec.size + i).map((l, k) => [l, far[k]]).filter(([l]) => can.has(l)).sort((a, b) => a[1] - b[1])[0] ?? [-1];
+    return away < .6 && Math.hypot(px - i - .5, py - j - .5) < 1 ? at : -1;
+  }
   return x < 0 || y < 0 || x >= spec.size || y >= spec.size ? -1 : y * spec.size + x;
 }
 canvas.addEventListener('pointermove', e => {
@@ -217,6 +242,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   const at = can ? nearest(e) : -1;
+  if (e.pointerType !== 'mouse') hover = -1; // a finger doesn't stay over the page
   if (can?.has(at)) on.point(at, e.pointerType === 'mouse');
 });
 export const paper = { setBoard, aim };
