@@ -92,7 +92,7 @@ function after(cells, at, color) {
   return next;
 }
 export const LEVELS = { easy: { depth: 1, stray: .35 }, normal: { depth: 3, stray: 0 }, hard: { depth: 60, stray: 0 } };
-// ponytail: thinks on the page itself for at most `ms`, between animations. Move it to a worker if it ever needs longer.
+// Thinks on the page itself for at most `ms`, between animations. Move it to a worker if it ever needs longer.
 export function bot(v, seat, rng = Math.random, ms = 350) {
   const color = colorOf(v, seat), moves = places(v.cells, color), { depth, stray } = LEVELS[v.rules.level], until = Date.now() + ms;
   let best = moves[rng() * moves.length | 0];

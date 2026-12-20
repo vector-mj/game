@@ -113,7 +113,7 @@ function after(b, at, turn, depth, low, high) {
   return v;
 }
 export const LEVELS = { easy: { depth: 1, stray: .4 }, normal: { depth: 2, stray: .12 }, hard: { depth: 30, stray: 0 } }; // stray: how often it just draws anywhere
-// ponytail: thinks on the page itself for at most `ms`, between animations. Move it to a worker if it ever needs longer.
+// Thinks on the page itself for at most `ms`, between animations. Move it to a worker if it ever needs longer.
 export function bot(v, seat, rng = Math.random, ms = 350) {
   const { size, level } = v.rules, { depth, stray } = LEVELS[level], open = v.cells.flatMap((c, i) => c ? [] : [i]);
   if (rng() < stray) return { t: 'place', at: open[rng() * open.length | 0] };

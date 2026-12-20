@@ -9,6 +9,7 @@ import * as poker from './games/poker.js';
 import * as go from './games/go.js';
 import * as othello from './games/othello.js';
 import * as tictactoe from './games/tictactoe.js';
+import * as spy from './games/spy.js';
 import { scenes, cardName, SUITS } from './scenes.js';
 import { lessonFor, position, isRight, others, yours } from './lessons.js';
 import { setChips } from './chips.js';
@@ -58,9 +59,19 @@ const GAMES = {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     first: ['Who starts', ['host', 'random'], 'host', x => ({ host: 'You, then in turn', random: 'Anyone, then in turn' })[x]], rounds: ['Rounds', [1, 3, 5, 9], 5, String],
   } },
+  spy: { title: 'Spy', about: 'Spot who’s faking it.', group: 'spy', people: true, engine: spy, scene: scenes.spy, settings: { // people: no computer players, so everyone joins with their own phone
+    players: seatsFor(3, 12, 5), spies: ['Spies', upTo(1, 5), 1, n => n === 1 ? '1 spy' : `${n} spies`, null, (n, r) => n <= spy.mostSpies(r.players)],
+    minutes: ['Time to talk', [1, 2, 3, 5, 8, 10, 15, 20, 30], 5, n => n === 1 ? '1 minute' : `${n} minutes`],
+  }, how: [
+    'Everyone plays on their own phone and talks out loud, in one room or on a call.',
+    'You all get the same secret word, except the spies. They only know that they’re spies.',
+    'Take turns asking and answering questions about the word. Show the others that you know it, without helping the spies.',
+    'When the time is up, or when the host calls it, everyone votes for who they think the spies are. At the same moment, each spy can guess the word.',
+    'The players win if every spy gets more votes than anyone else. The spies win if one of them guesses the word, or if they aren’t all found.',
+  ] },
 };
 const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about] };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about], spy: [GAMES.spy.title, GAMES.spy.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -102,12 +113,22 @@ function start(g) { // host only
   g.lobby?.close();
   g.lobby = null;
   g.out = false;
+  if (g.people) g.seats = g.seats.filter(s => !s.bot); // nobody sits in the empty chairs
   const { players, ...rules } = g.rules;
   g.state = g.engine.setup(g.id, undefined, g.seats.length, rules);
   clearPins();
   $('menu').hidden = false;
   publish(g);
 }
+
+const later = (g, then) => g.queue = g.queue.then(() => { if (g === game) then(); }).catch(e => console.error(e)); // after whatever is still being shown
+const reopen = g => later(g, () => { // back to the waiting room, so people can come and go between rounds
+  g.state = g.view = null;
+  g.seats = g.seats.filter(s => !s.bot);
+  while (g.seats.length < g.rules.players) g.seats.push(computer(g.seats.length));
+  publish(g);
+  drawRoom(g);
+});
 
 const messageFor = (g, seat) => ({
   k: 'table', me: seat, rules: g.rules, seats: g.seats.map(({ name, bot }) => ({ name, bot })),
@@ -152,7 +173,10 @@ function play(move) {
 }
 
 // ---------- drawing a view ----------
-const present = (g, v) => g.queue = g.queue.then(() => { if (g === game) return show(g, v); g.missed = v; }).catch(e => console.error(e)); // missed: while you were in a lesson
+const present = (g, v) => {
+  if (v.left !== undefined) v.ends = Date.now() + v.left; // by this device's own clock
+  return g.queue = g.queue.then(() => { if (g === game) return show(g, v); g.missed = v; }).catch(e => console.error(e)); // missed: while you were in a lesson
+};
 
 async function show(g, v) {
   const prev = g.view, fresh = v.round !== prev?.round || (prev.result && !v.result);
@@ -185,6 +209,7 @@ async function show(g, v) {
   if (g.lesson) return; // the coach decides when it's your move
   g.locked = false;
   drawOptions(g);
+  if (g.options.paper?.suspects && v.phase !== prev?.phase) drawPaper(g); // the vote opens by itself
   const end = v.result && g.scene.result(v, g.me, namesOf(g));
   if (!end || (end.watch && g.out)) return;
   await wait(v.result.shown ? 2800 : 600);
@@ -193,7 +218,8 @@ async function show(g, v) {
 
 // Seats run anticlockwise from you: 0 = you, .25 = right, .5 = opposite.
 const RING = { 2: [0, .5], 3: [0, .3, .7], 4: [0, .25, .5, .75], 5: [0, .22, .41, .59, .78], 6: [0, .22, .36, .5, .64, .78], 7: [0, .2, .32, .44, .56, .68, .8], 8: [0, .19, .3, .4, .5, .6, .7, .81] };
-const place = g => seat => RING[g.seats.length][(seat - g.me + g.seats.length) % g.seats.length];
+const ring = n => RING[n] ?? Array.from({ length: n }, (_, i) => i && .18 + (i - 1) * .64 / (n - 2));
+const place = g => seat => ring(g.seats.length)[(seat - g.me + g.seats.length) % g.seats.length];
 
 function layout(g, v, dealing) {
   table.setStage(g.scene.board ? 'board' : 'cards');
@@ -214,6 +240,7 @@ function layout(g, v, dealing) {
     else if (table.isPortrait() && at) pin(card, [at[0], .03, at[1]]);
     else { card.classList.add('corner'); $('pins').append(card); pinned.add(card); }
   }
+  if (s.clock) { tick(); pin(clock, s.clock); }
   g.seats.forEach((seat, i) => {
     if (i === g.me || s.spots === null) return;
     const tag = pin(el('div', { className: 'seat' }, seat.name), s.spots?.[i] ?? table.seatSpot(place(g)(i)));
@@ -224,6 +251,13 @@ function layout(g, v, dealing) {
   });
   return s;
 }
+
+const clock = el('div', { className: 'clock', role: 'timer' });
+function tick() {
+  const left = Math.max(0, Math.ceil((game.view.ends - Date.now()) / 1000));
+  clock.textContent = `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}`;
+}
+setInterval(() => { if (clock.isConnected && game?.view) tick(); }, 250);
 
 function scoreCard({ title, rows, turn }, teams) { // a row is [name, value, whose mark to show]
   const card = el('div', { className: teams ? 'score teams' : 'score' }, ...(title ? [el('b', {}, title)] : []),
@@ -259,7 +293,7 @@ function drawOptions(g, say) {
     return b;
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
-  $('acts').replaceChildren(...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
+  $('acts').replaceChildren(...(o.paper ? [button(o.paper.label, () => drawPaper(g))] : []), ...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
   for (const [id, b] of Object.entries(BOARDS)) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0]);
   if (focused) $('moves').querySelector(`[data-card="${focused}"]`)?.focus();
   $('say').textContent = say ?? o.say ?? '';
@@ -270,6 +304,25 @@ function drawOptions(g, say) {
       b.ariaLabel = `Trump: ${SUITS[m.suit]}`;
     });
   }
+}
+
+function drawPaper(g) {
+  const { title, text, suspects, most, guess } = g.options.paper;
+  if (!suspects) return sheet(el('h2', {}, title), el('p', {}, text), button('Hide it', closeSheet, 'main'));
+  const chosen = new Set(), boxes = new Map(suspects.map(({ seat }) => [seat, el('input', { type: 'checkbox', onchange() {
+    if (!chosen.delete(seat)) chosen.add(seat);
+    if (chosen.size > most) { const [first] = chosen; chosen.delete(first); boxes.get(first).checked = false; }
+    vote.textContent = chosen.size ? 'Vote' : 'Vote for nobody';
+  } })]));
+  const word = el('select', {}, el('option', { value: '' }, 'I don’t know'), ...Object.entries(spy.WORDS).map(([label, words]) => el('optgroup', { label }, ...words.map(w => el('option', {}, w)))));
+  const vote = button('Vote for nobody', () => {
+    const move = { t: 'vote', seats: [...chosen], ...(guess && word.value && { word: word.value }) };
+    later(g, () => { if (play(move)) closeSheet(); }); // other votes may be arriving just now
+  }, 'main');
+  sheet(
+    el('h2', {}, title), el('p', {}, text), el('div', { className: 'fields' }, ...suspects.map(({ name, seat }) => el('label', { className: 'check' }, boxes.get(seat), name))),
+    ...(guess ? [el('label', {}, 'You’re a spy. What’s the word?', word)] : []), vote,
+  );
 }
 
 function amount({ min, max, step, name, label, move }) { // a slider whose steps start at min, with max always reachable
@@ -315,7 +368,7 @@ function drawResult(g) {
     return sheet(el('h2', {}, title), el('p', {}, text), ...(alone ? [button('Start a new match', () => { closeSheet(); start(g); }, 'main')] : []),
       button('Keep watching', closeSheet), button('Leave the table', leave));
   }
-  const again = () => { closeSheet(); over ? start(g) : play({ t: 'next' }); };
+  const again = () => { closeSheet(); over ? (g.people ? reopen : start)(g) : play({ t: 'next' }); };
   sheet(
     el('h2', {}, title), el('p', {}, text),
     over && !g.host ? el('p', {}, `Waiting for ${g.seats[0].name} to start again.`) : button(over ? 'Play again' : 'Deal again', again, 'main'),
@@ -326,6 +379,7 @@ function drawResult(g) {
 // ---------- playing online ----------
 async function hostTable(id, anyone = false) {
   const g = game = newGame(id, myRules(id), true), size = g.seats.length;
+  stayAwake();
   sheet(el('h2', {}, 'Setting up your table'), el('p', {}, 'One moment.'), button('Cancel', leave));
   const { newCode, openTable } = await import('./net.js');
   g.code = newCode();
@@ -372,6 +426,9 @@ async function drawRoom(g, warning = '') {
       share.textContent = 'Link copied';
     } catch (e) { if (e.name !== 'AbortError') prompt('Copy this link', link); }
   });
+  const people = g.seats.filter(s => !s.bot).length, missing = g.people ? 2 * g.rules.spies + 1 - people : 0;
+  const go = button(missing > 0 ? `Waiting for ${missing} more` : g.people ? `Start with ${people} players` : 'Start the game', () => { closeSheet(); start(g); }, 'main');
+  go.disabled = missing > 0;
   const open = el('input', { type: 'checkbox', checked: !!g.lobby, onchange: async () => {
     if (!open.checked) { g.lobby?.close(); g.lobby = null; return; }
     g.lobby = (await import('./net.js')).openLobby();
@@ -380,20 +437,21 @@ async function drawRoom(g, warning = '') {
   advertise(g);
   sheet(
     el('h2', {}, g.title),
-    el('p', {}, warning || 'Send friends the link, or let them scan this code. They join you here, then you start. The computer plays any empty seat.'),
+    el('p', {}, warning || `Send friends the link, or let them scan this code. They join you here, then you start. ${g.people ? 'Everyone needs their own phone.' : 'The computer plays any empty seat.'}`),
     el('img', { src: qr.createDataURL(5, 10), alt: 'QR code for the invite link', className: 'qr' }),
     seatList(g),
-    el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.'))),
+    ...(g.people ? [] : [el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.')))]), // strangers couldn't talk to each other
     el('p', { className: 'fine' }, describe(g.id, g.rules)),
-    button('Start the game', () => { closeSheet(); start(g); }, 'main'), share, button('Leave the table', leave),
+    go, share, button('Leave the table', leave),
   );
 }
 const advertise = g => g.lobby?.post({ game: g.id, code: g.code, host: g.net.me, name: myName(), free: g.seats.filter(s => s.bot).length });
-const seatList = g => el('ul', {}, ...g.seats.map((s, i) => el('li', {}, i === g.me ? `${s.name} (you)` : s.bot ? 'Computer' : s.name)));
+const seatList = g => el('ul', {}, ...g.seats.map((s, i) => el('li', {}, i === g.me ? `${s.name} (you)` : s.bot ? (g.people ? 'Empty seat' : 'Computer') : s.name)));
 
 async function joinTable(id, code, hostUser) {
   const g = game = newGame(id, myRules(id), false);
   g.hostUser = hostUser;
+  stayAwake();
   const status = (title, text) => {
     if (!here(g)) return;
     if (g !== game) endLesson(game);
@@ -404,13 +462,13 @@ async function joinTable(id, code, hostUser) {
   const slow = setTimeout(() => status('Still looking', 'Ask your friend to keep the game open on their screen.'), 20000);
   const hello = () => g.net?.send({ k: 'hello', name: myName() }, hostUser);
   const { openTable } = await import('./net.js');
-  const net = await openTable(code, 8, {
+  const net = await openTable(code, 12, { // the host keeps to the real number of seats
     join(user) { if (user === hostUser) hello(); },
     leave(user) { if (user === hostUser) status('The host left', 'Wait here in case they come back, or leave the table.'); },
     message(msg, user) {
       if (user !== hostUser || !here(g)) return; // only the host speaks for the table
       clearTimeout(slow);
-      if (msg.k === 'full') return status('This table is full', 'Ask your friend to open another one.');
+      if (msg.k === 'full') return g.people ? status('You can’t sit down yet', 'They’re in the middle of a round, or every seat is taken. Open the link again when the round is over.') : status('This table is full', 'Ask your friend to open another one.');
       if (msg.k !== 'table' || !Array.isArray(msg.seats) || !msg.seats[msg.me]) return;
       g.seats = msg.seats.map(s => ({ name: clean(s.name), bot: !!s.bot }));
       g.me = msg.me;
@@ -422,7 +480,10 @@ async function joinTable(id, code, hostUser) {
         g.notice = false;
         return present(g, msg.view);
       }
-      sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), el('p', { className: 'fine' }, describe(id, g.rules)), button('Leave the table', leave));
+      later(g, () => {
+        g.view = null;
+        sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), el('p', { className: 'fine' }, describe(id, g.rules)), button('Leave the table', leave));
+      });
     },
     error(code) {
       if (code === 'room-full') status('This table is full', 'Ask your friend to open another one.');
@@ -454,8 +515,17 @@ async function findTables(id) {
   });
 }
 
+// Spy is mostly talking, so nobody touches their screen. A phone that goes to sleep drops out of the table.
+let awake = null;
+function stayAwake() {
+  if (!game?.people || document.hidden) return;
+  navigator.wakeLock?.request('screen').then(lock => { awake?.release(); awake = lock; if (!game?.people) lock.release(); }, () => {}); // refused when the battery is low
+}
+document.addEventListener('visibilitychange', stayAwake);
+
 function leave() {
   const g = game?.lesson?.paused ?? game;
+  awake?.release();
   g?.net?.close();
   g?.lobby?.close();
   if (location.hash) history.replaceState(null, '', location.pathname);
@@ -489,11 +559,12 @@ function catalog(which = null) {
 }
 
 function drawFront() {
-  const tall = table.isPortrait(), size = tall ? .9 : 1.08, k = size / 1.6, scale = tall ? .3 : .34;
-  const spots = [0, 1, 2, 3, 4].map(i => tall ? [i > 3 ? 0 : (i % 2 - .5) * innerWidth / innerHeight * 5.44, (i >> 1) * 2.95 - 2.85] : [(i - 2) * 1.95, -.35]), [[cx, cz], [px, pz], [gx, gz], [ox, oz], [tx, tz]] = spots;
+  const tall = table.isPortrait(), size = tall ? .9 : 1.08, k = size / 1.6, scale = tall ? .3 : .34, cols = tall ? 2 : 3;
+  const spots = [0, 1, 2, 3, 4, 5].map(i => [(i % cols - (cols - 1) / 2) * (tall ? innerWidth / innerHeight * 5.44 : 2.7), (i / cols | 0) * (tall ? 2.95 : 3.6) - (tall ? 2.85 : 2.3)]), [[cx, cz], [px, pz], [gx, gz], [ox, oz], [tx, tz], [sx, sz]] = spots;
   table.arrange([
     { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
     { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
+    { id: 'spies', cards: [null, 23, null], pose: i => (i === 1 ? table.faceUp : table.stack)(sx + (i - 1) * .7 * size, sz, 0, i === 1 ? 2 : size, size) },
   ]);
   setChips([['a', .55, .25, 1500], ['b', 1, -.2, 575], ['c', .95, .75, 180]].map(([id, x, z, n]) => ({ id, at: [px + x * k * 1.15, pz + z * k * 1.15], n })));
   const cells = Array(81).fill(0);
@@ -537,6 +608,8 @@ const nameField = () => el('label', {}, 'Your name', el('input', {
 // ---------- lessons: a real game with prepared cards, and a coach who explains every move ----------
 const coach = $('coach');
 function learn(id, rules, back) { // back: where to go afterwards. Without it, back to the game you were in
+  const { title, how } = GAMES[id];
+  if (how) return sheet(el('h2', {}, title), ...how.map(text => el('p', {}, text)), button('Back', back ?? closeSheet, 'main')); // learned faster by reading
   const paused = game, lesson = lessonFor(id, rules), g = newGame(id, lesson.rules, true);
   closeSheet();
   clearPins();
@@ -660,11 +733,13 @@ function choose(id) {
   });
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
-    el('h2', {}, title), el('p', {}, about), button('New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'),
+    el('h2', {}, title), el('p', {}, about), button(GAMES[id].how ? 'How to play' : 'New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'),
     el('div', { className: 'fields' }, ...fields, nameField()),
-    way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
-    way('Invite friends', 'Get a link to send them', () => hostTable(id)),
-    way('Join an open table', 'Play with someone who is waiting online', () => findTables(id)),
+    ...(GAMES[id].people ? [way('Invite friends', 'Get a link to send them', () => hostTable(id), 'main')] : [
+      way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
+      way('Invite friends', 'Get a link to send them', () => hostTable(id)),
+      way('Join an open table', 'Play with someone who is waiting online', () => findTables(id)),
+    ]),
     button('Back', closeSheet),
   );
 }

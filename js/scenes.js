@@ -1,12 +1,14 @@
 // How each game sits on the table: where its cards go, what you can do now, and what to say about it.
-//   draw(v, me, at, names)          -> { mine, zones, score, scoreAt?, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during? }
+//   draw(v, me, at, names)          -> { mine, zones, score, scoreAt?, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during?, clock? }
 //   flash(v, prev, names, me)       -> { view, say?, ms } shown briefly before the new view, or null
-//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, menu? }
+//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, menu?, paper? }
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
 //                                      score: { title?, rows: [[name, value, mark?]], turn? }
 //   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
 //   board                           -> played on a board, seen from above. spots: null when the score card names everyone
 //   think                           -> how long a computer player waits before moving, when it's not the usual time
+//   clock                           -> where to show the time left until v.ends
+//   paper                           -> a sheet only you may see: { label, title, text }, and for a vote also { suspects, most, guess? }
 //   pause(v)                        -> how long to wait before the table moves on by itself (when v.turn is -1)
 import * as table from './table.js';
 import { bowlSpot } from './goban.js';
@@ -451,4 +453,43 @@ const ticTacToe = {
   },
 };
 
-export const scenes = { ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+// ---------- Spy ----------
+const spyGame = {
+  think: 15000, // someone who dropped out has this long to come back before their vote is left blank
+  pause: v => v.ends - Date.now(),
+  tag: (v, i) => v.result ? (v.result.spies.includes(i) ? 'spy' : '') : v.phase === 'vote' && v.voted[i] ? 'voted' : '',
+  draw: (v, me, at, names) => ({
+    mine: [], clock: v.phase === 'talk' ? [0, .05, -.6] : null,
+    zones: names.map((_, i) => ({ id: 'hand' + i, cards: [null], pose: () => i === me ? table.stack(0, table.isPortrait() ? 4 : 3.4, 0, big()) : table.held(at(i), 0, 1) })),
+  }),
+  options(v, me, names) { // what you see before you open your paper must not show whether you're a spy
+    const { spies } = v.rules, left = names.filter((_, i) => !v.voted[i]);
+    if (v.phase === 'talk') {
+      return {
+        say: 'Who doesn’t know the word?', buttons: me ? [] : [{ label: 'Vote now', move: { t: 'next' } }],
+        paper: { label: 'See your word', ...(v.spy
+          ? { title: 'You’re a spy', text: `${spies === 1 ? 'Everyone else knows' : `There are ${spies} spies. Everyone else knows`} a secret word. Blend in, listen, and work out what it is.` }
+          : { title: v.word, text: `${spies === 1 ? 'One of you is a spy and doesn’t' : `${spies} of you are spies and don’t`} know this word. Show that you know it, but don’t give it away.` }) },
+      };
+    }
+    if (v.voted[me]) return { say: `Waiting for ${left.length > 3 ? `${left.length} players` : list(left)} to vote` };
+    return { say: 'Time to vote', paper: {
+      label: 'Vote', title: spies === 1 ? 'Who is the spy?' : 'Who are the spies?', text: spies === 1 ? 'Pick one player.' : `Pick up to ${spies} players.`,
+      suspects: names.map((name, seat) => ({ name, seat })).filter(x => x.seat !== me), most: spies, guess: v.spy,
+    } };
+  },
+  result(v, me, names) {
+    const { winner, found, spies, guesses, tally } = v.result, one = spies.length === 1, votes = tally.map((n, i) => [n, i]).filter(([n]) => n).sort((a, b) => b[0] - a[0]);
+    return {
+      title: winner === 'players' ? 'The players win' : one ? 'The spy wins' : 'The spies win',
+      text: [
+        `The word was “${v.word}”. The ${one ? 'spy was' : 'spies were'} ${list(spies.map(i => whom(i, me, names)))}.`,
+        `The vote ${found ? 'found' : 'didn’t find'} ${one ? 'the spy' : found ? 'every spy' : 'all of them'}.`,
+        ...(guesses.length ? [`${list(guesses.map(([i, word]) => `${who(i, me, names)} guessed “${word}”`))}.`] : []),
+        ...(votes.length ? [`Votes: ${votes.map(([n, i]) => `${whom(i, me, names)} ${n}`).join(', ')}.`] : []),
+      ].join(' '),
+    };
+  },
+};
+
+export const scenes = { spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

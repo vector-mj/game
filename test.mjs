@@ -9,6 +9,7 @@ import * as Poker from './js/games/poker.js';
 import * as Go from './js/games/go.js';
 import * as Othello from './js/games/othello.js';
 import * as Tic from './js/games/tictactoe.js';
+import * as Spy from './js/games/spy.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 
@@ -375,6 +376,35 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const at of [0, 1, 2, 4, 3, 6, 7, 5]) Tic.apply(s, s.turn, { t: 'place', at });
   assert.deepEqual([s.phase, s.result.winner, s.cells[8]], ['handover', null, 0]);
   console.log(`tic-tac-toe: hard survived all ${games.join(' + ')} games on 3 x 3; beat easy ${two}/8 for two, ${four}/24 for four (6 would be luck)`);
+}
+// Spy: nothing secret leaves the host before the end, bad votes are refused, and each way to win works.
+{
+  const all = Object.values(Spy.WORDS).flat(), rules = { spies: 2, minutes: 5 }, vote = (seats, word) => ({ t: 'vote', seats, ...(word && { word }) });
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(new Set(all.map(() => Spy.setup('spy', undefined, 5, rules).word)).size, all.length, 'a word came back too soon');
+  assert.deepEqual([3, 4, 5, 12].map(Spy.mostSpies), [1, 1, 2, 5]);
+  const round = (found, guess) => { // the others all vote for the spies, or each for somebody else
+    const s = Spy.setup('spy', undefined, 5, rules), honest = [0, 1, 2, 3, 4].filter(i => !s.spies.includes(i)), [a, b] = s.spies;
+    const secret = () => [0, 1, 2, 3, 4].forEach(i => {
+      const v = Spy.view(s, i), text = JSON.stringify(v);
+      assert.deepEqual(Object.keys(v), ['players', 'rules', 'round', 'phase', 'turn', 'voted', 'result', 'spy', 'word', 'left']);
+      assert.deepEqual([v.spy, v.word, v.result, text.includes(s.word)], [s.spies.includes(i), v.spy ? null : s.word, null, !v.spy]);
+    });
+    secret();
+    assert(!Spy.legal(s, 1, { t: 'next' }) && !Spy.legal(s, 0, vote([])), 'only the host ends the talk, and nobody votes before that');
+    Spy.apply(s, found ? -1 : 0, { t: 'next' });
+    for (const m of [null, {}, { t: 'next' }, { t: 'vote' }, vote([0]), vote([1, 1]), vote([1, 2, 3]), vote([5]), vote([-1]), vote([1.5]), vote(['1']), vote('12'), vote([1], 'Nonsense'), { t: 'vote', seats: [], word: ['Zoo'] }]) assert.throws(() => Spy.apply(s, 0, m), /illegal/);
+    assert(!Spy.legal(s, -1, vote([])) && !Spy.legal(s, 9, vote([])));
+    Spy.apply(s, a, vote([b], guess ? s.word : all.find(w => w !== s.word)));
+    assert(!Spy.legal(s, a, vote([])), 'one vote each');
+    honest.forEach((i, k) => { secret(); Spy.apply(s, i, vote(found ? [a, b] : [honest[(k + 1) % 3]], s.word)); }); // only a spy's guess counts
+    assert.equal(s.turn, b);
+    Spy.apply(s, b, Spy.bot());
+    assert.deepEqual([s.phase, s.result.found, s.result.guesses.length, Spy.view(s, a).word], ['over', found, 1, s.word]);
+    return s.result.winner;
+  };
+  for (let i = 0; i < 50; i++) assert.deepEqual([round(true, false), round(true, true), round(false, true), round(false, false)], ['players', 'spies', 'spies', 'spies']);
+  console.log(`spy: ${all.length} words, secrets kept, every ending checked`);
 }
 // The lessons: play each one from start to end. Every move must be allowed, the wanted move must count and others must not,
 // what the text claims must be true, and going back must give the same position.
