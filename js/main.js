@@ -23,16 +23,17 @@ import { backgammonBoard } from './backgammonboard.js';
 // A setting: [label, choices, usual choice, how to write one, when it applies, which choices fit the settings above it]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const points = label => (values, usual) => [label, values, usual, n => `${n} points`];
-const seatsFor = (from, to, usual, packs = () => 1) => ['Players', upTo(from, to), usual, n => `${n} players${packs(n) > 1 ? ', two packs' : ''}`];
-const trickGame = (title, about, face) => ({ title, about, face, engine: tricks, scene: scenes.trick, settings: { target: points('First to')([1, 3, 5, 7, 10, 15], 7) } });
+const seatsFor = (from, to, usual, packs = () => 1, also = () => '') => ['Players', upTo(from, to), usual, n => `${n} players${also(n)}${packs(n) > 1 ? ', two packs' : ''}`];
+const sitting = n => n < 3 ? '' : n % 2 ? ', each alone' : `, teams of ${n / 2}`;
+const trickGame = (title, about, face) => ({ title, about, face, engine: tricks, scene: scenes.trick, settings: { players: seatsFor(2, 8, 4, tricks.packsFor, sitting), target: points('First to')([1, 3, 5, 7, 10, 15], 7) } });
 const GAMES = {
-  courtpiece: trickGame('Court Piece', 'Call trump, then win seven tricks.', 0),
+  courtpiece: trickGame('Court Piece', 'Call trump, then win the most tricks.', 0),
   notrump: trickGame('No Trump', 'High cards win. Ace is lowest.', 12),
   notrumpace: trickGame('No Trump, Ace High', 'High cards win. Ace is highest.', 13),
   lownotrump: trickGame('Low No Trump', 'Low cards win. 2 is highest.', 1),
   lownotrumpace: trickGame('Low No Trump, Ace High', 'Ace is highest, then 2, 3, 4.', 39),
-  gin: { title: 'Gin Rummy', seats: 2, about: 'Collect sets and runs, then knock.', face: 24, engine: gin, scene: scenes.ginRummy, settings: {
-    target: points('First to')([25, 50, 100, 150, 250], 100), knock: ['You can knock with', [10, 5, 0], 10, n => n ? `${n} points or less` : 'Gin only'],
+  gin: { title: 'Gin Rummy', about: 'Collect sets and runs, then knock.', face: 24, engine: gin, scene: scenes.ginRummy, settings: {
+    players: seatsFor(2, 4, 2, undefined, n => `, ${gin.cardsFor(n)} cards each`), target: points('First to')([25, 50, 100, 150, 250], 100), knock: ['You can knock with', [10, 5, 0], 10, n => n ? `${n} points or less` : 'Gin only'],
   } },
   bluff: { title: 'Russian Bluff', about: 'Play face down. Lie if you dare.', face: 49, engine: bluff, scene: scenes.russianBluff, settings: {
     players: seatsFor(2, 8, 4, bluff.packsFor), style: ['Style', ['classic', 'seven'], 'classic', x => ({ classic: 'Classic', seven: 'Seven cards' })[x]],
@@ -48,7 +49,7 @@ const GAMES = {
     players: seatsFor(2, 8, 6), chips: ['Chips each', [500, 1000, 2000, 5000, 10000], 1000, n => n.toLocaleString('en')],
     blind: ['Blinds', [10, 20, 50, 100], 20, n => `${n / 2} and ${n}`], rise: ['Blinds double', [0, 5, 10, 20], 10, n => n ? `Every ${n} hands` : 'Never'],
   } },
-  backgammon: { title: 'Backgammon', seats: 2, about: 'Race home, and hit on the way.', group: 'backgammon', engine: backgammon, scene: scenes.backgammon, settings: {
+  backgammon: { title: 'Backgammon', seats: 2, about: 'Race your checkers home.', group: 'backgammon', engine: backgammon, scene: scenes.backgammon, settings: {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     target: ['First to', [1, 3, 5, 7], 3, x => x === 1 ? '1 point' : `${x} points`],
     cube: ['Doubling', ['on', 'off'], 'on', x => ({ on: 'Allowed', off: 'Off' })[x], r => r.target > 1],
@@ -239,7 +240,7 @@ function layout(g, v, dealing) {
   document.body.dataset.game = g.id;
   document.body.classList.toggle('board', !!g.scene.board);
   $('back').hidden = true;
-  const s = g.scene.draw(v, g.me, place(g), namesOf(g));
+  const s = g.scene.draw(v, g.me, place(g), namesOf(g)), teams = g.scene.teams?.(g.seats.length);
   if (g.order) s.mine.sort((a, b) => (g.order.indexOf(a) + 1 || 99) - (g.order.indexOf(b) + 1 || 99)); // your own order, new cards last
   g.mine = s.mine;
   table.arrange(s.zones, { stagger: dealing ? s.stagger ?? .035 : 0 });
@@ -248,8 +249,8 @@ function layout(g, v, dealing) {
   table.coins(s.coins ?? {});
   clearPins();
   if (s.score) { // in a corner, or where there's room on the table when the screen is tall
-    const card = scoreCard(s.score, g.scene.teams), at = s.scoreAt ?? (g.seats.length > 4 ? [0, 1.9] : null);
-    if (table.isPortrait() && g.scene.teams) pin(card, table.seatSpot(.75)); // hangs below the name on the left
+    const card = scoreCard(s.score, teams), at = s.scoreAt ?? (g.seats.length > 4 ? [0, 1.9] : null);
+    if (table.isPortrait() && teams && g.seats.length < 5) { card.classList.add('hangs'); pin(card, table.seatSpot(.75)); } // hangs below the name on the left
     else if (table.isPortrait() && at) pin(card, [at[0], .03, at[1]]);
     else { card.classList.add('corner'); $('pins').append(card); pinned.add(card); }
   }
@@ -258,7 +259,7 @@ function layout(g, v, dealing) {
     if (i === g.me || s.spots === null) return;
     const tag = pin(el('div', { className: 'seat' }, seat.name), s.spots?.[i] ?? table.seatSpot(place(g)(i)));
     tag.classList.toggle('turn', v.turn === i && !v.result);
-    if (g.scene.teams) tag.classList.add((i - g.me) % 2 ? 'theirs' : 'ours');
+    if (teams) tag.classList.add((i - g.me) % 2 ? 'theirs' : 'ours');
     if (g.scene.tag) tag.append(el('small', {}, ` ${g.scene.tag(v, i, g.me)}`));
     if (s.crown === i) tag.append(el('b', { title: 'King' }, ' ♛'));
   });
@@ -752,7 +753,7 @@ function choose(id) {
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
     el('h2', {}, title), el('p', {}, about), button(GAMES[id].how ? 'How to play' : 'New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'), ...(hasMore(id) ? [button('Advanced techniques', () => learn(id, rules, () => choose(id), true), 'learn')] : []),
-    el('div', { className: 'fields' }, ...fields, nameField()),
+    el('div', { className: fields.length > 1 && rules.players ? 'fields wide' : 'fields' }, ...fields, nameField()),
     ...(GAMES[id].people ? [way('Invite friends', 'Get a link to send them', () => hostTable(id), 'main')] : [
       way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
       way('Invite friends', 'Get a link to send them', () => hostTable(id)),

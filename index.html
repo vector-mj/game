@@ -35,7 +35,7 @@
   .teams .theirs { margin-top: 4px; }
   .score.corner { margin: 12px; }
   @media (min-aspect-ratio: 4/5) { .board #pins .score { top: auto; bottom: 0; } }
-  @media (max-aspect-ratio: 4/5) { .score { padding: 5px 10px 6px; font-size: 14px; line-height: 1.3; } .score.corner { margin: 7px; } .teams { translate: 0 calc(50% + 21px); } }
+  @media (max-aspect-ratio: 4/5) { .score { padding: 5px 10px 6px; font-size: 14px; line-height: 1.3; } .score.corner { margin: 7px; } .teams.hangs { translate: 0 calc(50% + 21px); } }
   .pick { pointer-events: auto; width: 23.6vh; height: 26.4vh; padding: 0; border: 0; border-radius: 14px; background: none; font-size: max(12px, 2.5vh); text-shadow: 0 1px 3px #000, 0 0 14px #000; }
   .pick span { position: absolute; top: 22vh; left: -2.6vh; right: -2.6vh; line-height: 1.2; }
   .pick small { display: block; font-size: 1.85vh; opacity: .8; }
@@ -78,7 +78,8 @@
   dialog .fine { margin: 8px 0 10px; font-size: 14px; line-height: 1.35; opacity: .85; }
   dialog .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-bottom: 6px; }
   dialog .fields label { align-content: end; min-width: 0; }
-  dialog .fields label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  dialog .fields label:last-child:nth-child(odd), dialog .fields.wide label:first-child, dialog .fields.wide label:last-child:nth-child(even) { grid-column: 1 / -1; }
+  dialog .fields.wide label:last-child:nth-child(odd) { grid-column: auto; }
   dialog .learn { margin: -8px 0 14px; min-height: 44px; border: 0; padding: 0; width: auto; color: #6a1018; text-decoration: underline; text-underline-offset: 3px; }
   #coach { position: fixed; z-index: 1; left: 0; top: 0; width: 100%; height: var(--top); box-sizing: border-box; padding: 10px 16px 12px; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); box-shadow: 0 0 24px #000a; }
   #coach.beside { width: var(--left); height: 100%; padding: 22px 20px; justify-content: center; }

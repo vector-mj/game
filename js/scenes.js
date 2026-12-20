@@ -4,7 +4,7 @@
 //   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, to?, menu?, paper? }
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
 //                                      score: { title?, rows: [[name, value, mark?]], turn? }
-//   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
+//   tag(v, seat, me)                -> small text beside a player's name. teams(players): whether every other seat is on your team
 //   board                           -> played on a board, seen from above ('pieces': from a bit lower). spots: null when the score card names everyone
 //   think                           -> how long a computer player waits before moving, when it's not the usual time
 //   clock                           -> where to show the time left until v.ends
@@ -48,28 +48,34 @@ const scores = (title, v, me, names, value = n => n) => ({ title, rows: names.ma
 const held = (v, seat) => v.hands[seat].length;
 
 // ---------- Court Piece and the no-trump games ----------
-const team = (seat, me, names, and = ' and ') => [seat, (seat + 2) % 4].sort((a, b) => (b === me) - (a === me)).map(s => who(s, me, names)).join(and);
+const team = (seat, me, names, and = ' and ') => { // up to four players, or alone
+  const n = names.length, sides = tricks.sidesFor(n);
+  if (n > 4 && sides === 2) return (seat - me) % 2 ? 'The other team' : 'Your team';
+  return names.map((_, s) => s).filter(s => s % sides === seat % sides).sort((a, b) => (b === me) - (a === me)).map(s => who(s, me, names)).join(and);
+};
 const trick = {
-  teams: true,
-  tag: (v, i, me) => (i - me) % 2 ? 'opponent' : 'partner',
+  teams: n => n > 3 && n % 2 === 0,
+  tag: (v, i, me) => !trick.teams(v.players) ? '' : (i - me) % 2 ? 'opponent' : 'partner',
   pause: () => 2800,
   draw(v, me, at, names) {
-    const mine = [...v.hands[me]].sort(bySuit(tricks.POWER[v.game])), us = me % 2, king = v.phase !== 'draw';
+    const mine = [...v.hands[me]].sort(bySuit(tricks.POWER[v.game])), n = v.players, sides = v.score.length, us = me % sides, king = v.phase !== 'draw';
+    const count = (s, few = sides > 2) => few ? `${v.taken[s]}/${tricks.toWin(sides)} · ${v.score[s]}` : `${v.taken[s]} of 7 tricks, ${v.score[s]} point${v.score[s] === 1 ? '' : 's'}`;
     return {
       mine, stagger: king ? undefined : Math.min(.3, 6 / v.drawn.length), during: king ? '' : 'The first Ace makes the king',
       zones: [
         { id: 'drawn', cards: v.drawn.map(d => d.card), from: () => 'stock', pose: i => {
-          const [x, z] = table.toward(at(v.drawn[i].seat), .48, (i / 4 | 0) * .13);
+          const [x, z] = table.toward(at(v.drawn[i].seat), .48, (i / n | 0) * .13);
           return table.faceUp(x, z - .2, i, v.drawn[i].card, big());
         } },
         { id: 'trick', cards: v.trick.map(t => t.card), from: i => 'hand' + v.trick[i].seat,
-          pose: i => table.thrown(at(v.trick[i].seat), i, v.trick[i].card) },
+          pose: i => table.thrown(at(v.trick[i].seat), i, v.trick[i].card, n) },
         ...hands(v, me, at, mine),
-        ...v.piles.map((p, team) => ({ id: 'pile' + team, cards: p, pose: i => table.won(team === us, i) })),
+        ...v.piles.map((p, team) => ({ id: 'pile' + team, cards: p, pose: i => n > 4 && sides === 2 && table.isPortrait() ? table.stack(team === us ? 1.9 : -1.9, 2.4, i, .6)
+          : team === us || sides === 2 ? table.won(team === us, i, n) : table.stack(...table.toward(at(team), .72), i, .7) })),
         deck(v.stock, 0, -.5),
       ],
-      score: king && { rows: [me, (me + 1) % 4].map(s => [team(s, me, names, ' & '), `${v.taken[s % 2]} of 7 tricks, ${v.score[s % 2]} point${v.score[s % 2] === 1 ? '' : 's'}`]) },
-      coins: v.trump === null ? {} : { [v.trump]: table.trumpSpot() },
+      score: king && { title: sides > 2 && 'Tricks · points', rows: v.score.map((_, k) => (us + k) % sides).map(s => [team(s, me, names, ' & '), count(s)]) },
+      coins: v.trump === null ? {} : { [v.trump]: n > 4 ? [0, .04, -.5] : table.trumpSpot() }, scoreAt: n > 4 ? [0, 1.75] : undefined, // a full table has room in the middle
       crown: king ? v.caller : null,
     };
   },
@@ -89,10 +95,10 @@ const trick = {
     return { say: v.trick.length ? 'Your turn' : 'You lead', cards: legal.map(m => m.card), play: card => ({ t: 'play', card }) };
   },
   result(v, me, names) {
-    const { points } = v.result, us = team(me, me, names), them = team((me + 1) % 4, me, names);
+    const { points } = v.result, sides = v.score.length, name = side => team(side, me, names);
     return {
-      title: `${v.result.team === me % 2 ? us : them} won the ${v.phase === 'over' ? 'match' : 'round'}`,
-      text: `${points === 1 ? 'One point' : `Seven tricks to none! ${points} points`}. The score: ${us} ${v.score[me % 2]}, ${them} ${v.score[1 - me % 2]}.`,
+      title: `${name(v.result.team)} won the ${v.phase === 'over' ? 'match' : 'round'}`,
+      text: `${points === 1 ? 'One point' : `Seven tricks to none! ${points} points`}. The score: ${v.score.map((_, k) => (me + k) % sides).map(side => `${name(side)} ${v.score[side]}`).join(', ')}.`,
     };
   },
 };
@@ -101,18 +107,22 @@ const trick = {
 const ginRummy = {
   draw(v, me, at, names) {
     const best = gin.arrange(v.hands[me]), mine = [...best.melds.flat(), ...[...best.dead].sort(byRank)];
-    const pile = { id: 'pile', cards: v.pile, from: () => zoneOf(1 - me, me), pose: i => table.faceUp(.8, -.35, i, v.pile[i], big()) };
+    const pile = { id: 'pile', cards: v.pile, from: () => zoneOf(v.last?.seat, me), pose: i => table.faceUp(.8, -.35, i, v.pile[i], big()) };
     const zones = [pile, deck(v.stock, -.8, -.35, big())], score = scores(`Points, first to ${v.rules.target}`, v, me, names);
     if (!v.result?.shown) {
       return { mine, zones: [...hands(v, me, at, mine, v.last?.from), ...zones], score };
     }
-    v.result.shown.forEach(({ melds, dead, laid }, seat) => { // both hands face up, with a gap after each meld
+    const n = v.players, spots = {}, gap = Math.min(1.5, 5.4 / (n - 1)); // more than two hands lie in rows, yours in front, each with its name
+    if (n > 2) zones.length = 0;
+    v.result.shown.forEach(({ melds, dead, laid }, seat) => { // all hands face up, with a gap after each meld
+      const z = n > 2 ? 3 - (seat - me + n) % n * gap : seat === me ? 3.1 : -2.1, size = n > 2 ? Math.min(1.1, gap * .9) : 1.15;
+      if (n > 2) spots[seat] = [0, .1, z - .5 * size];
       const groups = [...melds, laid.filter(c => !melds.flat().includes(c)), dead].filter(g => g.length);
       const cards = groups.flat(), slot = groups.flatMap((g, k) => g.map(() => k * .9)).map((gap, i) => i + gap);
       zones.unshift({ id: 'shown' + seat, cards, from: () => 'hand' + seat,
-        pose: i => table.row(slot[i], slot.at(-1) + 1, seat === me ? 3.1 : -2.1, 1.15) });
+        pose: i => table.row(slot[i], slot.at(-1) + 1, z, size) });
     });
-    return { mine: [], zones, score };
+    return { mine: [], zones, score, ...(n > 2 && { spots }) };
   },
   options(v, me, names) {
     const legal = gin.moves(v, me), top = v.pile.at(-1), take = { t: 'draw', from: 'pile' }, draw = { t: 'draw', from: 'stock' };
@@ -145,7 +155,7 @@ const ginRummy = {
     return {
       title: v.phase === 'over' ? `${name} won the match` : why === 'gin' ? `${name} went gin`
         : why === 'undercut' ? `${name} undercut ${whom(knocker, me, names)}` : `${name} won the hand`,
-      text: `${points} points. The score: You ${v.score[me]}, ${names[1 - me]} ${v.score[1 - me]}.`,
+      text: `${points} points. The score: ${v.score.map((_, k) => (me + k) % names.length).map(s => `${who(s, me, names)} ${v.score[s]}`).join(', ')}.`,
     };
   },
 };

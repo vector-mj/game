@@ -34,26 +34,27 @@ assert.equal(T.winning({ game: 'lownotrump', trump: null, trick }).seat, 1);
 
 const random = (v, seat) => { const m = T.moves(v, seat); return m[Math.random() * m.length | 0]; };
 
-function playMatch(game, players) {
-  const s = T.setup(game, Math.random, 4, { target: 5 });
+function playMatch(game, players, n = 4) { // players: one for each side
+  const s = T.setup(game, Math.random, n, { target: 5 }), sides = T.sidesFor(n);
   const { drawn, caller } = s; // the king is whoever got the first Ace
   assert.deepEqual([T.rankOf(drawn.at(-1).card), drawn.at(-1).seat], [1, caller]);
-  assert(drawn.slice(0, -1).every((d, i) => T.rankOf(d.card) !== 1 && drawn[i + 1].seat === (d.seat + 1) % 4));
+  assert(drawn.slice(0, -1).every((d, i) => T.rankOf(d.card) !== 1 && drawn[i + 1].seat === (d.seat + 1) % n));
   assert.throws(() => T.apply(s, caller, { t: 'next' }), /illegal/, 'no player can skip the opening deal');
   T.apply(s, -1, { t: 'next' });
   assert.equal(s.turn, caller);
   for (let i = 0; s.phase !== 'over'; i++) {
     assert(i < 5000, 'match never ends');
     const cards = [...s.hands.flat(), ...s.stock, ...s.played];
-    assert.equal(new Set(cards).size, 52);
-    assert.equal(cards.length, 52);
+    assert.equal(new Set(cards).size, 13 * n);
+    assert.equal(cards.length, 13 * n);
     const seat = s.turn, v = T.view(s, seat);
     v.hands.forEach((h, j) => j === seat || assert(h.every(c => c === null), 'hidden hand leaked'));
     assert.equal(typeof v.stock, 'number');
-    T.apply(s, seat, players[seat % 2](v, seat));
+    T.apply(s, seat, players[seat % sides](v, seat));
+    if (s.result) assert(s.taken[s.result.team] === T.toWin(sides) && s.taken.every((t, i) => i === s.result.team || t < T.toWin(sides)));
   }
   assert(Math.max(...s.score) >= 5 && Math.max(...s.score) < 8);
-  return s.score[0] > s.score[1] ? 0 : 1;
+  return s.score.indexOf(Math.max(...s.score));
 }
 
 for (const game of Object.keys(T.POWER)) {
@@ -62,6 +63,14 @@ for (const game of Object.keys(T.POWER)) {
   assert(won > 140, `${game}: bot only won ${won}/200 against random play`);
   console.log(`${game}: 200 matches ok, bot beat random play ${won}/200`);
 }
+
+// Any number from two to eight: the first side plays well, the others at random.
+assert.deepEqual([2, 3, 4, 5, 6, 7, 8].map(n => [T.sidesFor(n), T.toWin(T.sidesFor(n))].join()), ['2,7', '3,5', '2,7', '5,3', '2,7', '7,2', '2,7']);
+console.log('trick games, bot’s wins against random play in 60 matches:', [2, 3, 5, 6, 7, 8].map(n => {
+  const games = Object.keys(T.POWER), won = Array.from({ length: 60 }, (_, i) => playMatch(games[i % 5], [T.bot, ...Array(n).fill(random)], n)).filter(w => w === 0).length;
+  assert(won > 90 / T.sidesFor(n), `${n} players: bot only won ${won}/60`);
+  return `${won} with ${n}`;
+}).join(', '));
 
 // Bad input from a peer is refused and changes nothing.
 const s = T.apply(T.setup('lownotrump'), -1, { t: 'next' }), before = JSON.stringify(s), other = (s.turn + 1) % 4;
@@ -95,7 +104,7 @@ function match(name, E, players, deck) {
   }
   return { steps, seen };
 }
-for (const [name, E, sizes, deck] of [['gin', Gin, [2], 52], ['bluff', Bluff, [2, 3, 4, 5, 6, 7, 8], 36], ['evil7', Evil, [2, 3, 4, 5, 6, 7, 8], 52]]) {
+for (const [name, E, sizes, deck] of [['gin', Gin, [2, 3, 4], 52], ['bluff', Bluff, [2, 3, 4, 5, 6, 7, 8], 36], ['evil7', Evil, [2, 3, 4, 5, 6, 7, 8], 52]]) {
   const seen = new Set(), longest = sizes.map(players => Math.max(...Array.from({ length: 40 }, () => {
     const r = match(name, E, players, deck * (E.packsFor?.(players) ?? 1));
     r.seen.forEach(x => seen.add(x));
@@ -121,6 +130,17 @@ r = knock(three + ' 10D', 'KD', '4S 5S 6S 8H 8C 8D KH KC KS 5D');
 assert.deepEqual([r.why, r.winner, r.points], ['undercut', 1, 5 + 25]);
 r = knock('AS 2S 3S 4S 7H 7C 7D JS JH JC', 'KD', '5S 6S 8H 9C QD QH 2C 3H 6D 10C');
 assert.deepEqual([r.why, r.winner, r.points], ['gin', 0, 69 + 25], 'nothing can be laid off against gin');
+
+// With more than two, the knocker collects from everyone, or the lowest hand does.
+const among = (...hands) => {
+  const g = Gin.setup('gin', Math.random, hands.length);
+  Object.assign(g, { hands: hands.map((h, i) => C(i ? h : h + ' KD')), phase: 'discard', turn: 0, taken: null });
+  const r = Gin.apply(g, 0, { t: 'knock', card: C('KD')[0] }).result;
+  assert.equal(g.score[r.winner], r.points);
+  return [r.why, r.winner, r.points];
+};
+assert.deepEqual(among('7H 7C 7D JS JH JC 4D', '2S 4S 9H 9C QD QH 6C', 'AS AH AD 8C 8D 8S KC'), ['knock', 0, 50 - 4 + (10 - 4)]);
+assert.deepEqual(among('7H 7C 7D JS JH JC 9D', '8S 8H 8C 3S 4S 5S 9H', '2S 2H 2C QS QH QC 4D'), ['undercut', 2, 9 - 4 + 25]);
 
 // Russian Bluff: who takes the stack.
 const bluff = (cards, call) => {

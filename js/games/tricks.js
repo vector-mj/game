@@ -1,6 +1,7 @@
 // Court Piece family: one engine, five games. Only card order and trump differ.
 // Cards are 0..51: suit = c/13|0 (spades, hearts, clubs, diamonds), rank 1 = Ace ... 13 = King. A second pack is 52..103.
-// Seats 0..3 in playing order; partners sit opposite (seat % 2 is the team).
+// Two to eight can play, in seat order. Four, six or eight make two teams of every other seat; otherwise everyone is on their own side.
+// A side is seat % (number of sides). Everyone gets 13 cards, and a side wins the round with more tricks than an equal share: 7 for two sides.
 export const suitOf = c => (c / 13 | 0) % 4;
 export const rankOf = c => c % 13 + 1;
 
@@ -14,8 +15,10 @@ export const POWER = {
   lownotrumpace: r => r === 1 ? 14 : 14 - r,  // A 2 3 ... K
 };
 
-const TRICKS_TO_WIN = 7;
-const DECK = [...Array(52).keys()];
+export const sidesFor = players => players > 2 && players % 2 === 0 ? 2 : players;
+export const toWin = sides => (12 / sides | 0) + 1; // so there's always a winner, and only one
+export const packsFor = players => players > 4 ? 2 : 1; // of two equal cards, the one played first wins
+const deckFor = players => [...Array(52 * packsFor(players)).keys()], empty = n => Array.from({ length: n }, () => []);
 const best = (list, score) => list.reduce((a, b) => score(b) > score(a) ? b : a);
 
 export function shuffle(a, rng = Math.random) {
@@ -30,21 +33,22 @@ export function shuffle(a, rng = Math.random) {
 // they name trump, and lead. Nobody has a decision yet, so turn is -1 and the table moves on by itself.
 export function setup(game, rng = Math.random, players = 4, rules) {
   if (!Object.hasOwn(POWER, game)) throw Error('unknown game');
-  const stock = shuffle([...DECK], rng), first = rng() * 4 | 0, ace = stock.findIndex(c => rankOf(c) === 1);
+  const sides = sidesFor(players), stock = shuffle(deckFor(players), rng), first = rng() * players | 0, ace = stock.findIndex(c => rankOf(c) === 1);
   return {
-    game, rules: { target: 7, ...rules }, caller: (first + ace) % 4, score: [0, 0], round: 1, phase: 'draw', turn: -1,
-    drawn: stock.splice(0, ace + 1).map((card, i) => ({ seat: (first + i) % 4, card })), stock,
-    hands: [[], [], [], []], trump: null, trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null,
+    game, players, rules: { target: 7, ...rules }, caller: (first + ace) % players, score: Array(sides).fill(0), round: 1, phase: 'draw', turn: -1,
+    drawn: stock.splice(0, ace + 1).map((card, i) => ({ seat: (first + i) % players, card })), stock,
+    hands: empty(players), trump: null, trick: [], last: null, played: [], piles: empty(sides), taken: Array(sides).fill(0), result: null,
   };
 }
 
 const dealOut = (s, n) => s.hands.forEach(h => h.push(...s.stock.splice(0, n)));
 
 function deal(s, rng) {
+  const { players } = s, sides = s.score.length;
   Object.assign(s, {
-    hands: [[], [], [], []], stock: shuffle([...DECK], rng), trump: null, turn: s.caller,
+    hands: empty(players), stock: shuffle(deckFor(players), rng).slice(0, 13 * players), trump: null, turn: s.caller,
     phase: s.game === 'courtpiece' ? 'trump' : 'play',
-    drawn: [], trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null, round: s.round + 1,
+    drawn: [], trick: [], last: null, played: [], piles: empty(sides), taken: Array(sides).fill(0), result: null, round: s.round + 1,
   });
   dealOut(s, s.phase === 'trump' ? 5 : 13); // the caller names trump from five cards
   return s;
@@ -85,23 +89,23 @@ export function apply(s, seat, m, rng) {
   s.hands[seat].splice(s.hands[seat].indexOf(m.card), 1);
   s.trick.push({ seat, card: m.card });
   s.played.push(m.card);
-  s.turn = (seat + 1) % 4;
-  if (s.trick.length === 4) endTrick(s);
+  s.turn = (seat + 1) % s.players;
+  if (s.trick.length === s.players) endTrick(s);
   return s;
 }
 
 function endTrick(s) {
-  const { seat } = winning(s), team = seat % 2, callerTeam = s.caller % 2;
-  s.last = { n: s.round * 100 + s.played.length, trick: s.trick, winner: seat };
+  const { seat } = winning(s), sides = s.score.length, team = seat % sides, callerTeam = s.caller % sides;
+  s.last = { n: s.round * 200 + s.played.length, trick: s.trick, winner: seat };
   s.piles[team].push(...s.trick.map(t => t.card));
   s.trick = [];
   s.turn = seat;
-  if (++s.taken[team] < TRICKS_TO_WIN) return;
-  // A court (7-0) is worth 2, or 3 against the caller's own team.
-  const points = s.taken[1 - team] ? 1 : team === callerTeam ? 2 : 3;
+  if (++s.taken[team] < toWin(sides)) return;
+  // Between two sides, a court (7-0) is worth 2, or 3 against the caller's own.
+  const points = sides > 2 || s.taken[1 - team] ? 1 : team === callerTeam ? 2 : 3;
   s.score[team] += points;
   s.result = { team, points };
-  if (team !== callerTeam) s.caller = (s.caller + 1) % 4;
+  if (team !== callerTeam) s.caller = (s.caller + 1) % s.players;
   s.phase = s.score[team] >= s.rules.target ? 'over' : 'handover';
 }
 
@@ -120,8 +124,8 @@ export function bot(v, seat) {
   const inSuit = suit => mine.filter(c => suitOf(c) === suit);
   if (v.phase === 'trump') return best(opts, m => inSuit(m.suit).reduce((n, c) => n + 10 + pow(c), 0));
 
-  const known = new Set([...v.played, ...mine]);
-  const isBoss = c => !DECK.some(d => suitOf(d) === suitOf(c) && !known.has(d) && pow(d) > pow(c));
+  const known = new Set([...v.played, ...mine]), deck = deckFor(v.players), sides = v.score.length;
+  const isBoss = c => !deck.some(d => suitOf(d) === suitOf(c) && !known.has(d) && pow(d) > pow(c));
   const cost = m => pow(m.card) + (suitOf(m.card) === v.trump ? 100 : 0);
   const cheapest = list => best(list, m => -cost(m));
 
@@ -129,8 +133,8 @@ export function bot(v, seat) {
     return opts.find(m => suitOf(m.card) !== v.trump && isBoss(m.card))
       ?? best(opts, m => inSuit(suitOf(m.card)).length * 20 - cost(m));
   }
-  const top = winning(v), isLast = v.trick.length === 3;
-  if (top.seat % 2 === seat % 2 && (isLast || isBoss(top.card))) return cheapest(opts);
+  const top = winning(v), isLast = v.trick.length === v.players - 1;
+  if (top.seat % sides === seat % sides && (isLast || isBoss(top.card))) return cheapest(opts);
   const wins = opts.filter(m => winning(v, [...v.trick, { seat, card: m.card }]).seat === seat);
   if (!wins.length) return cheapest(opts);
   return (!isLast && wins.find(m => isBoss(m.card))) || cheapest(wins);

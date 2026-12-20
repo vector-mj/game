@@ -7,7 +7,8 @@
 //   rig(s, m)  change the hidden cards just before your move counts
 //   lay        [[label, cards], ...] rows of cards to look at instead of a game. look: cards to point out. glow: a selector to point out
 //   expect(s)  must be true when the text appears. Only the tests use it, and best: they check that the wanted move is as good as any, or the only good one (best: 'only'). }
-import { POWER, rankOf, same } from './games/tricks.js';
+import { POWER, rankOf, same, toWin } from './games/tricks.js';
+import { cardsFor } from './games/gin.js';
 import { flips, places, colorOf } from './games/othello.js';
 import { start as chessFrom, squareAt, NAMES as MEN } from './games/chess.js';
 import { start as backgammonFrom, lay as put15, START, pips } from './games/backgammon.js';
@@ -51,6 +52,7 @@ function tricks(game) {
     { auto: [[1, play('7H')], [2, play('3H')], [3, play('5H')]], expect: s => s.result?.team === 0 && s.result.points === 1 && s.score[0] === 1, glow: '.score',
       text: 'Seven tricks: your team wins the round and gets 1 point! Winning 7 to 0 gives 2 points, or 3 if you beat the king’s team.' },
     { text: 'If the king’s team wins, the same player stays king. If not, the next player becomes king. The first team with {target} points wins the match.' },
+    { text: 'Two to eight can play. With an even number from four up, every second player is on your team. With three, five or seven, everyone plays alone, and 5, 3 or 2 tricks win the round.', expect: s => [3, 5, 7].map(toWin).join() === '5,3,2' },
     { text: order + touch },
   ] };
 }
@@ -67,6 +69,7 @@ const gin = {
     { text: 'Both hands are shown. Emma’s leftovers cost 37 and yours cost 2, so you score the difference: 35 points.', glow: '.score', expect: s => s.result.points === 35 && s.result.shown[0].points === 2 && s.result.shown[1].points === 37 && s.score[0] === 35 },
     { text: 'No leftovers at all is called gin, and gives 25 extra points. But be careful: if you knock and the other player has the same or less, they get the difference plus 25.' },
     { text: 'After a knock, the other player may add leftovers to your sets. The game does that, and finds your best sets. If only two cards are left in the deck, nobody scores. First to {target} points wins.' },
+    { text: 'Up to four can play. Three get 10 cards each, four get 7, and an empty deck is refilled with the thrown cards. If you knock, you score the difference with everyone, unless somebody has as little as you.', expect: s => [3, 4].map(cardsFor).join() === '10,7' },
     { text: 'You can put your cards in your own order, for example to build your sets: drag a card left or right in your hand. Drag it up to the table to throw it away.' },
   ],
 };

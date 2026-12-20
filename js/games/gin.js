@@ -1,7 +1,8 @@
-// Gin Rummy for two: ten cards, knock on ten or less, 25 for gin or an undercut, first to 100. Knock limit and target can change.
+// Gin Rummy: ten cards, knock on ten or less, 25 for gin or an undercut, first to 100. Knock limit and target can change.
+// Up to four can play (with more, too few cards are left to draw from), four with 7 cards each. Whoever knocks collects the difference from everyone, unless somebody has as little or less.
 import { suitOf, rankOf, shuffle, same } from './tricks.js';
 
-const BONUS = 25;
+const BONUS = 25, REUSE = 3;
 const worth = c => Math.min(rankOf(c), 10);
 const sum = cards => cards.reduce((n, c) => n + worth(c), 0);
 const without = (cards, ...gone) => cards.filter(c => !gone.includes(c));
@@ -56,14 +57,16 @@ function layOff(dead, melds) {
   return left;
 }
 
+export const cardsFor = players => players < 4 ? 10 : 7;
 export const setup = (game, rng = Math.random, players = 2, rules) =>
-  deal({ game, rules: { target: 100, knock: 10, ...rules }, score: [0, 0], round: 0, events: 0, dealer: rng() * 2 | 0 }, rng);
+  deal({ game, players, rules: { target: 100, knock: 10, ...rules }, score: Array(players).fill(0), round: 0, events: 0, dealer: rng() * players | 0 }, rng);
+const next = (s, seat) => (seat + 1) % s.players;
 
 function deal(s, rng) {
   const stock = shuffle([...Array(52).keys()], rng);
   return Object.assign(s, {
-    hands: [stock.splice(0, 10), stock.splice(0, 10)], pile: stock.splice(0, 1), stock,
-    phase: 'upcard', turn: 1 - s.dealer, passes: 0, taken: null, last: null, result: null, round: s.round + 1,
+    hands: Array.from({ length: s.players }, () => stock.splice(0, cardsFor(s.players))), pile: stock.splice(0, 1), stock,
+    phase: 'upcard', turn: next(s, s.dealer), passes: 0, reused: 0, taken: null, last: null, result: null, round: s.round + 1,
   });
 }
 
@@ -71,7 +74,7 @@ export function moves(s, seat) {
   if (s.phase === 'handover') return [{ t: 'next' }];
   if (s.phase === 'over' || seat !== s.turn) return [];
   if (s.phase === 'upcard') return [{ t: 'draw', from: 'pile' }, { t: 'pass' }];
-  if (s.phase === 'draw') return [{ t: 'draw', from: 'stock' }, ...(s.passes === 2 ? [] : [{ t: 'draw', from: 'pile' }])];
+  if (s.phase === 'draw') return [{ t: 'draw', from: 'stock' }, ...(s.passes === s.players ? [] : [{ t: 'draw', from: 'pile' }])];
   const hand = s.hands[seat], out = without(hand, s.taken); // a card taken from the pile can't go straight back
   return [
     ...out.map(card => ({ t: 'discard', card })),
@@ -85,8 +88,8 @@ export function apply(s, seat, m, rng) {
   if (m.t === 'next') return deal(s, rng);
   s.last = { n: ++s.events, t: m.t, seat, from: m.from };
   if (m.t === 'pass') {
-    s.turn = 1 - seat;
-    if (++s.passes === 2) s.phase = 'draw'; // both refused the upcard: the first player draws from the stock
+    s.turn = next(s, seat);
+    if (++s.passes === s.players) s.phase = 'draw'; // everyone refused the upcard: the first player draws from the stock
     return s;
   }
   if (m.t === 'draw') {
@@ -100,27 +103,33 @@ export function apply(s, seat, m, rng) {
   s.hands[seat] = without(s.hands[seat], m.card);
   s.pile.push(m.card);
   s.taken = null;
-  s.turn = 1 - seat;
+  s.turn = next(s, seat);
   s.phase = 'draw';
   if (m.t === 'knock') finish(s, seat);
-  else if (s.stock.length <= 2) end(s, { winner: null, points: 0, why: 'stock' });
+  else if (s.stock.length <= 2) {
+    if (s.players === 2 || s.reused === REUSE) end(s, { winner: null, points: 0, why: 'stock' });
+    else { // a bigger table gets there too soon, so the discards are used again, but not for ever: players can block each other
+      s.reused++;
+      s.stock.unshift(...shuffle(s.pile.splice(0, s.pile.length - 1), rng));
+    }
+  }
   return s;
 }
 
 function finish(s, knocker) {
   const mine = arrange(s.hands[knocker]), gin = mine.points === 0;
-  const theirs = arrange(s.hands[1 - knocker], gin ? undefined : dead => layOff(dead, mine.melds));
-  const lead = theirs.points - mine.points, caught = !gin && lead <= 0;
-  const shown = knocker ? [theirs, mine] : [mine, theirs];
+  const shown = s.hands.map((h, i) => i === knocker ? mine : arrange(h, gin ? undefined : dead => layOff(dead, mine.melds)));
+  const others = s.hands.map((_, k) => (knocker + 1 + k) % s.players).slice(0, -1), low = others.reduce((a, b) => shown[b].points < shown[a].points ? b : a);
+  const caught = !gin && shown[low].points <= mine.points;
   end(s, {
-    winner: caught ? 1 - knocker : knocker, points: Math.abs(lead) + (gin || caught ? BONUS : 0),
-    why: gin ? 'gin' : caught ? 'undercut' : 'knock', knocker, shown,
+    winner: caught ? low : knocker, why: gin ? 'gin' : caught ? 'undercut' : 'knock', knocker, shown,
+    points: (caught ? mine.points - shown[low].points : others.reduce((sum, i) => sum + shown[i].points - mine.points, 0)) + (gin || caught ? BONUS : 0),
   });
 }
 
 function end(s, result) {
   s.result = result;
-  s.dealer = 1 - s.dealer;
+  s.dealer = next(s, s.dealer);
   if (result.winner !== null) s.score[result.winner] += result.points;
   s.phase = Math.max(...s.score) >= s.rules.target ? 'over' : 'handover';
 }

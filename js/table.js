@@ -269,16 +269,16 @@ export const fan = (x, z, i, n, s = 1) => { // face up, spread from one hand
   return { s, p: new V3(x + Math.sin(t) * 1.15 * s, .012 + i * .006 * s, z + (1 - Math.cos(t)) * 1.15 * s), q: turn(Y, -t) };
 };
 
-export function thrown(at, i, seed) {
-  const a = at * TAU;
+export function thrown(at, i, seed, n = 4) { // more than four cards need a wider ring
+  const a = at * TAU, wide = n > 4 ? 1.65 : 1;
   return {
-    p: new V3(Math.sin(a) * .85 + jitter(seed) * .1, .012 + i * .012, Math.cos(a) * .66 - .5 + jitter(seed + 9) * .1),
+    p: new V3(Math.sin(a) * .85 * wide + jitter(seed) * .1, .012 + i * .012, Math.cos(a) * .66 * wide - .5 + jitter(seed + 9) * .1),
     q: turn(Y, Math.sin(a) * .45 + jitter(seed + 5) * .3), s: portrait ? 1.6 : 1.35,
   };
 }
 
-export function won(ours, i) {
-  const trick = i / 4 | 0, x = (ours ? .62 : -.62) * reachX(), z = ours ? (portrait ? 1.3 : 1.5) : (portrait ? -2.6 : -2.3);
+export function won(ours, i, n = 4) {
+  const trick = i / n | 0, x = (ours ? .62 : -.62) * reachX(), z = ours ? (portrait ? 1.3 : 1.5) : (portrait ? -2.6 : -2.3);
   return {
     p: new V3(x + trick * (ours ? .17 : -.17), .006 + i * .0042, z),
     q: turn(Y, jitter(trick + (ours ? 3 : 40)) * .22 + jitter(i) * .04).multiply(turn(Z, Math.PI)),
