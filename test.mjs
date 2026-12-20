@@ -7,6 +7,7 @@ import * as Evil from './js/games/evil7.js';
 import * as Liar from './js/games/liar.js';
 import * as Poker from './js/games/poker.js';
 import * as Go from './js/games/go.js';
+import { lessonFor, parse } from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
@@ -305,4 +306,128 @@ const quick = { ms: 1e6, games: 120 }, leads = [duel(9, () => quick, () => 'rand
 assert(Math.min(...leads) > 25, `even a quick search crushes random play: ${leads}`);
 duel(7, () => quick, () => quick);
 console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} points`);
+
+// The tutorials: every example shown, and every answer to a practice question, must be true under the real rules.
+const ids = x => parse(x).filter(c => !c.gap).map(c => c.card), marked = x => parse(x).filter(c => c.win).map(c => c.card);
+const chosen = step => step.choices.find(c => c.endsWith('*')).slice(0, -1);
+const inTrick = (game, step, hand = []) => ({ game, phase: 'play', trump: step.trump ?? null, turn: 3, trick: ids(step.cards ?? step.tap).map((card, seat) => ({ seat, card })), hands: [[], [], [], hand], played: ids(step.cards ?? step.tap) });
+const most = (list, score) => list.reduce((a, b) => score(b) > score(a) ? b : a);
+const CLAIMS = { Jack: 11, Queen: 12, King: 13 };
+// Seat 0 is Emma and seat 1 is you.
+const bluffed = (step, rank, left) => Object.assign(Bluff.setup('bluff', Math.random, 3), { turn: 1, rank, stack: ids(step.cards), put: { seat: 0, count: ids(step.cards).length }, hands: [left, [20], [21]] });
+const groupRoom = (b, p) => { const seen = new Set([p]), free = new Set(); for (const x of seen) for (const d of b.near) if (b.color[x + d] === b.color[p]) seen.add(x + d); else if (!b.color[x + d]) free.add(x + d); return free.size; };
+const boardOf = rows => Board.from([...rows.join('')].map(ch => ({ X: 1, O: 2 })[ch] ?? 0), rows.length);
+const spotsOf = (rows, ch) => [...rows.join('')].flatMap((x, i) => x === ch ? [i] : []);
+const check = {
+  strongest: (s, id) => assert.deepEqual(marked(s.tap), [most(ids(s.tap), c => T.POWER[id](T.rankOf(c)))]),
+  legal: (s, id) => assert.deepEqual(T.moves({ ...inTrick(id, s, ids(s.tap)) }, 3).map(m => m.card), marked(s.tap)),
+  trump: s => assert.equal(chosen(s).toLowerCase(), ['spades', 'hearts', 'clubs', 'diamonds'][T.bot({ game: 'courtpiece', phase: 'trump', turn: 0, hands: [ids(s.cards)] }, 0).suit]),
+  wins: (s, id) => assert.deepEqual([T.winning(inTrick(id, s)).card], marked(s.tap)),
+  partner(s, id) { // the marked card belongs to your partner, and the computer would play the same card
+    const state = inTrick(id, s, ids(s.tap));
+    assert.equal(T.winning(state).seat, 1);
+    assert.deepEqual(marked(s.cards), [state.trick[1].card]);
+    assert.deepEqual([T.bot(state, 3).card], marked(s.tap));
+  },
+  meld: s => assert.deepEqual(ids(s.tap).filter(c => !Gin.arrange([...ids(s.cards), c]).points), marked(s.tap)),
+  cost: s => assert.equal(String(Gin.arrange(ids(s.cards)).points), chosen(s)),
+  throw: s => assert.deepEqual([most(ids(s.tap), c => -Gin.arrange(ids(s.tap).filter(x => x !== c)).points)], marked(s.tap)),
+  undercut(s) {
+    const state = Object.assign(Gin.setup('gin'), { phase: 'discard', turn: 0, taken: null, hands: [ids('7S 7H 7C 4D 5D 6D 10S JS QS 6C KD'), ids('8H 8C 8D KH KC KS 3C 4C 5C 4H')] });
+    Gin.apply(state, 0, { t: 'knock', card: ids('KD')[0] });
+    assert.deepEqual([state.result.winner, state.result.points, state.result.shown.map(x => x.points), chosen(s)], [1, 27, [6, 4], 'The other player']);
+  },
+  stack(s) {
+    const state = Bluff.apply(bluffed(s, CLAIMS.King, [30]), 1, { t: s.move });
+    assert.equal(chosen(s), ['Emma', 'You'][state.last.taker]);
+    assert.equal(state.turn, s.move === 'doubt' ? 1 : 2); // being right earns the lead
+  },
+  claim: s => assert(s.claimed + ids(s.cards).filter(c => T.rankOf(c) === CLAIMS.King).length > 4 && chosen(s) === 'Don’t believe'),
+  last(s) {
+    const moves = { 'Say one Queen': { t: 'put', cards: [20], rank: CLAIMS.Queen }, Believe: { t: 'believe' }, 'Don’t believe': { t: 'doubt' } };
+    for (const c of s.choices) assert.equal(Bluff.apply(bluffed({ cards: '9C' }, CLAIMS.Queen, []), 1, moves[c.replace('*', '')]).result?.winner === 0, !c.endsWith('*'));
+  },
+  true: s => assert.deepEqual(ids(s.tap).filter(c => T.suitOf(c) === s.suit), marked(s.tap)),
+  picker(s) {
+    const stack = ids(s.cards ?? 'XX'), state = Object.assign(Liar.setup('bluff', Math.random, 2), { suit: s.suit, turn: 1, stack, put: { seat: 0, count: stack.length }, hands: [s.last ? [] : [1], [2]] });
+    Liar.apply(state, 1, { t: s.move });
+    assert.deepEqual([state.phase, ['Emma', 'You'][state.turn]], ['pick', chosen(s)]);
+  },
+  odds: s => assert.equal(chosen(s), `1 in ${7 - s.gone}`),
+  fits(s) {
+    const [top] = ids(s.cards), state = { phase: 'play', turn: 0, owe: s.owe ?? 0, pile: [top], suit: T.suitOf(top), hands: [ids(s.tap)] };
+    assert.deepEqual([...new Set(Evil.moves(state, 0).flatMap(m => m.card ?? []))], marked(s.tap));
+  },
+  eight(s) {
+    const [top] = ids(s.cards), cards = ids(s.tap), [first] = marked(s.tap), second = cards.find(c => c !== first);
+    const play = order => order.reduce((x, card) => Evil.legal(x, 0, { t: 'play', card }) ? Evil.apply(x, 0, { t: 'play', card }) : x, Object.assign(Evil.setup('evil7', Math.random, 2), { turn: 0, pile: [top], suit: T.suitOf(top), hands: [[...cards], [9]] }));
+    assert.equal(play([first, second]).result?.winner, 0);
+    assert.equal(play([second, first]).result, null);
+  },
+  costly: s => assert.deepEqual([most(ids(s.tap), Evil.penalty)], marked(s.tap)),
+  hand: s => assert.equal(Poker.nameOf(Poker.evaluate(ids(s.cards))).includes(chosen(s).toLowerCase()), true),
+  best: s => assert.equal(most(s.rows, ([, two]) => Poker.evaluate([...ids(s.cards), ...ids(two)]))[0], chosen(s)),
+  free(s) {
+    const state = Poker.setup('holdem', Math.random, 2);
+    Poker.apply(state, state.turn, { t: 'call' }); // everyone has paid the same, so checking is free
+    assert(Poker.legal(state, state.turn, { t: 'check' }) && chosen(s) === 'Check');
+  },
+  place(s) {
+    const b = boardOf(s.board), p = b.at(spotsOf(s.board, '*')[0]);
+    assert.equal(b.play(p, s.color), s.captures);
+    assert.deepEqual(b.cells(), boardOf(s.then).cells());
+    if (s.room) assert.equal(groupRoom(b, p), s.room);
+  },
+  more(s) {
+    const own = Go.territory({ rules: { size: s.board.length }, cells: boardOf(s.board).cells(), dead: [] }), area = c => own.filter(x => x === c).length;
+    assert.deepEqual([area(1), area(2), chosen(s)], [10, 15, 'White']);
+  },
+};
+let asked = 0;
+const games = [...Object.keys(T.POWER), 'gin', 'bluff', 'evil7', 'holdem', 'go'].map(id => [id, lessonFor(id)]).concat([['seven', lessonFor('bluff', { style: 'seven' })]]);
+for (const [id, steps] of games) {
+  for (const s of steps.filter(x => x.q)) {
+    assert(s.why && s.hint && [s.tap, s.choices, s.board].some(Boolean), `${id}: ${s.q} is incomplete`);
+    try { check[s.q](s, id); } catch (e) { e.message = `${id}, "${s.text}": ${e.message}`; throw e; }
+    asked++;
+  }
+  assert(steps.every(s => !/[{}]/.test(s.text)));
+}
+for (const game of Object.keys(T.POWER)) {
+  const steps = lessonFor(game), order = ids(steps.find(x => x.order).cards).map(c => T.POWER[game](T.rankOf(c)));
+  assert(order.every((p, i) => !i || p < order[i - 1]), `${game}: card order shown wrongly`);
+  const tricks = steps.filter(x => !x.q && x.cards?.includes('*') && !x.cards.includes('AD*'));
+  assert.equal(tricks.length, 2);
+  for (const step of tricks) assert.deepEqual([T.winning(inTrick(game, step)).card], marked(step.cards), `${game}: wrong winner shown`);
+}
+const example = (id, key, rules) => lessonFor(id, rules).find(x => key in x);
+assert.equal(Gin.arrange(ids(example('gin', 'meld').cards)).points, 0);
+assert.equal(Gin.arrange(ids(example('gin', 'cost').cards)).points, example('gin', 'cost').cost);
+assert(lessonFor('gin', { knock: 5, target: 50 }).some(x => x.text.includes('here 5')) && lessonFor('gin').some(x => x.text.includes('usually 10')));
+const hands = example('holdem', 'rows').rows.map(([name, cards]) => [name.toLowerCase(), Poker.evaluate(ids(cards))]);
+hands.forEach(([name, value], i) => {
+  assert(!i || value < hands[i - 1][1], `${name} is listed in the wrong place`);
+  assert(name === 'high card' ? Poker.nameOf(value).endsWith('high') : Poker.nameOf(value).includes(name), `${name} is really ${Poker.nameOf(value)}`);
+});
+assert.deepEqual(ids(example('bluff', 'seven', { style: 'seven' }).cards).map(Liar.isBullet), [true, false, false, false, false, false, false]);
+for (const { board: rows, captures, area, ko } of lessonFor('go').filter(x => x.board && !x.q)) {
+  const n = rows.length, b = boardOf(rows), spots = ch => spotsOf(rows, ch);
+  if (ko) { // put the white stone back, let Black capture it, and the marked point must be closed to White
+    const s = Go.setup('go', Math.random, 2, { size: n });
+    s.cells = b.cells();
+    s.cells[ko] = 0;
+    s.cells[spots('!')[0]] = 2;
+    s.history = [s.cells.join('')];
+    Go.apply(s, s.turn, { t: 'place', at: ko });
+    assert.deepEqual([s.cells, s.banned], [b.cells(), spots('!')]);
+  } else for (const i of spots('!')) assert(!b.legal(b.at(i), 2));
+  if (captures) assert.equal(b.play(b.at(spots('+')[0]), 1), captures);
+  else if (spots('+').length) { // the marked points are exactly the free points beside the stones
+    const free = new Set([...spots('X'), ...spots('O')].flatMap(i => b.near.map(d => b.at(i) + d)).filter(p => !b.color[p]).map(p => b.index(p)));
+    assert.deepEqual([...free].sort(), spots('+').sort());
+  }
+  if (area) assert.deepEqual([1, 2].map(c => Go.territory({ rules: { size: n }, cells: b.cells(), dead: [] }).filter(x => x === c).length), area);
+}
+console.log(`${asked} practice questions checked`);
+console.log('tutorials: every example matches the rules');
 console.log('all ok');

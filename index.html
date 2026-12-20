@@ -63,6 +63,36 @@
   dialog .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-bottom: 6px; }
   dialog .fields label { align-content: end; min-width: 0; }
   dialog .fields label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  dialog .learn { margin: -8px 0 14px; min-height: 44px; border: 0; padding: 0; width: auto; color: #6a1018; text-decoration: underline; text-underline-offset: 3px; }
+  dialog button:disabled { cursor: default; }
+  dialog .main:disabled { opacity: .35; }
+  .lesson { min-height: 190px; }
+  .lesson > p { margin: 0 0 14px; }
+  .lesson .note { text-align: center; font-style: italic; font-size: 15px; }
+  .row { display: flex; justify-content: center; gap: 5px; margin-bottom: 14px; }
+  .row i { flex: 0 0 8px; }
+  dialog .card { flex: 0 1 52px; min-width: 0; min-height: 0; height: 70px; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid #2b1a1033; border-radius: 5px; background: #fffdf8; color: #17171b; box-shadow: 0 1px 3px #0006;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 25px; line-height: 1.05; opacity: 1; }
+  .card b { font-weight: 600; }
+  dialog .card.red { color: #b3141f; }
+  dialog .card.down { background: url(assets/back.webp) center / cover; border: 2px solid #fffdf8; }
+  dialog .card.win { box-shadow: 0 0 0 3px #2f7a3d; }
+  dialog .card.wrong { opacity: .35; }
+  .hand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 15px; }
+  .hand .row { margin: 0; gap: 3px; }
+  dialog .hand .card { flex: 0 0 32px; height: 36px; font-size: 16px; line-height: 1; border-radius: 3px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lesson .choices { margin-bottom: 14px; }
+  .choices button { flex: 1 1 auto; width: auto; margin-top: 8px; padding: 0 12px; }
+  .choices .win { background: #2f7a3d; border-color: #2f7a3d; color: #fff; }
+  .choices .wrong { opacity: .45; text-decoration: line-through; }
+  .mini { position: relative; width: 180px; margin: 0 auto 14px; }
+  .mini.big { width: min(250px, 100%); }
+  .mini svg { display: block; border-radius: 4px; box-shadow: 0 2px 6px #0006; }
+  .points { position: absolute; display: grid; }
+  dialog .points button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; }
+  .points button:hover { background: #2b1a1022; }
+  .points .wrong { background: #b01e2b55; }
   dialog .check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
   dialog .check input { width: 20px; height: 20px; accent-color: #6a1018; }
   dialog .qr { display: block; width: 168px; margin: 0 auto 12px; image-rendering: pixelated; border-radius: 4px; }

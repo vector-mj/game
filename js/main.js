@@ -8,6 +8,7 @@ import * as evil7 from './games/evil7.js';
 import * as poker from './games/poker.js';
 import * as go from './games/go.js';
 import { scenes, cardName, SUITS } from './scenes.js';
+import { lessonFor, parse } from './lessons.js';
 import { setChips } from './chips.js';
 import * as goban from './goban.js';
 
@@ -139,7 +140,7 @@ async function show(g, v) {
   g.locked = true;
   g.picked.clear();
   if (fresh) {
-    if (!g.out || v.round === 1) { g.out = false; closeSheet(); }
+    if (!reading && (!g.out || v.round === 1)) { g.out = false; closeSheet(); }
     drawOptions(g);
     table.forget();
     const total = g.scene.draw(v, g.me, place(g), namesOf(g)).zones.reduce((sum, z) => sum + z.cards.length, 0);
@@ -163,7 +164,7 @@ async function show(g, v) {
   const end = v.result && g.scene.result(v, g.me, namesOf(g));
   if (!end || (end.watch && g.out)) return;
   await wait(v.result.shown ? 2800 : 600);
-  if (g === game) drawResult(g);
+  if (g === game && !reading) drawResult(g);
 }
 
 // Seats run anticlockwise from you: 0 = you, .25 = right, .5 = opposite.
@@ -418,8 +419,10 @@ addEventListener('beforeunload', e => { if (game?.host && game.seats.some(s => s
 
 // ---------- catalog and menus ----------
 const sheetEl = $('sheet');
-function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) sheetEl.showModal(); }
+let reading = false; // a lesson stays open while the game goes on behind it
+function sheet(...kids) { reading = false; sheetEl.replaceChildren(...kids); if (!sheetEl.open) sheetEl.showModal(); }
 function closeSheet() { if (sheetEl.open) sheetEl.close(); }
+sheetEl.addEventListener('close', () => { reading = false; });
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
 let group = null; // which part of the catalog is open: null is the front page
@@ -481,6 +484,60 @@ const nameField = () => el('label', {}, 'Your name', el('input', {
   value: localStorage.getItem('name') ?? '', maxLength: 16, autocomplete: 'nickname', oninput() { localStorage.setItem('name', this.value); },
 }));
 
+// ---------- how to play: short steps and practice questions. answer(element, right) makes a picture tappable ----------
+function cardRow(text, answer) {
+  return el('div', { className: 'row' }, ...parse(text).map(({ card, label, suit, win, gap }) => {
+    if (gap) return el('i');
+    const name = card === null ? 'Face-down card' : cardName(card), look = `card${card === null ? ' down' : suit % 2 ? ' red' : ''}`;
+    const face = card === null ? [] : [el('b', {}, label), el('span', {}, '♠♥♣♦'[suit] + '\ufe0e')];
+    return answer ? el('button', { type: 'button', className: look, ariaLabel: name, onclick() { answer(this, win); } }, ...face)
+      : el('span', { role: 'img', className: look + (win ? ' win' : ''), ariaLabel: name + (win ? ', marked' : '') }, ...face);
+  }));
+}
+function boardPicture(rows, answer) {
+  const n = rows.length, at = i => i * 10 + 10, size = n * 10 + 10, end = at(n - 1);
+  const lines = rows.map((_, i) => `M${at(i)} 10V${end}M10 ${at(i)}H${end}`).join('');
+  const spot = { X: [4.7, '#17171b'], O: [4.7, '#f6f2e8'], x: [1.7, '#17171b'], o: [1.7, '#f6f2e8'], '+': [1.7, '#6a1018'] };
+  const marks = rows.flatMap((row, y) => [...row].map((ch, x) => spot[ch] ? `<circle cx="${at(x)}" cy="${at(y)}" r="${spot[ch][0]}" fill="${spot[ch][1]}"/>`
+    : ch === '!' ? `<path d="M${at(x) - 3} ${at(y) - 3}l6 6m0-6l-6 6" stroke="#b01e2b" stroke-width="1.8"/>` : '')).join('');
+  const where = ch => rows.flatMap((row, y) => [...row].flatMap((c, x) => c === ch ? [`${x + 1}-${y + 1}`] : [])).join(', ') || 'none';
+  const svg = el('div', { role: 'img', ariaLabel: `Board, column and row. Black stones: ${where('X')}. White stones: ${where('O')}.`,
+    innerHTML: `<svg viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="2" fill="#dcae66"/><path d="${lines}" stroke="#23160a" stroke-width=".5"/>${marks}</svg>` });
+  if (!answer) return el('div', { className: 'mini' }, svg);
+  const grid = el('div', { className: 'points' }, ...rows.flatMap((row, y) => [...row].map((ch, x) => 'XO'.includes(ch) ? el('i')
+    : el('button', { type: 'button', ariaLabel: `Column ${x + 1}, row ${y + 1}`, onclick() { answer(this, ch === '*'); } }))));
+  grid.style.cssText = `inset: ${500 / size}%; grid-template-columns: repeat(${n}, 1fr)`;
+  return el('div', { className: 'mini big' }, svg, grid);
+}
+
+function teach(id, rules, back, at = 0) {
+  const steps = lessonFor(id, rules), { q, text, cards, rows, tap, choices, board, then, note, why, hint } = steps[at], last = at === steps.length - 1;
+  const next = button(last ? 'Got it' : 'Next', () => last ? back() : teach(id, rules, back, at + 1), 'main');
+  const said = el('p', { className: 'note', role: 'status' }, note ?? '');
+  let left = (tap ?? choices?.join() ?? board?.join() ?? '').split('*').length - 1; // right answers still to find
+  const answer = (e, right) => {
+    e.disabled = true;
+    e.classList.add(right ? 'win' : 'wrong');
+    said.textContent = !right ? `Not that one. ${hint}` : --left ? `Right. There’s ${left === 1 ? 'one' : left} more.` : `Right! ${why}`;
+    if (left) return;
+    task.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    if (then) task.querySelector('.mini > div').replaceWith(boardPicture(then).firstChild);
+    next.disabled = false;
+    next.focus();
+  };
+  const task = el('div', { className: 'lesson' }, el('p', {}, text), ...(cards ? [cardRow(cards)] : []),
+    ...(rows ?? []).map(([name, cards]) => el('div', { className: 'hand' }, el('span', {}, name), cardRow(cards))),
+    ...(tap ? [cardRow(tap, answer)] : []), ...(board ? [boardPicture(board, q && !choices && answer)] : []),
+    ...(choices ? [el('div', { className: 'choices' }, ...choices.map(c => button(c.replace('*', ''), e => answer(e.currentTarget, c.endsWith('*')))))] : []), said);
+  sheet(
+    el('h2', {}, GAMES[id].title), el('p', { className: 'fine' }, `${q ? 'Try it' : 'How to play'}, ${at + 1} of ${steps.length}`), task, next,
+    el('div', { className: 'choices' }, ...(at ? [button('Back', () => teach(id, rules, back, at - 1))] : []), ...(last ? [] : [button('Close', back)])),
+  );
+  reading = true;
+  next.disabled = !!q;
+  (q ? task.querySelector('button') : next).focus();
+}
+
 function choose(id) {
   const rules = myRules(id), { title, about, style } = { ...GAMES[id], ...GAMES[id].style?.(myRules(id)) };
   const fields = settingsFor(id, rules).map(([k, [label, values, , text]]) => {
@@ -494,7 +551,8 @@ function choose(id) {
   });
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
-    el('h2', {}, title), el('p', {}, about), el('div', { className: 'fields' }, ...fields, nameField()),
+    el('h2', {}, title), el('p', {}, about), button('New to this? Learn how to play', () => teach(id, rules, () => choose(id)), 'learn'),
+    el('div', { className: 'fields' }, ...fields, nameField()),
     way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
     way('Invite friends', 'Get a link to send them', () => hostTable(id)),
     way('Join an open table', 'Play with someone who is waiting online', () => findTables(id)),
@@ -505,19 +563,25 @@ function choose(id) {
 function openInvite() {
   const [, id, code, host] = /^#(\w+)\.([a-z0-9]{10})\.([\w-]+)$/.exec(location.hash) ?? [];
   if (!Object.hasOwn(GAMES, id ?? '')) return;
-  if (game) leave();
-  sheet(
-    el('h2', {}, GAMES[id].title), el('p', {}, 'You’ve been invited to a table.'), nameField(),
-    button('Join the table', () => joinTable(id, code, host), 'main'), button('Not now', leave),
-  );
+  if (game) leave(); // this also clears the link, so the screen below can't be read from it again
+  (function show() {
+    sheet(
+      el('h2', {}, GAMES[id].title), el('p', {}, 'You’ve been invited to a table.'), nameField(),
+      button('Join the table', () => joinTable(id, code, host), 'main'), button('How to play', () => teach(id, null, show)), button('Not now', leave),
+    );
+  })();
 }
 addEventListener('hashchange', openInvite);
 
+function resume() { // back to the game after a lesson, which may have hidden the end of a hand
+  closeSheet();
+  if (game?.view?.result && !game.locked && game.view.turn >= 0) drawResult(game);
+}
 $('menu').onclick = () => {
   if (!game.locked && game.view.result && game.view.turn >= 0) return drawResult(game); // the score sheet was dismissed
   sheet(
     el('h2', {}, game.title), el('p', {}, game.about), el('p', { className: 'fine' }, describe(game.id, game.rules)),
-    button('Keep playing', closeSheet, 'main'), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
+    button('Keep playing', closeSheet, 'main'), button('How to play', () => teach(game.id, game.rules, resume)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
 $('back').onclick = () => catalog();
