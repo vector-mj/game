@@ -8,6 +8,7 @@ import * as Liar from './js/games/liar.js';
 import * as Poker from './js/games/poker.js';
 import * as Go from './js/games/go.js';
 import * as Othello from './js/games/othello.js';
+import * as Tic from './js/games/tictactoe.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 
@@ -333,10 +334,52 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.deepEqual([s.phase, s.result.winner, Othello.count(s.cells, 1)], ['over', 0, 3]);
   console.log(`othello: rules ok; normal beat easy ${won}/12`);
 }
+// Tic-tac-toe: hard never loses on 3 x 3 whatever you try, every size and number of players comes to an end, and better levels win more.
+{
+  const game = (players, rules) => Tic.setup('tictactoe', undefined, players, rules), fixed = () => .5;
+  const tryAll = (s, seat) => { // seat plays every possible move against the computer; returns how many games that makes
+    if (s.phase !== 'play') { assert.notEqual(s.result.winner, seat, 'hard lost: ' + s.cells); return 1; }
+    if (s.turn !== seat) return tryAll(Tic.apply(structuredClone(s), s.turn, Tic.bot(s, s.turn, fixed, 1e6)), seat);
+    return s.cells.reduce((n, c, at) => c ? n : n + tryAll(Tic.apply(structuredClone(s), seat, { t: 'place', at }), seat), 0);
+  };
+  const games = [0, 1].map(seat => tryAll(game(2, { level: 'hard', rounds: 1 }), seat));
+  assert(Math.min(...games) > 20);
+  const wins = (players, rules, n) => { // the first player is better than the others
+    let won = 0;
+    for (let g = 0; g < n; g++) {
+      const s = game(players, { ...rules, rounds: 1 });
+      while (s.phase === 'play') {
+        for (const at of [-1, s.cells.length, 1.5, undefined, s.cells.findIndex(Boolean)]) assert(!Tic.legal(s, s.turn, { t: 'place', at }));
+        assert(!Tic.legal(s, (s.turn + 1) % players, { t: 'place', at: s.cells.indexOf(0) }));
+        Tic.apply(s, s.turn, Tic.bot({ ...s, rules: { ...s.rules, level: s.turn ? 'easy' : 'hard' } }, s.turn, undefined, 25));
+      }
+      if (s.line) assert(s.line.length >= s.need && s.line.every(at => s.cells[at] === s.result.winner + 1));
+      won += s.result.winner === 0;
+    }
+    return won;
+  };
+  const two = wins(2, { size: 8 }, 8), four = wins(4, { size: 6 }, 24);
+  assert(two >= 6 && four >= 9, `hard won ${two} of 8 for two, ${four} of 24 for four`);
+  for (const [size, players] of [[4, 3], [5, 4], [6, 5], [8, 7], [10, 8], [15, 8]]) for (const row of ['auto', 3, 5]) { // random play, a whole match
+    const s = game(players, { size, row, rounds: 3, first: 'random' }), begins = [];
+    while (s.phase !== 'over') {
+      if (s.turn < 0) { assert(!Tic.legal(s, 0, { t: 'next' })); Tic.apply(s, -1, { t: 'next' }); continue; }
+      if (!s.cells.some(Boolean)) begins.push(s.turn);
+      const open = s.cells.flatMap((c, i) => c ? [] : [i]);
+      Tic.apply(s, s.turn, { t: 'place', at: open[Math.random() * open.length | 0] });
+    }
+    assert(begins.every((x, i) => !i || x === (begins[i - 1] + 1) % players) && s.score.reduce((x, y) => x + y) <= s.round && s.round <= 3);
+    assert(s.need === (row === 'auto' ? Tic.usualRow({ size, players }) : Math.min(row, size)));
+  }
+  const s = game(2, {}); // nobody can win any more, though a cell is empty
+  for (const at of [0, 1, 2, 4, 3, 6, 7, 5]) Tic.apply(s, s.turn, { t: 'place', at });
+  assert.deepEqual([s.phase, s.result.winner, s.cells[8]], ['handover', null, 0]);
+  console.log(`tic-tac-toe: hard survived all ${games.join(' + ')} games on 3 x 3; beat easy ${two}/8 for two, ${four}/24 for four (6 would be luck)`);
+}
 // The lessons: play each one from start to end. Every move must be allowed, the wanted move must count and others must not,
 // what the text claims must be true, and going back must give the same position.
 {
-  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello };
+  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic };
   const settings = { target: 7, aces: 3, style: 'classic' }, plain = s => JSON.stringify(s, (k, v) => k === 'dead' || k === 'lead' ? undefined : v);
   let taught = 0, wrong = 0;
   for (const key of [...Object.keys(T.POWER), ...Object.keys(engines)]) {

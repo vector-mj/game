@@ -29,6 +29,8 @@
   .score span { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
   .score .n { text-align: right; }
   @media (max-aspect-ratio: 4/5) { [data-game=bluff]:has(#acts .small, #acts button:nth-child(3)) .score { visibility: hidden; } } /* the buttons need the room */
+  .score img { width: 1.15em; height: 1.15em; margin-right: 6px; vertical-align: -.22em; }
+  .score .now { border-radius: 2px; background: #e9c980; box-shadow: 0 0 0 3px #e9c980; }
   .teams .n { margin-left: 17px; font-size: 13px; line-height: 1.2; text-align: left; opacity: .85; }
   .teams .theirs { margin-top: 4px; }
   .score.corner { margin: 12px; }
@@ -39,10 +41,10 @@
   .pick small { display: block; font-size: 1.85vh; opacity: .8; }
   @media (max-height: 560px) { .pick small { display: none; } }
   @media (max-aspect-ratio: 4/5) { .pick { width: 176px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; left: 0; right: 0; } .pick small { font-size: 12px; } }
-  .pick.big { width: 29vh; height: 38vh; font-size: max(15px, 3vh); }
-  .pick.big span { top: 31vh; left: 0; right: 0; }
+  .pick.big { width: 23.5vh; height: 36vh; font-size: max(14px, 2.9vh); }
+  .pick.big span { top: 29vh; left: 0; right: 0; }
   .pick.big small { display: block; font-size: max(11px, 1.95vh); }
-  @media (max-aspect-ratio: 4/5) { .pick.big { width: 46vw; height: 26vh; font-size: 19px; } .pick.big span { top: 21vh; } .pick.big small { font-size: 13px; } }
+  @media (max-aspect-ratio: 4/5) { .pick.big { width: 44vw; height: 21vh; font-size: 18px; } .pick.big span { top: 16.5vh; } .pick.big small { font-size: 13px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
   #tray { position: fixed; left: var(--left); right: 0; bottom: calc(var(--high) * .3); display: grid; justify-items: center; gap: 10px; pointer-events: none; }
   #say { margin: 0 10px; padding: 3px 16px; border-radius: 99px; background: #0b0705b0; text-align: center; font-style: italic; }

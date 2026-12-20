@@ -8,12 +8,14 @@ import * as evil7 from './games/evil7.js';
 import * as poker from './games/poker.js';
 import * as go from './games/go.js';
 import * as othello from './games/othello.js';
+import * as tictactoe from './games/tictactoe.js';
 import { scenes, cardName, SUITS } from './scenes.js';
 import { lessonFor, position, isRight, others, yours } from './lessons.js';
 import { setChips } from './chips.js';
 import { goBoard, othelloBoard, on as boards } from './goban.js';
+import { paper, icon, MARKS } from './paper.js';
 
-// A setting: [label, choices, usual choice, how to write one, when it applies]. "players" is how many sit down; the rest go to the rules.
+// A setting: [label, choices, usual choice, how to write one, when it applies, which choices fit the settings above it]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const points = label => (values, usual) => [label, values, usual, n => `${n} points`];
 const seatsFor = (from, to, usual, packs = () => 1) => ['Players', upTo(from, to), usual, n => `${n} players${packs(n) > 1 ? ', two packs' : ''}`];
@@ -50,16 +52,28 @@ const GAMES = {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     black: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'Black, moves first', guest: 'White', random: 'Either, at random' })[x]],
   } },
+  tictactoe: { title: 'Tic-Tac-Toe', about: 'Draw your marks in a row.', group: 'tictactoe', engine: tictactoe, scene: scenes.ticTacToe, settings: {
+    players: seatsFor(2, 8, 2), size: ['Board', [3, 4, 5, 6, 8, 10, 15], 3, n => `${n} × ${n}`, null, (n, r) => n > r.players],
+    row: ['To win', ['auto', 3, 4, 5], 'auto', (n, r) => n === 'auto' ? `Usual: ${tictactoe.usualRow(r)} in a row` : `${n} in a row`, r => r.size > 3, (n, r) => n === 'auto' || (n <= r.size && n !== tictactoe.usualRow(r))],
+    level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
+    first: ['Who starts', ['host', 'random'], 'host', x => ({ host: 'You, then in turn', random: 'Anyone, then in turn' })[x]], rounds: ['Rounds', [1, 3, 5, 9], 5, String],
+  } },
 };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip at the table.'], go: [GAMES.go.title, GAMES.go.about], othello: [GAMES.othello.title, GAMES.othello.about] };
+const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
 // Settings are remembered for next time. Anything that isn't one of the choices falls back to the usual one.
-const tidy = (id, rules) => Object.fromEntries(Object.entries(GAMES[id].settings).map(([k, [, values, usual]]) => [k, values.includes(rules?.[k]) ? rules[k] : usual]));
+const choices = ([, values, , , , fits], rules) => fits ? values.filter(x => fits(x, rules)) : values;
+function tidy(id, rules) {
+  const out = {};
+  for (const [k, setting] of Object.entries(GAMES[id].settings)) { const fit = choices(setting, out); out[k] = [rules?.[k], setting[2], ...fit].find(x => fit.includes(x)); }
+  return out;
+}
 function myRules(id) { try { return tidy(id, JSON.parse(localStorage.getItem('rules-' + id))); } catch { return tidy(id); } }
 const settingsFor = (id, rules) => Object.entries(GAMES[id].settings).filter(([, [, , , , when]]) => !when || when(rules));
-const describe = (id, rules) => settingsFor(id, rules).map(([k, [label, , , text]]) => `${label}: ${text(rules[k])}`).join(' · ');
+const describe = (id, rules) => settingsFor(id, rules).map(([k, [label, , , text]]) => `${label}: ${text(rules[k], rules)}`).join(' · ');
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -114,7 +128,7 @@ function publish(g) { // host only: show everyone the new state, then let a comp
       return stale() || act(g, seat, { t: 'next' });
     }
     if (!g.seats[seat].bot || g.state.result) return;
-    const [move] = await Promise.all([g.engine.bot(g.engine.view(g.state, seat), seat), wait(650)]);
+    const [move] = await Promise.all([g.engine.bot(g.engine.view(g.state, seat), seat), wait(g.scene.think ?? 650)]);
     if (!stale()) act(g, seat, move);
   }).catch(e => console.error(e));
 }
@@ -191,7 +205,7 @@ function layout(g, v, dealing) {
   g.mine = s.mine;
   table.arrange(s.zones, { stagger: dealing ? s.stagger ?? .035 : 0 });
   setChips(s.chips ?? [], s.sweep);
-  setBoard(s.board ?? null);
+  setBoard(s.board ?? null, g.id);
   table.coins(s.coins ?? {});
   clearPins();
   if (s.score) { // in a corner, or where there's room on the table when the screen is tall
@@ -201,7 +215,7 @@ function layout(g, v, dealing) {
     else { card.classList.add('corner'); $('pins').append(card); pinned.add(card); }
   }
   g.seats.forEach((seat, i) => {
-    if (i === g.me) return;
+    if (i === g.me || s.spots === null) return;
     const tag = pin(el('div', { className: 'seat' }, seat.name), s.spots?.[i] ?? table.seatSpot(place(g)(i)));
     tag.classList.toggle('turn', v.turn === i && !v.result);
     if (g.scene.teams) tag.classList.add((i - g.me) % 2 ? 'theirs' : 'ours');
@@ -211,17 +225,14 @@ function layout(g, v, dealing) {
   return s;
 }
 
-function scoreCard({ title, rows }, teams) {
+function scoreCard({ title, rows, turn }, teams) { // a row is [name, value, whose mark to show]
   const card = el('div', { className: teams ? 'score teams' : 'score' }, ...(title ? [el('b', {}, title)] : []),
-    ...rows.flatMap(([name, value], i) => [el('span', { className: teams ? i ? 'theirs' : 'ours' : '' }, name), el('span', { className: 'n' }, String(value))]));
+    ...rows.flatMap(([name, value, mark], i) => [el('span', { className: teams ? i ? 'theirs' : 'ours' : i === turn ? 'now' : '' }, ...(mark === undefined ? [] : [el('img', { src: icon(mark), alt: `${MARKS[mark]}, ` })]), name), el('span', { className: 'n' }, String(value))]));
   if (!teams) card.style.gridTemplateColumns = `repeat(${rows.length > 3 ? 4 : 2}, auto)`; // a big table gets two players to a line
   return card;
 }
 
-function setBoard(spec) {
-  goBoard.setBoard(spec?.discs ? null : spec);
-  othelloBoard.setBoard(spec?.discs ? spec : null);
-}
+function setBoard(spec, id) { for (const [k, b] of Object.entries(BOARDS)) b.setBoard(k === id ? spec : null); }
 
 const pinned = new Set();
 function pin(e, spot) { $('pins').append(e); pinned.add(e); table.pin(e, spot); return e; }
@@ -249,7 +260,7 @@ function drawOptions(g, say) {
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
   $('acts').replaceChildren(...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
-  for (const [id, b] of [['go', goBoard], ['othello', othelloBoard]]) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0]);
+  for (const [id, b] of Object.entries(BOARDS)) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0]);
   if (focused) $('moves').querySelector(`[data-card="${focused}"]`)?.focus();
   $('say').textContent = say ?? o.say ?? '';
   if (o.coins) {
@@ -284,7 +295,7 @@ function useCard(card, sure) {
   drawOptions(g);
   return false;
 }
-boards.point = (at, sure) => useCard(at, sure || game.options.stone === 0);
+boards.point = (at, sure) => useCard(at, sure || game.options.stone === 0 || game.options.now);
 table.on.sort = cards => {
   game.order = [...cards];
   if (!game.options.coins) drawOptions(game);
@@ -478,8 +489,8 @@ function catalog(which = null) {
 }
 
 function drawFront() {
-  const tall = table.isPortrait(), size = tall ? 1 : 1.3, k = size / 1.6, scale = tall ? .34 : .4;
-  const spots = [0, 1, 2, 3].map(i => tall ? [(i % 2 - .5) * innerWidth / innerHeight * 5.44, (i >> 1) * 3.3 - 2] : [(i - 1.5) * 2.4, -.35]), [[cx, cz], [px, pz], [gx, gz], [ox, oz]] = spots;
+  const tall = table.isPortrait(), size = tall ? .9 : 1.08, k = size / 1.6, scale = tall ? .3 : .34;
+  const spots = [0, 1, 2, 3, 4].map(i => tall ? [i > 3 ? 0 : (i % 2 - .5) * innerWidth / innerHeight * 5.44, (i >> 1) * 2.95 - 2.85] : [(i - 2) * 1.95, -.35]), [[cx, cz], [px, pz], [gx, gz], [ox, oz], [tx, tz]] = spots;
   table.arrange([
     { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
     { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
@@ -492,7 +503,8 @@ function drawFront() {
   const discs = Array(64).fill(0);
   [[3, 2], [2, 3], [3, 3], [3, 4], [5, 4], [4, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 1; });
   [[4, 2], [4, 3], [5, 3], [2, 4], [4, 4], [3, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 2; });
-  othelloBoard.setBoard({ discs: true, size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
+  othelloBoard.setBoard({ size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
+  paper.setBoard({ size: 3, cells: [1, 0, 2, 0, 1, 2, 2, 0, 1], last: -1, line: [0, 4, 8], round: 1, at: [tx, tz + .05], scale });
   Object.entries(GROUPS).forEach(([id, [title, about]], i) => {
     const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[i][0], 0, spots[i][1] + (tall ? .42 : .3)]);
     b.append(el('span', {}, title, el('small', {}, about)));
@@ -504,8 +516,7 @@ function drawCatalog() {
   table.forget();
   setChips([]);
   setBoard(null);
-  goBoard.aim(null);
-  othelloBoard.aim(null);
+  for (const b of Object.values(BOARDS)) b.aim(null);
   if (!group) return drawFront();
   const narrow = table.isPortrait(), ids = CARD_GAMES, size = narrow ? 1.4 : 1.75, cols = narrow ? 2 : 4, rows = Math.ceil(ids.length / cols);
   const spots = ids.map((_, i) => [(i % cols - (cols - 1) / 2) * (narrow ? 2.45 : 2.15), ((i / cols | 0) - (rows - 1) / 2) * (narrow ? 2.4 : 3.05) + (narrow ? -.1 : .1)]);
@@ -636,13 +647,15 @@ function endLesson(g, show = true) {
 
 function choose(id) {
   const rules = myRules(id), { title, about, style } = { ...GAMES[id], ...GAMES[id].style?.(myRules(id)) };
-  const fields = settingsFor(id, rules).map(([k, [label, values, , text]]) => {
+  const fields = settingsFor(id, rules).map(([k, setting]) => {
+    const [label, , , text] = setting, fit = choices(setting, rules);
     const pick = el('select', { name: k, onchange() {
-      rules[k] = values[this.value];
+      rules[k] = fit[this.value];
       localStorage.setItem('rules-' + id, JSON.stringify(rules));
-      if (k === 'style') { choose(id); sheetEl.querySelector('[name=style]').focus(); } // other settings apply now
+      choose(id); // other settings may apply now
+      sheetEl.querySelector(`[name=${k}]`).focus();
     } },
-      ...values.map((x, i) => el('option', { value: i, selected: x === rules[k] }, text(x))));
+      ...fit.map((x, i) => el('option', { value: i, selected: x === rules[k] }, text(x, rules))));
     return el('label', {}, label, pick);
   });
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };

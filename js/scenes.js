@@ -1,14 +1,16 @@
 // How each game sits on the table: where its cards go, what you can do now, and what to say about it.
 //   draw(v, me, at, names)          -> { mine, zones, score, scoreAt?, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during? }
 //   flash(v, prev, names, me)       -> { view, say?, ms } shown briefly before the new view, or null
-//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, menu? }
+//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, menu? }
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
-//                                      score: { title?, rows: [[name, value]] }
+//                                      score: { title?, rows: [[name, value, mark?]], turn? }
 //   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
-//   board                           -> played on a board, seen from above
+//   board                           -> played on a board, seen from above. spots: null when the score card names everyone
+//   think                           -> how long a computer player waits before moving, when it's not the usual time
 //   pause(v)                        -> how long to wait before the table moves on by itself (when v.turn is -1)
 import * as table from './table.js';
 import { bowlSpot } from './goban.js';
+import { MARKS } from './paper.js';
 import * as tricks from './games/tricks.js';
 import * as gin from './games/gin.js';
 import * as bluff from './games/bluff.js';
@@ -403,7 +405,7 @@ const othelloGame = {
   board: true,
   tag: (v, i) => othello.colorOf(v, i) === 1 ? 'black' : 'white',
   draw: (v, me, at, names) => ({
-    mine: v.cells.map((_, i) => i), zones: [], board: { discs: true, size: othello.SIZE, cells: v.cells, last: v.at },
+    mine: v.cells.map((_, i) => i), zones: [], board: { size: othello.SIZE, cells: v.cells, last: v.at },
     score: { title: 'Discs', rows: [['You', othello.count(v.cells, othello.colorOf(v, me))], [names[1 - me], othello.count(v.cells, othello.colorOf(v, 1 - me))]] },
     spots: { [1 - me]: table.isPortrait() ? [0, .1, -3.1] : [-3.05, .1, -1.5] },
   }),
@@ -423,4 +425,30 @@ const othelloGame = {
   },
 };
 
-export const scenes = { othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+// ---------- Tic-tac-toe ----------
+const ticTacToe = {
+  board: true,
+  think: 150,
+  pause: () => 2200,
+  draw: (v, me, at, names) => ({
+    mine: v.cells.map((_, i) => i), zones: [], spots: null, scoreAt: [0, 2.75 + .13 * (v.players > 3 ? Math.ceil(v.players / 2) : v.players)],
+    board: { size: v.rules.size, cells: v.cells, last: v.at, line: v.line, round: v.round, players: v.players },
+    score: { title: `${v.rules.rounds > 1 ? `Round ${v.round} of ${v.rules.rounds}. ` : ''}${v.need} in a row wins`, rows: v.score.map((n, i) => [who(i, me, names), n, i]), turn: v.turn },
+  }),
+  options(v, me, names, picked) {
+    if (v.turn < 0) { const w = v.result.winner; return { say: w === null ? 'Every row is blocked. A draw' : `${who(w, me, names)} ${w === me ? 'win' : 'wins'} this round` }; }
+    if (v.turn !== me) return { say: `${names[v.turn]} is thinking` };
+    const { size } = v.rules, spot = [...picked][0], now = size < 7; // on big boards a tap shows your mark first
+    return {
+      say: `Your turn. Draw a ${MARKS[me]}`, cards: v.cells.flatMap((c, i) => c ? [] : [i]), play: i => ({ t: 'place', at: i }), stone: me + 1, now,
+      label: i => `Draw in row ${(i / size | 0) + 1}, column ${i % size + 1}`, buttons: now || spot === undefined ? [] : [{ label: 'Draw here', move: { t: 'place', at: spot } }],
+    };
+  },
+  result(v, me, names) {
+    if (v.phase !== 'over') return null;
+    const { winner, match } = v.result, one = v.rules.rounds === 1, all = v.score.map((n, i) => [n, i]).sort((a, b) => b[0] - a[0]).map(([n, i]) => `${who(i, me, names)} ${n}`);
+    return { title: match === null ? 'It’s a draw' : `${who(match, me, names)} won${one ? '' : ' the match'}`, text: !one ? `Rounds won: ${all.join(', ')}.` : winner === null ? 'Every row is blocked.' : `${v.need} in a row.` };
+  },
+};
+
+export const scenes = { ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

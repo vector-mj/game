@@ -142,7 +142,7 @@ function draw() {
   stones.forEach(m => { m.instanceMatrix.needsUpdate = true; });
 }
 
-// { discs, size, cells, last, owners, dead, caught: [by you, by them], mine: your colour, at: [x, z], scale } or null to put it away
+// { size, cells, last, owners, dead, caught: [by you, by them], mine: your colour, at: [x, z], scale } or null to put it away
 function setBoard(next) {
   group.visible = !!next;
   if (!next) { spec = null; return wake(); }

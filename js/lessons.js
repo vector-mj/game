@@ -195,7 +195,23 @@ const othello = {
   ],
 };
 
-const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello };
+const draw = at => ({ t: 'place', at });
+const tictactoe = {
+  players: 2, rules: { size: 3, row: 'auto', level: 'easy', first: 'host', rounds: 5 }, steps: [
+    { text: 'Everyone has a mark of their own. You draw blue crosses and Emma draws red circles. Three of yours in a straight line wins the round. Start in the middle: most lines go through it.', set: () => {}, want: draw(4), hint: 'Tap the square in the middle.' },
+    { auto: [[1, draw(0)]], text: 'Lines go across, down or diagonally. Now draw in the top right corner. Then you have two in a line, and one more would win.', want: draw(2), hint: 'Tap the top right corner.' },
+    { auto: [[1, draw(6)]], text: 'Emma saw it and blocked you in the bottom left corner. But look: now Emma has two on the left side. Block that line, or you lose!', want: draw(3), hint: 'Emma needs the middle of the left side. Draw there first.', expect: s => s.cells[0] === 2 && s.cells[6] === 2 && !s.cells[3] },
+    { auto: [[1, draw(5)]], text: 'Your block made two in a line again, so Emma blocked too. Only the middle column is still open for you. Draw at the top of it.', want: draw(1), hint: 'Tap the top middle square.' },
+    { auto: [[1, draw(7)]], text: 'Blocked again, and now Emma has two along the bottom. One square is left. Take it.', want: draw(8), hint: 'Tap the last free square.', expect: s => s.cells[6] === 2 && s.cells[7] === 2 && s.cells.filter(x => !x).length === 1 },
+    { text: 'Nobody got three in a line, so this round is a draw. With two good players that happens a lot. A round also ends early when every line is blocked.', expect: s => s.result?.winner === null },
+    { text: 'So how do you win? With two threats at once. Emma is about to win in the bottom left corner. Block it, and see what else that does for you.', want: draw(6), hint: 'Draw in the bottom left corner.', set: s => { s.cells = [1, 0, 2, 0, 2, 0, 0, 0, 1]; s.round = 2; } },
+    { auto: [[1, draw(3)]], text: 'You had two lines at once: the left side and the bottom. Emma could block only one of them. Win the round!', want: draw(7), hint: 'Finish the bottom line, in the middle.', expect: s => s.cells[6] === 1 && s.cells[8] === 1 && !s.cells[7] },
+    { text: 'Three in a line! The score card counts your round. Then a new page starts, and the next player begins. Whoever wins the most of the {rounds} rounds wins the match.', glow: '.score', expect: s => s.result?.winner === 0 && s.score[0] === 1 && s.round === 2 && s.phase === 'handover' },
+    { text: 'Up to eight can play, on bigger boards too. You may then need four or five in a row: the score card tells you. Good habits: take the middle, block in time, and build two lines at once.' },
+  ],
+};
+
+const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe };
 const fill = (text, rules) => text.replace(/\{(\w+)\}/g, (_, key) => rules[key]);
 // rules: the settings of the table. The lesson uses them too, except where it needs its own.
 export function lessonFor(id, rules) {
@@ -216,8 +232,8 @@ export function position(engine, id, { steps, rules }, at) {
   let from = at;
   while (from && !steps[from].set) from--;
   const { players, ...rest } = rules, s = engine.setup(id, first, players, rest);
+  s.round = from + 1; // another round than before, so the table is laid again
   steps[from].set?.(s);
-  s.round = from + 1;
   for (const step of steps.slice(from, at)) {
     step.auto?.forEach(a => others(engine, s, a));
     if (step.want) yours(engine, s, step);
