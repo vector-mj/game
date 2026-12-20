@@ -5,7 +5,7 @@
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
 //                                      score: { title?, rows: [[name, value, mark?]], turn? }
 //   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
-//   board                           -> played on a board, seen from above. spots: null when the score card names everyone
+//   board                           -> played on a board, seen from above ('pieces': from a bit lower). spots: null when the score card names everyone
 //   think                           -> how long a computer player waits before moving, when it's not the usual time
 //   clock                           -> where to show the time left until v.ends
 //   paper                           -> a sheet only you may see: { label, title, text }, and for a vote also { suspects, most, guess? }
@@ -21,6 +21,7 @@ import * as liar from './games/liar.js';
 import * as holdem from './games/poker.js';
 import * as go from './games/go.js';
 import * as othello from './games/othello.js';
+import * as chess from './games/chess.js';
 
 const { suitOf, rankOf } = tricks;
 export const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
@@ -453,6 +454,42 @@ const ticTacToe = {
   },
 };
 
+// ---------- Chess ----------
+const MEN = ['', '♟', '♞', '♝', '♜', '♛'].map(s => s + '\uFE0E'), WORTH = [0, 1, 3, 3, 5, 9];
+const chessGame = {
+  board: 'pieces',
+  think: 500,
+  tag: (v, i) => chess.sideOf(v, i) > 0 ? 'white' : 'black',
+  draw(v, me, at, names) {
+    const { board, last, check, lost } = v, took = seat => [...lost[1 - seat]].sort((a, b) => b - a), lead = took(me).concat(took(1 - me).map(p => -p)).reduce((n, p) => n + Math.sign(p) * WORTH[Math.abs(p)], 0);
+    const row = (seat, ahead) => `${took(seat).map(p => MEN[p]).join('')}${ahead > 0 ? ` +${ahead}` : ''}` || 'nothing';
+    return {
+      mine: board.cells.map((_, i) => i), zones: [],
+      board: { cells: board.cells, last: last?.to === undefined ? null : [last.from, last.to], check: check ? board.cells.indexOf(board.side * 6) : -1, mine: chess.sideOf(v, me), flip: chess.sideOf(v, me) < 0 },
+      score: { title: 'Captured', rows: [['You', row(me, lead)], [names[1 - me], row(1 - me, -lead)]] }, scoreAt: [0, 3.35],
+      spots: { [1 - me]: table.isPortrait() ? [0, .1, -2.95] : [-3.05, .1, -1.5] },
+    };
+  },
+  options(v, me, names, picked) {
+    const other = names[1 - me], l = v.last, { cells } = v.board, did = l?.seat === 1 - me && l.to !== undefined
+      ? l.castled ? `${other} castled. ` : `${other}: ${chess.NAMES[l.piece]} ${l.taken ? `takes ${chess.NAMES[l.taken]} on` : 'to'} ${chess.squareName(l.to)}. ` : '';
+    if (v.turn !== me) return { say: `${v.check ? 'Check! ' : ''}${other} is thinking` };
+    const legal = chess.movesFrom(v.board), from = [...picked][0], mine = legal.filter(m => m.from === from), small = mine.filter(m => m.promo && m.promo < 5), one = small.length < 4;
+    return {
+      say: small.length ? 'Tap the square for a queen, or:' : `${did}${v.check ? 'You’re in check' : 'Your turn'}`, menu: resign, stone: 0,
+      cards: [...new Set([...legal.map(m => m.from), ...mine.map(m => m.to)])],
+      play: at => { const m = mine.find(m => m.to === at); return m ? { ...m } : null; }, // a queen comes first in the list
+      label: i => mine.some(m => m.to === i) ? `${cells[i] ? `Take the ${chess.NAMES[Math.abs(cells[i])]} on` : 'Move to'} ${chess.squareName(i)}` : `Pick the ${chess.NAMES[Math.abs(cells[i])]} on ${chess.squareName(i)}`,
+      buttons: small.map(m => ({ label: `${chess.NAMES[m.promo][0].toUpperCase()}${chess.NAMES[m.promo].slice(1)}${one ? '' : ` on ${chess.squareName(m.to)}`}`, move: m })),
+    };
+  },
+  result(v, me, names) {
+    const { winner, why } = v.result, loser = who(1 - winner, me, names);
+    if (winner === null) return { title: 'It’s a draw', text: { stalemate: `${who(1 - v.turn, me, names)} can’t move, and it isn’t check. That’s stalemate.`, again: 'The same position came up three times.', quiet: 'Fifty moves each without a capture or a pawn move.', few: 'Neither side has enough pieces left to win.' }[why] };
+    return { title: `${who(winner, me, names)} won`, text: why === 'resign' ? `${loser} resigned.` : `Checkmate after ${Math.ceil(v.last.n / 2)} moves.` };
+  },
+};
+
 // ---------- Spy ----------
 const spyGame = {
   think: 15000, // someone who dropped out has this long to come back before their vote is left blank
@@ -492,4 +529,4 @@ const spyGame = {
   },
 };
 
-export const scenes = { spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+export const scenes = { chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

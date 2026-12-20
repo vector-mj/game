@@ -6,7 +6,7 @@ import { scene, canvas, ticks, wake, snap, drawn, calm, isPortrait, cast } from 
 const W = 4.24, H = .42, MOST = 1100;
 const shake = n => { const x = Math.sin(n * 78.23 + 1.7) * 43758.5453; return x - Math.floor(x) - .5; };
 
-function grain(g, w, h) { // straight-grained wood, drawn line by line
+export function grain(g, w, h) { // straight-grained wood, drawn line by line
   g.fillStyle = '#dcae66'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < w / 3; i++) {
     const x = (i + shake(i)) * 3, bow = shake(i >> 4) * 26;

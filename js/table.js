@@ -505,24 +505,24 @@ function slotAt(e) { // the place in your hand closest to the pointer
   const far = i => { const v = mine(i, n).p.project(camera); return Math.hypot((v.x + 1) / 2 * wide() + room.left - e.clientX, (1 - v.y) / 2 * high() + room.top - e.clientY); };
   return Array.from({ length: n }, (_, i) => i).reduce((a, b) => far(b) < far(a) ? b : a, 0);
 }
-export function setStage(kind) { // 'cards' looks across the table, 'board' looks down at a Go board
+export function setStage(kind) { // 'cards' looks across the table, 'board' looks down at a Go board, 'pieces' from lower, so you can tell them apart
   if (stage === kind) return;
   stage = kind;
   aimCamera();
 }
 function aimCamera() {
-  const board = stage === 'board';
+  const board = stage !== 'cards', tall = stage === 'pieces';
   camera.fov = portrait ? 46 : 36;
   camera.position.set(0, portrait ? 12.4 : 9, portrait ? 5.4 : 8.2);
   camera.lookAt(0, 0, portrait ? 1.2 : .7);
   camera.updateProjectionMatrix();
   for (let far = 6; board && far < 30; far += .2) { // step back until the whole board is in view
-    const tilt = portrait ? 1.25 : 1.08, low = portrait ? .95 : .12;
+    const tilt = tall ? (portrait ? 1.08 : .9) : portrait ? 1.25 : 1.08, low = portrait ? .95 : .12;
     camera.position.set(0, Math.sin(tilt) * far, low + Math.cos(tilt) * far);
     camera.lookAt(0, 0, low);
     camera.updateMatrixWorld();
     const fits = [-1, 1].every(x => [-1, 1].every(z => {
-      const v = new V3(x * 2.2, .45, z * 2.35).project(camera);
+      const v = new V3(x * 2.2, tall && z < 0 ? .95 : .45, z * 2.35).project(camera);
       return Math.abs(v.x) < .97 && v.y < (portrait ? .8 : .93) && v.y > -.93;
     }));
     if (fits) break;

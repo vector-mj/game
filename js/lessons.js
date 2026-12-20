@@ -6,9 +6,10 @@
 //   want       the move you have to make, and hint, shown after any other move. ok(move) accepts more than one.
 //   rig(s, m)  change the hidden cards just before your move counts
 //   lay        [[label, cards], ...] rows of cards to look at instead of a game. look: cards to point out. glow: a selector to point out
-//   expect(s)  must be true when the text appears. Only the tests use it. }
+//   expect(s)  must be true when the text appears. Only the tests use it, and best: they check that the wanted move is as good as any, or the only good one (best: 'only'). }
 import { POWER, rankOf, same } from './games/tricks.js';
 import { flips, places, colorOf } from './games/othello.js';
+import { start as chessFrom, squareAt, NAMES as MEN } from './games/chess.js';
 
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const NAMES = { A: 'Ace', J: 'Jack', Q: 'Queen', K: 'King' }, SUITS = { S: 'spades', H: 'hearts', C: 'clubs', D: 'diamonds' };
@@ -211,15 +212,82 @@ const tictactoe = {
   ],
 };
 
-const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe };
+// ---------- chess ----------
+const fen = text => s => chessFrom(s, text);
+const mv = t => ({ t: 'move', from: squareAt(t), to: squareAt(t.slice(2)), ...(t[4] && { promo: MEN.findIndex(n => n === { q: 'queen', n: 'knight' }[t[4]]) }) });
+const mate = s => s.result?.winner === 0 && s.result.why === 'mate';
+const chessRules = { level: 'easy', white: 'host' };
+const chess = {
+  players: 2, rules: chessRules, steps: [
+    { text: 'You’re white, and white starts. You each move one piece in turn, and whoever traps the other king wins. Tap the pawn in front of your king, then tap two squares ahead. You can also drag it.', set: () => {}, want: mv('e2e4'), hint: 'Your king is the tall one with the cross, on e1. Move the pawn in front of it from e2 to e4.' },
+    { text: 'A rook moves in straight lines, as far as the way is free. If it lands on an enemy piece, that piece is captured. Take the pawn with your rook.', want: mv('d2d5'), hint: 'Tap the rook, then the black pawn with the red ring.', set: fen('4k3/8/8/3p4/8/8/3R4/4K3 w - -') },
+    { text: 'A bishop moves diagonally, so it always stays on squares of one colour. Take the knight with your bishop.', want: mv('d3g6'), hint: 'Follow the diagonal from your bishop up to the right.', set: fen('4k3/8/6n1/8/8/3B4/8/4K3 w - -') },
+    { text: 'The queen does both: straight lines and diagonals. That makes it the strongest piece. Take the rook.', want: mv('d1a4'), hint: 'The black rook is on a diagonal, up to the left.', set: fen('4k3/8/8/8/r7/8/8/3QK3 w - -') },
+    { text: 'A knight moves two squares one way and one to the side. It’s the only piece that can jump over others. Jump out and take the pawn.', want: mv('d3e5'), hint: 'From the knight: two squares up, one to the right.', set: fen('4k3/8/8/4p3/2PPP3/2PN4/2PPP3/4K3 w - -') },
+    { text: 'Pawns walk straight ahead, one square, or two from where they start. But they capture diagonally! They never go back. Take the black pawn.', want: mv('e4d5'), hint: 'Walking straight on is allowed, but capture this time: diagonally to the left.', set: fen('4k3/8/8/3p4/4P3/8/8/4K3 w - -') },
+    { text: 'What are pieces worth? A pawn 1, a knight or bishop 3, a rook 5, the queen 9. Here your queen can take two things, but the pawn is protected by another pawn. Take the one that’s free.', want: mv('d1h5'), best: 'only', hint: 'If you take the pawn, you lose your queen for it. Nobody protects the knight.', set: fen('4k3/4p3/3p4/7n/8/8/8/3QK3 w - -') },
+    { text: 'Check! The rook attacks your king, and you must do something about it now: move away, put a piece in between, or capture the attacker. Here you can capture it.', want: mv('c2e4'), hint: 'That saves your king too, but you can do better: take the rook with your bishop.', set: fen('4k3/8/8/8/4r3/8/2B5/4K3 w - -'), expect: s => s.check, best: true },
+    { text: 'When a king is in check and nothing helps, it’s checkmate, and the game is over. The black king is locked in by its own pawns. Find the move that wins at once.', want: mv('d1d8'), hint: 'Go all the way to the last row with your rook.', set: fen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - -'), best: 'only' },
+    { text: 'Checkmate, you win! The rook covers the whole last row, and the king’s own pawns block the way out. You never actually capture a king.', expect: mate },
+    { text: 'Once a game, your king may castle: it goes two squares towards a rook, and the rook jumps over it. That brings the king to safety. Tap your king, then g1.', want: mv('e1g1'), hint: 'Move the king two squares to the right, next to the rook in the corner.', set: fen('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq -') },
+    { text: 'You may castle only if that king and rook haven’t moved, nothing stands between them, and the king isn’t in check and doesn’t cross or reach an attacked square.', expect: s => s.last.castled && s.board.cells[61] === 4 },
+    { text: 'A pawn that reaches the last row turns into a better piece, nearly always a queen. Walk yours to the end.', want: mv('d7d8q'), hint: 'Move the pawn to d8. Tapping the square makes a queen.', set: fen('8/3P4/8/8/7k/8/8/4K3 w - -') },
+    { auto: [[1, mv('f7f5')]], text: 'A strange rule, called en passant. Black’s pawn just jumped two squares and landed beside yours. Right now, and only now, you may take it as if it had moved one. Go diagonally behind it.', want: mv('e5f6'), hint: 'Move your pawn to f6, the square it jumped over.', set: fen('4k3/5p2/8/4P3/8/8/8/4K3 b - -'), expect: s => s.board.pass === squareAt('f6') },
+    { text: 'Careful when you’re winning! If the other side can’t move but isn’t in check, that’s stalemate: only a draw. Queen to c7 would do that here. Find checkmate instead.', want: mv('c1c8'), best: 'only', hint: 'The king must be attacked when it has nowhere to go. Use the last row.', set: fen('k7/8/1K6/8/8/8/8/2Q5 w - -') },
+    { text: 'Checkmate. It’s also a draw when the same position comes up three times, after fifty moves each without a capture or pawn move, or when too few pieces are left to win.', expect: mate },
+    { text: 'A good start: put a pawn or two in the middle, bring out your knights and bishops, and castle early. Before every move, ask yourself what the other player wants to do next.' },
+  ],
+};
+const chessMore = {
+  players: 2, rules: chessRules, steps: [
+    { text: 'The fork: one piece attacks two at once, and only one can be saved. Knights are the best at it. Find the jump that attacks the king and the queen.', want: mv('e4f6'), best: 'only', hint: 'Look for a square from which the knight reaches both g8 and d7.', set: fen('6k1/3q1p1p/6p1/8/4N3/8/5PPP/6K1 w - -') },
+    { auto: [[1, mv('g8g7')]], text: 'The king has to move, so the queen is yours.', want: mv('f6d7'), best: true, hint: 'Take the queen with your knight.', expect: s => !s.check },
+    { text: 'The pin: your bishop looks at the knight, and right behind it stands the king. So the knight may not move at all. A pinned piece is easy prey: attack it again, with something cheap.', want: mv('d4d5'), best: true, hint: 'Push your pawn towards the knight.', set: fen('4k3/1p3ppp/2n5/1B6/3P4/8/5PPP/6K1 w - -') },
+    { auto: [[1, mv('e8e7')]], text: 'The king stepped out of the pin, but too late: it’s your move, and the pawn takes a whole knight.', want: mv('d5c6'), best: true, hint: 'Take the knight with the pawn.' },
+    { text: 'The skewer is a pin the other way round: the valuable piece stands in front. Attack the king along a line, and when it steps aside, you take what was behind it.', want: mv('a1d1'), best: 'only', hint: 'King and queen stand on the same line. Put your rook on it.', set: fen('3q4/8/8/3k4/8/8/6K1/R7 w - -') },
+    { auto: [[1, mv('d5e6')]], text: 'The king had to leave the line. Collect the queen.', want: mv('d1d8'), best: true, hint: 'Go up the line with your rook.' },
+    { text: 'Discovered check: one piece steps away and opens the line for another. Your rook will give check as soon as the knight moves, so the knight is free to attack anything it likes.', want: mv('e5c6'), best: 'only', hint: 'Choose the knight move that attacks the queen on d8.', set: fen('3qk3/pp3ppp/8/4N3/8/8/5PPP/4R1K1 w - -') },
+    { auto: [[1, mv('e8f8')]], text: 'Black had to answer the check from the rook, so nothing could save the queen.', want: mv('c6d8'), best: true, hint: 'Take the queen.' },
+    { text: 'Count before you trade. Two of your pieces aim at e8, and only the queen protects the rook there. So you win that fight. Start with the cheaper piece, because the first one gets taken.', want: mv('e1e8'), best: true, hint: 'That works too, but it costs your queen. Take the rook on e8 with your own rook.', set: fen('3qr1k1/5ppp/8/8/Q7/8/5PPP/4R1K1 w - -') },
+    { auto: [[1, mv('d8e8')]], text: 'The queen took back, and now nobody is left to guard the last row.', want: mv('a4e8'), best: 'only', hint: 'Take back with the queen: it’s checkmate.' },
+    { text: 'Remove the guard. Your queen and bishop aim at h7, and only the knight on f6 protects it. So take the protector.', want: mv('g5f6'), best: true, hint: 'Take the knight on f6 with your bishop.', set: fen('r4rk1/ppp2ppp/5n2/6B1/8/3Q4/PPB2PPP/6K1 w - -') },
+    { auto: [[1, mv('g7f6')]], text: 'Black took back, and h7 has lost its guard. Your bishop backs up the queen. Finish it.', want: mv('d3h7'), best: 'only', hint: 'Queen takes the pawn on h7.' },
+    { text: 'The smothered mate: a king locked in by its own pieces, and a knight that jumps over them. It starts with a sacrifice that looks crazy. Check the king on g8!', want: mv('b3g8'), best: 'only', hint: 'Queen to g8. The knight protects it, so the king can’t take.', set: fen('5r1k/6pp/7N/8/8/1Q6/6PP/6K1 w - -') },
+    { auto: [[1, mv('f8g8')]], text: 'The rook had to take, and now the king has no free square left at all. Let the knight do it.', want: mv('h6f7'), best: 'only', hint: 'Knight to f7.' },
+    { text: 'The double check, from a famous game: Réti against Tartakower, Vienna 1910. Lure the king to a square where two pieces can attack it at the same time. Give up your queen!', want: mv('d3d8'), best: 'only', hint: 'Queen to d8, with check. The king must take it.', set: fen('rnb1kb1r/pp3ppp/2p5/4q3/4n3/3Q4/PPPB1PPP/2KR1BNR w kq -') },
+    { auto: [[1, mv('e8d8')]], text: 'Now move the bishop so that it gives check, and opens the line for the rook too. Against two checks at once, capturing or blocking is useless: the king must run.', want: mv('d2g5'), best: 'only', hint: 'Bishop to g5.' },
+    { auto: [[1, mv('d8c7')]], text: 'It ran to c7. One more move ends it.', want: mv('g5d8'), best: 'only', hint: 'Bishop to d8: the rook protects it, and every way out is covered.' },
+    { text: 'Checkmate, after giving up the queen. So in every position, look first at checks, then captures, then threats, even those that seem silly. That’s how strong players find these.', expect: mate },
+    { text: 'Now some strategy. No black pawn can ever attack d5 any more: they’ve all gone past it. Such a square is an outpost, and a knight there is worth almost as much as a rook.', want: mv('c3d5'), best: true, hint: 'Jump to d5 with your knight.', set: fen('r1bq1rk1/pp3ppp/2np4/2p1p3/4P3/2NP4/PPP2PPP/R1BQ1RK1 w - -') },
+    { text: 'Rooks need open lines, where no pawns are in the way. Best of all is the seventh row: from there a rook attacks the pawns that never moved, and locks in the king.', want: mv('d1d7'), best: true, hint: 'Go up the open line to d7.', set: fen('2r3k1/p4pp1/1p5p/8/8/1P5P/P4PP1/3R2K1 w - -') },
+    { text: 'Endgames are won by the king. When two kings face each other with one square between, whoever must move has to give way. That’s the opposition. Take it: it’s the only move that wins.', want: mv('d5e5'), best: 'only', hint: 'Step right in front of the black king, with one square between you.', set: fen('8/4k3/8/3K4/4P3/8/8/8 w - -') },
+    { auto: [[1, mv('e7d7')]], text: 'Black had to step aside. So pass on the other side, and your king clears the way for the pawn.', want: mv('e5f6'), best: 'only', hint: 'The black king went left, so go forward on the right: f6.' },
+    { text: 'The breakthrough: three pawns against three, and the black king is too far away. Give up two pawns and the third one runs through. Start in the middle.', want: mv('b5b6'), best: 'only', hint: 'Push the middle pawn.', set: fen('8/ppp5/8/PPP5/8/6k1/8/6K1 w - -') },
+    { auto: [[1, mv('a7b6')]], text: 'Black took towards the middle. Now offer the other one, so that the last black pawn has to leave its line too.', want: mv('c5c6'), best: 'only', hint: 'Push the pawn on the c line.' },
+    { auto: [[1, mv('b7c6')]], text: 'Nobody can stop your last pawn any more. Run!', want: mv('a5a6'), best: 'only', hint: 'Push the pawn on the edge.' },
+    { text: 'The most important rook ending. Your king stands in front of its own pawn, and outside it will be checked for ever. So build a bridge: first bring your rook to the fourth row.', want: mv('f1f4'), best: true, hint: 'Rook to f4. You’ll see soon why the fourth row matters.', set: fen('6K1/4k1P1/8/8/8/8/7r/5R2 w - -') },
+    { auto: [[1, mv('h2h1')]], text: 'Drive the black king one line further away.', want: mv('f4e4'), best: true, hint: 'Give check from e4.' },
+    { auto: [[1, mv('e7d7')]], text: 'Now your king can come out.', want: mv('g8f7'), best: true, hint: 'King to f7.', },
+    { auto: [[1, mv('h1f1')]], text: 'The checks begin. Walk down towards your rook, and stay close to the pawn.', want: mv('f7g6'), best: true, hint: 'King to g6.' },
+    { auto: [[1, mv('f1g1')]], text: 'Check again. Keep walking down.', want: mv('g6f6'), ok: m => m.from === 22 && m.to === 21, best: true, hint: 'King to f6.' },
+    { auto: [[1, mv('g1f1')]], text: 'And once more, next to the fourth row.', want: mv('f6g5'), best: true, hint: 'King to g5.' },
+    { auto: [[1, mv('f1g1')]], text: 'Here is the bridge: your rook steps in between, protected by the king. No more checks, and the pawn becomes a queen. This is called the Lucena position.', want: mv('e4g4'), best: 'only', hint: 'Block the check with your rook on g4.' },
+    { auto: [[1, mv('e4e3')]], text: 'And the defence. Keep your rook on the third row while the pawn is further up, so the king can’t come closer. Black just pushed it, so there’s no shelter left. Go to the far end and check from behind!', want: mv('a3a8'), ok: m => m.from === 40 && [0, 8].includes(m.to), hint: 'Move your rook all the way up, as far as you can from the king.', set: fen('8/8/8/8/3kp3/R7/7r/4K3 b - -') },
+    { auto: [[1, mv('d4d3')]], text: 'Black threatens checkmate, but you’re first. Keep checking from behind: the king has nowhere to hide, so it’s a draw. This is called the Philidor position.', want: mv('a8d8'), ok: m => m.to % 8 === 3, best: true, hint: 'Give check on the d line.' },
+    { text: 'How to get better: solve a few puzzles a day, play slowly, and after a game find the one move where it turned. The computer on Hard is a tough partner for that.' },
+  ],
+};
+
+const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe, chess, 'chess+': chessMore };
+export const hasMore = id => `${id}+` in LESSONS; // a second lesson, with advanced techniques
 const fill = (text, rules) => text.replace(/\{(\w+)\}/g, (_, key) => rules[key]);
 // rules: the settings of the table. The lesson uses them too, except where it needs its own.
-export function lessonFor(id, rules) {
-  const lesson = POWER[id] ? tricks(id) : LESSONS[id === 'bluff' && rules.style === 'seven' ? 'seven' : id], all = { ...rules, ...lesson.rules, players: lesson.players };
+export function lessonFor(id, rules, more) {
+  const lesson = more ? LESSONS[id + '+'] : POWER[id] ? tricks(id) : LESSONS[id === 'bluff' && rules.style === 'seven' ? 'seven' : id], all = { ...rules, ...lesson.rules, players: lesson.players };
   return { rules: all, steps: lesson.steps.map(s => ({ ...s, text: fill(s.text, all), hint: s.hint && fill(s.hint, all), lay: s.lay?.map(([label, cards]) => [label, cs(cards)]), look: s.look && cs(s.look) })) };
 }
 
-export const isRight = (step, m) => step.ok ? step.ok(m) : same(step.want, m) && step.want.at === m.at && step.want.rank === m.rank
+export const isRight = (step, m) => step.ok ? step.ok(m) : same(step.want, m) && ['at', 'rank', 'promo'].every(k => step.want[k] === m[k])
   && (step.want.cards ?? []).length === (m.cards ?? []).length && (step.want.cards ?? []).every(x => m.cards.includes(x));
 const first = () => 0; // lessons leave nothing to chance
 export const others = (engine, s, [seat, move]) => engine.apply(s, seat, typeof move === 'function' ? move(s) : move, first);

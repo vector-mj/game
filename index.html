@@ -44,7 +44,8 @@
   .pick.big { width: 23.5vh; height: 36vh; font-size: max(14px, 2.9vh); }
   .pick.big span { top: 29vh; left: -5vh; right: -5vh; }
   .pick.big small { display: block; font-size: max(11px, 1.95vh); }
-  @media (max-aspect-ratio: 4/5) { .pick.big { width: 44vw; height: 21vh; font-size: 18px; } .pick.big span { top: 16.5vh; left: 0; right: 0; } .pick.big small { font-size: 13px; } }
+  @media (max-height: 420px) { .pick.big small { display: none; } }
+  @media (max-aspect-ratio: 4/5) { .pick.big { width: 44vw; height: 16vh; font-size: 17px; } .pick.big span { top: 10.2vh; left: 0; right: 0; } .pick.big small { font-size: 13px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
   .clock { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000, 0 0 14px #000; }
   #tray { position: fixed; left: var(--left); right: 0; bottom: calc(var(--high) * .3); display: grid; justify-items: center; gap: 10px; pointer-events: none; }

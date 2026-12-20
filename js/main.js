@@ -10,11 +10,13 @@ import * as go from './games/go.js';
 import * as othello from './games/othello.js';
 import * as tictactoe from './games/tictactoe.js';
 import * as spy from './games/spy.js';
+import * as chess from './games/chess.js';
 import { scenes, cardName, SUITS } from './scenes.js';
-import { lessonFor, position, isRight, others, yours } from './lessons.js';
+import { lessonFor, hasMore, position, isRight, others, yours } from './lessons.js';
 import { setChips } from './chips.js';
 import { goBoard, othelloBoard, on as boards } from './goban.js';
 import { paper, icon, MARKS } from './paper.js';
+import { chessBoard } from './chessboard.js';
 
 // A setting: [label, choices, usual choice, how to write one, when it applies, which choices fit the settings above it]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -59,6 +61,10 @@ const GAMES = {
     level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
     first: ['Who starts', ['host', 'random'], 'host', x => ({ host: 'You, then in turn', random: 'Anyone, then in turn' })[x]], rounds: ['Rounds', [1, 3, 5, 9], 5, String],
   } },
+  chess: { title: 'Chess', seats: 2, about: 'Trap the other king.', group: 'chess', engine: chess, scene: scenes.chess, settings: {
+    level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
+    white: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'White', guest: 'Black', random: 'Either' })[x]],
+  } },
   spy: { title: 'Spy', about: 'Spot who’s faking it.', group: 'spy', people: true, engine: spy, scene: scenes.spy, settings: { // people: no computer players, so everyone joins with their own phone
     players: seatsFor(3, 12, 5), spies: ['Spies', upTo(1, 5), 1, n => n === 1 ? '1 spy' : `${n} spies`, null, (n, r) => n <= spy.mostSpies(r.players)],
     minutes: ['Time to talk', [1, 2, 3, 5, 8, 10, 15, 20, 30], 5, n => n === 1 ? '1 minute' : `${n} minutes`],
@@ -70,8 +76,8 @@ const GAMES = {
     'The players win if every spy gets more votes than anyone else. The spies win if one of them guesses the word, or if they aren’t all found.',
   ] },
 };
-const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about], spy: [GAMES.spy.title, GAMES.spy.about] };
+const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, chess: chessBoard };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about], spy: [GAMES.spy.title, GAMES.spy.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -181,10 +187,10 @@ const present = (g, v) => {
 async function show(g, v) {
   const prev = g.view, fresh = v.round !== prev?.round || (prev.result && !v.result);
   const n = v.last?.n ?? null, flash = !fresh && n !== g.lastN && g.scene.flash?.(v, prev, namesOf(g), g.me);
+  if (fresh || n !== g.lastN || v.turn !== prev.turn) g.picked.clear(); // someone reconnecting doesn't make you pick again
   g.view = v;
   g.lastN = n;
   g.locked = true;
-  g.picked.clear();
   if (fresh || prev?.phase === 'trump') g.order = null; // new cards: sorted for you until you move one
   if (fresh) {
     if (!g.notice && (!g.out || v.round === 1)) { g.out = false; closeSheet(); }
@@ -222,7 +228,7 @@ const ring = n => RING[n] ?? Array.from({ length: n }, (_, i) => i && .18 + (i -
 const place = g => seat => ring(g.seats.length)[(seat - g.me + g.seats.length) % g.seats.length];
 
 function layout(g, v, dealing) {
-  table.setStage(g.scene.board ? 'board' : 'cards');
+  table.setStage(!g.scene.board ? 'cards' : g.scene.board === true ? 'board' : g.scene.board);
   document.body.dataset.game = g.id;
   document.body.classList.toggle('board', !!g.scene.board);
   $('back').hidden = true;
@@ -559,8 +565,9 @@ function catalog(which = null) {
 }
 
 function drawFront() {
-  const tall = table.isPortrait(), size = tall ? .9 : 1.08, k = size / 1.6, scale = tall ? .3 : .34, cols = tall ? 2 : 3;
-  const spots = [0, 1, 2, 3, 4, 5].map(i => [(i % cols - (cols - 1) / 2) * (tall ? innerWidth / innerHeight * 5.44 : 2.7), (i / cols | 0) * (tall ? 2.95 : 3.6) - (tall ? 2.85 : 2.3)]), [[cx, cz], [px, pz], [gx, gz], [ox, oz], [tx, tz], [sx, sz]] = spots;
+  const tall = table.isPortrait(), size = tall ? .74 : 1, k = size / 1.6, scale = tall ? .25 : .32, cols = tall ? 2 : 4;
+  const spots = Object.fromEntries(Object.keys(GROUPS).map((id, i) => [id, [(i % cols - (cols - 1) / 2) * (tall ? innerWidth / innerHeight * 5.44 : 2.25), (i / cols | 0) * (tall ? 2.14 : 3.5) - (tall ? 3.1 : 1.8)]]));
+  const { cards: [cx, cz], holdem: [px, pz], go: [gx, gz], othello: [ox, oz], tictactoe: [tx, tz], spy: [sx, sz], chess: [hx, hz] } = spots;
   table.arrange([
     { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
     { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
@@ -576,8 +583,9 @@ function drawFront() {
   [[4, 2], [4, 3], [5, 3], [2, 4], [4, 4], [3, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 2; });
   othelloBoard.setBoard({ size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
   paper.setBoard({ size: 3, cells: [1, 0, 2, 0, 1, 2, 2, 0, 1], last: -1, line: [0, 4, 8], round: 1, at: [tx, tz + .05], scale });
-  Object.entries(GROUPS).forEach(([id, [title, about]], i) => {
-    const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[i][0], 0, spots[i][1] + (tall ? .42 : .3)]);
+  chessBoard.setBoard({ cells: chess.read('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R').cells, check: -1, mine: 1, at: [hx, hz + .05], scale });
+  Object.entries(GROUPS).forEach(([id, [title, about]]) => {
+    const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[id][0], 0, spots[id][1] + (tall ? .42 : .3)]);
     b.append(el('span', {}, title, el('small', {}, about)));
   });
 }
@@ -607,14 +615,14 @@ const nameField = () => el('label', {}, 'Your name', el('input', {
 
 // ---------- lessons: a real game with prepared cards, and a coach who explains every move ----------
 const coach = $('coach');
-function learn(id, rules, back) { // back: where to go afterwards. Without it, back to the game you were in
+function learn(id, rules, back, more = false) { // back: where to go afterwards. Without it, back to the game you were in
   const { title, how } = GAMES[id];
   if (how) return sheet(el('h2', {}, title), ...how.map(text => el('p', {}, text)), button('Back', back ?? closeSheet, 'main')); // learned faster by reading
-  const paused = game, lesson = lessonFor(id, rules), g = newGame(id, lesson.rules, true);
+  const paused = game, lesson = lessonFor(id, rules, more), g = newGame(id, lesson.rules, true);
   closeSheet();
   clearPins();
   game = g;
-  g.lesson = { ...lesson, at: -1, run: 0, paused, back };
+  g.lesson = { ...lesson, more, at: -1, run: 0, paused, back };
   $('menu').hidden = $('back').hidden = true;
   coach.hidden = false;
   makeRoom();
@@ -693,10 +701,11 @@ function layCards(rows) { // cards to look at, in labelled rows
   rows.forEach(([label, cards], r) => pin(el('div', { className: 'seat' }, label), tall ? [0, .05, z(r) - .97] : [x(0, cards.length) - 1.7, .05, z(r)]));
 }
 function graduate(g) {
-  const { paused, back } = g.lesson, { id, rules } = g;
+  const { paused, back, more } = g.lesson, { id, rules } = g, next = hasMore(id) && !more;
   sheet(
-    el('h2', {}, 'Well done!'), el('p', {}, `You know how to play ${g.title}. The best way to get better is to play.`),
+    el('h2', {}, 'Well done!'), el('p', {}, more ? `You know the techniques of strong ${g.title} players. Now find them in your own games.` : `You know how to play ${g.title}. ${next ? 'You can go on with the techniques of strong players, or just play.' : 'The best way to get better is to play.'}`),
     ...(paused ? [] : [button('Play with the computer', () => { endLesson(g, false); start(newGame(id, myRules(id), true)); }, 'main')]),
+    ...(next ? [button('Learn advanced techniques', () => { game = paused; learn(id, rules, back, true); })] : []),
     button('Take the lesson again', () => { closeSheet(); teach(g, 0); }), button(back ? 'Back' : 'Back to my game', () => endLesson(g), paused ? 'main' : ''),
   );
 }
@@ -733,7 +742,7 @@ function choose(id) {
   });
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
-    el('h2', {}, title), el('p', {}, about), button(GAMES[id].how ? 'How to play' : 'New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'),
+    el('h2', {}, title), el('p', {}, about), button(GAMES[id].how ? 'How to play' : 'New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'), ...(hasMore(id) ? [button('Advanced techniques', () => learn(id, rules, () => choose(id), true), 'learn')] : []),
     el('div', { className: 'fields' }, ...fields, nameField()),
     ...(GAMES[id].people ? [way('Invite friends', 'Get a link to send them', () => hostTable(id), 'main')] : [
       way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
@@ -761,7 +770,7 @@ $('menu').onclick = () => {
   if (!game.locked && game.view.result && game.view.turn >= 0) return drawResult(game); // the score sheet was dismissed
   sheet(
     el('h2', {}, game.title), el('p', {}, game.about), el('p', { className: 'fine' }, describe(game.id, game.rules)),
-    button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => learn(game.id, game.rules)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
+    button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => learn(game.id, game.rules)), ...(hasMore(game.id) ? [button('Advanced techniques', () => learn(game.id, game.rules, undefined, true))] : []), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
 $('back').onclick = () => catalog();

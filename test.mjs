@@ -10,6 +10,8 @@ import * as Go from './js/games/go.js';
 import * as Othello from './js/games/othello.js';
 import * as Tic from './js/games/tictactoe.js';
 import * as Spy from './js/games/spy.js';
+import * as Chess from './js/games/chess.js';
+import { think as chessThink } from './js/games/chess-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 
@@ -406,14 +408,45 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (let i = 0; i < 50; i++) assert.deepEqual([round(true, false), round(true, true), round(false, true), round(false, false)], ['players', 'spies', 'spies', 'spies']);
   console.log(`spy: ${all.length} words, secrets kept, every ending checked`);
 }
+// Chess: the number of move sequences from these positions is known, and every kind of draw is called.
+{
+  for (const [fen, ...counts] of [
+    ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -', 20, 400, 8902], ['r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -', 48, 2039, 97862], ['8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -', 14, 191, 2812, 43238],
+    ['r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -', 6, 264, 9467], ['rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -', 44, 1486, 62379],
+  ]) assert.deepEqual(counts.map((_, n) => Chess.perft(Chess.read(fen), n + 1)), counts);
+  const game = fen => Chess.start(Chess.setup('chess', undefined, 2, { white: 'host' }), fen), go = (s, ...moves) => { for (const m of moves) Chess.apply(s, s.turn, { t: 'move', from: Chess.squareAt(m), to: Chess.squareAt(m.slice(2)), ...(m[4] && { promo: 5 }) }); return s; };
+  assert.deepEqual(go(game('k7/8/1K6/8/8/8/8/2Q5 w - -'), 'c1c7').result, { winner: null, why: 'stalemate' });
+  assert.deepEqual(go(game('4k3/8/8/8/8/8/3r4/4K3 w - -'), 'e1d2').result, { winner: null, why: 'few' });
+  const s = game('4k3/7r/8/8/8/8/7R/4K3 w - -');
+  go(s, 'h2g2', 'h7g7', 'g2h2', 'g7h7', 'h2g2', 'h7g7', 'g2h2');
+  assert.equal(s.result, null);
+  assert.equal(go(s, 'g7h7').result.why, 'again');
+  const slow = Object.assign(game('4k3/7r/8/8/8/8/7R/4K3 w - -'), { quiet: 99 });
+  assert.equal(go(slow, 'h2g2').result.why, 'quiet');
+  const fresh = game('4k3/3P4/8/8/8/8/8/4K3 w - -'), before = JSON.stringify(fresh);
+  for (const m of [null, {}, { t: 'move' }, { t: 'move', from: 60, to: 44 }, { t: 'move', from: 4, to: 3 }, { t: 'move', from: 60.5, to: 52 }, { t: 'move', from: 11, to: 3, promo: 6 }, { t: 'move', from: 11, to: 3 }, { t: 'move', from: 60, to: 52, promo: 5 }]) assert.throws(() => Chess.apply(fresh, 0, m), /illegal/);
+  assert(!Chess.legal(fresh, 1, { t: 'resign' }) && JSON.stringify(fresh) === before);
+  let points = 0; // a better level beats a worse one
+  for (let n = 0; n < 4; n++) {
+    const s = Chess.setup('chess', undefined, 2, { white: n % 2 ? 'guest' : 'host' });
+    for (let i = 0; !s.result && i < 300; i++) {
+      const m = chessThink({ board: s.board, seen: s.seen, ...Chess.LEVELS[s.turn ? 'easy' : 'normal'], ms: 40 }).move;
+      Chess.apply(s, s.turn, { t: 'move', from: m & 63, to: m >> 6 & 63, ...(m >> 12 && { promo: m >> 12 }) });
+      assert.equal(s.board.cells.filter(p => Math.abs(p) === 6).length, 2);
+    }
+    points += s.result?.winner === 0 ? 1 : s.result?.winner === 1 ? 0 : .5;
+  }
+  assert(points >= 3, `normal scored only ${points} of 4 against easy`);
+  console.log(`chess: rules ok; normal scored ${points}/4 against easy`);
+}
 // The lessons: play each one from start to end. Every move must be allowed, the wanted move must count and others must not,
 // what the text claims must be true, and going back must give the same position.
 {
-  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic };
+  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic, chess: Chess, 'chess+': Chess };
   const settings = { target: 7, aces: 3, style: 'classic' }, plain = s => JSON.stringify(s, (k, v) => k === 'dead' || k === 'lead' ? undefined : v);
   let taught = 0, wrong = 0;
   for (const key of [...Object.keys(T.POWER), ...Object.keys(engines)]) {
-    const engine = engines[key] ?? T, id = key === 'seven' ? 'bluff' : key, lesson = Lessons.lessonFor(id, { ...settings, style: key === 'seven' ? 'seven' : 'classic' }), { steps } = lesson;
+    const engine = engines[key] ?? T, more = key.endsWith('+'), id = key === 'seven' ? 'bluff' : key.replace('+', ''), lesson = Lessons.lessonFor(id, { ...settings, style: key === 'seven' ? 'seven' : 'classic' }, more), { steps } = lesson;
     let s = Lessons.position(engine, id, lesson, 0);
     for (const [i, step] of steps.entries()) {
       const about = `${key}, step ${i + 1}: `;
@@ -432,7 +465,12 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
       assert.equal(s.turn, 0, about + 'not your turn');
       assert(engine.legal(s, 0, step.want) && Lessons.isRight(step, step.want) && step.hint, about + 'the wanted move');
       if (key === 'othello') { const sizes = Othello.places(s.cells, 1).map(at => Othello.flips(s.cells, at, 1).length).sort((a, b) => b - a); if (step.best) assert(sizes[0] === step.best && sizes[1] < step.best, about + sizes); }
-      const tries = engine.moves?.(s, 0) ?? [{ t: 'fold' }, { t: 'check' }, { t: 'call' }, { t: 'raise', to: 900 }, { t: 'believe' }, { t: 'doubt' }, { t: 'accept' }, { t: 'pass' }, { t: 'resign' }, { t: 'put', cards: [s.hands?.[0]?.at(-1)], rank: 6 }].filter(m => engine.legal(s, 0, m));
+      if (id === 'chess' && step.best) { // is it really the move to play?
+        const { rated } = chessThink({ board: s.board, ms: 1e5, depth: s.board.cells.every(p => p % 6 < 2 && p % 6 > -2) ? 12 : s.board.cells.filter(Boolean).length < 9 ? 6 : 4, rate: true }), move = step.want.from + step.want.to * 64 + (step.want.promo ?? 0) * 4096;
+        const value = rated.find(r => r[0] === move)[1], next = rated.find(r => r[0] !== move)?.[1] ?? -Infinity;
+        assert(value > rated[0][1] - 60 && (step.best !== 'only' || value > next), `${about}worth ${value}, the best is ${rated[0]}`);
+      }
+      const tries = engine.moves?.(s, 0) ?? (id === 'chess' ? Chess.movesFrom(s.board) : [{ t: 'fold' }, { t: 'check' }, { t: 'call' }, { t: 'raise', to: 900 }, { t: 'believe' }, { t: 'doubt' }, { t: 'accept' }, { t: 'pass' }, { t: 'resign' }, { t: 'put', cards: [s.hands?.[0]?.at(-1)], rank: 6 }].filter(m => engine.legal(s, 0, m)));
       wrong += tries.filter(m => !Lessons.isRight(step, m)).length;
       Lessons.yours(engine, s, step);
       taught++;
