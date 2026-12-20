@@ -4,6 +4,10 @@ import * as T from './js/games/tricks.js';
 import * as Gin from './js/games/gin.js';
 import * as Bluff from './js/games/bluff.js';
 import * as Evil from './js/games/evil7.js';
+import * as Liar from './js/games/liar.js';
+import * as Poker from './js/games/poker.js';
+import * as Go from './js/games/go.js';
+import { Board, think, estimate } from './js/games/go-bot.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -23,7 +27,13 @@ assert.equal(T.winning({ game: 'lownotrump', trump: null, trick }).seat, 1);
 const random = (v, seat) => { const m = T.moves(v, seat); return m[Math.random() * m.length | 0]; };
 
 function playMatch(game, players) {
-  const s = T.setup(game);
+  const s = T.setup(game, Math.random, 4, { target: 5 });
+  const { drawn, caller } = s; // the king is whoever got the first Ace
+  assert.deepEqual([T.rankOf(drawn.at(-1).card), drawn.at(-1).seat], [1, caller]);
+  assert(drawn.slice(0, -1).every((d, i) => T.rankOf(d.card) !== 1 && drawn[i + 1].seat === (d.seat + 1) % 4));
+  assert.throws(() => T.apply(s, caller, { t: 'next' }), /illegal/, 'no player can skip the opening deal');
+  T.apply(s, -1, { t: 'next' });
+  assert.equal(s.turn, caller);
   for (let i = 0; s.phase !== 'over'; i++) {
     assert(i < 5000, 'match never ends');
     const cards = [...s.hands.flat(), ...s.stock, ...s.played];
@@ -34,6 +44,7 @@ function playMatch(game, players) {
     assert.equal(typeof v.stock, 'number');
     T.apply(s, seat, players[seat % 2](v, seat));
   }
+  assert(Math.max(...s.score) >= 5 && Math.max(...s.score) < 8);
   return s.score[0] > s.score[1] ? 0 : 1;
 }
 
@@ -45,7 +56,7 @@ for (const game of Object.keys(T.POWER)) {
 }
 
 // Bad input from a peer is refused and changes nothing.
-const s = T.setup('lownotrump'), before = JSON.stringify(s), other = (s.turn + 1) % 4;
+const s = T.apply(T.setup('lownotrump'), -1, { t: 'next' }), before = JSON.stringify(s), other = (s.turn + 1) % 4;
 const bad = [null, {}, { t: 'play' }, { t: 'trump', suit: 0 }, { t: 'next' }, { t: 'play', card: s.hands[other][0] }];
 for (const m of bad) assert.throws(() => T.apply(s, s.turn, m), /illegal/);
 assert.throws(() => T.apply(s, other, { t: 'play', card: s.hands[other][0] }), /illegal/);
@@ -76,13 +87,13 @@ function match(name, E, players, deck) {
   }
   return { steps, seen };
 }
-for (const [name, E, sizes, deck] of [['gin', Gin, [2], 52], ['bluff', Bluff, [2, 3, 4, 5, 6], 36], ['evil7', Evil, [2, 3, 4, 5], 52]]) {
-  const seen = new Set(), longest = sizes.map(players => Math.max(...Array.from({ length: 60 }, () => {
-    const r = match(name, E, players, deck);
+for (const [name, E, sizes, deck] of [['gin', Gin, [2], 52], ['bluff', Bluff, [2, 3, 4, 5, 6, 7, 8], 36], ['evil7', Evil, [2, 3, 4, 5, 6, 7, 8], 52]]) {
+  const seen = new Set(), longest = sizes.map(players => Math.max(...Array.from({ length: 40 }, () => {
+    const r = match(name, E, players, deck * (E.packsFor?.(players) ?? 1));
     r.seen.forEach(x => seen.add(x));
     return r.steps;
   })));
-  console.log(`${name}: 60 matches each with ${sizes} players ok, longest ${longest} moves; saw ${[...seen].sort()}`);
+  console.log(`${name}: 40 matches each with ${sizes} players ok, longest ${longest} moves; saw ${[...seen].sort()}`);
 }
 
 // Gin: melds, deadwood, gin, undercut and laying off.
@@ -116,6 +127,43 @@ assert.deepEqual(bluff('7S 8H', 'doubt'), [0, 1], 'caught: the liar takes it and
 assert.deepEqual(bluff('7S 7H', 'believe'), [null, 1], 'right belief: the stack is removed');
 assert.deepEqual(bluff('7S 8H', 'believe'), [1, 2], 'fooled: the believer takes it');
 
+// Russian Bluff with seven cards: who has to draw, and what the Ace does.
+const gun = (cards, call, size = 2) => {
+  const g = Liar.setup('bluff', Math.random, size, { aces: 2 });
+  Object.assign(g, { turn: 0, suit: 1, hands: g.hands.map((h, i) => C(i ? '2S 3S' : cards + ' KS')) }); // hearts
+  Liar.apply(g, 0, { t: 'put', cards: C(cards) });
+  assert(!Liar.legal(g, 1, { t: 'put', cards: C('2S') }), 'answer first');
+  return Liar.apply(g, 1, { t: call });
+};
+assert.deepEqual(['phase', 'turn'].map(k => gun('4H 5H', 'doubt')[k]), ['pick', 1], 'it was true, so the doubter draws');
+assert.deepEqual(['phase', 'turn'].map(k => gun('4H 5C', 'doubt')[k]), ['pick', 0], 'a lie, so the liar draws');
+let l = gun('4H 5C', 'accept');
+assert.deepEqual([l.phase, l.turn, l.put], ['play', 1, null], 'accepted: play goes on');
+Liar.apply(l, 1, { t: 'put', cards: C('2S 3S') });
+Liar.apply(l, 0, { t: 'accept' });
+assert.deepEqual([l.phase, l.turn], ['pick', 0], 'letting someone go out means you draw');
+assert(Liar.view(l, 0).seven.every(c => c === true) && Liar.view(l, 0).stack.every(c => c === null));
+for (const at of [-1, 7, 1.5, '0', undefined]) assert(!Liar.legal(l, 0, { t: 'pick', at }));
+Liar.apply(l, 0, { t: 'pick', at: l.seven.findIndex(c => !Liar.isBullet(c)) });
+Liar.apply(l, -1, { t: 'next' });
+assert.deepEqual([l.score, l.seven.filter(Boolean).length, l.turn], [[0, 0], 6, 0], 'a number is safe and stays out');
+for (let k = 0; k < 2; k++) { // two Aces end a match of two
+  Object.assign(l, { phase: 'pick', turn: 1 });
+  Liar.apply(l, 1, { t: 'pick', at: l.seven.findIndex(c => c && Liar.isBullet(c)) });
+  if (!k) assert.equal(Liar.apply(l, -1, { t: 'next' }).seven.filter(Boolean).length, 7, 'reloaded');
+}
+assert.deepEqual([l.phase, l.score, l.result.winner], ['over', [0, -2], 0]);
+for (const size of [2, 3, 5, 8]) for (let k = 0; k < 40; k++) {
+  const g = Liar.setup('bluff', Math.random, size, { hand: [4, 5, 6, 8][k % 4] });
+  for (let i = 0; g.phase !== 'over'; i++) {
+    assert(i < 20000, 'seven-card bluff never ends');
+    assert.equal(g.seven.filter(c => c && Liar.isBullet(c)).length, g.last?.hit ? 0 : 1);
+    Liar.apply(g, g.turn, g.turn < 0 ? { t: 'next' } : Liar.bot(Liar.view(g, g.turn), g.turn));
+  }
+  assert.equal(g.score.filter(n => n > -3).length, 1);
+}
+console.log('bluff with seven cards: 40 matches each with 2,3,5,8 players ok');
+
 // Evil 7: the special cards.
 const evil = (hand, play, suit) => {
   const g = Evil.setup('evil7', Math.random, 4);
@@ -135,4 +183,126 @@ assert.deepEqual([e.hands[2].length, e.turn], [6, 3], 'two 7s make the third pla
 e = evil('2S 4H 5H', '2S');
 Evil.apply(e, 0, { t: 'give', to: 2 });
 assert.deepEqual(e.hands.map(h => h.length), [1, 2, 3, 2]);
+
+// Hold'em: hand order, who is paid what, and no chip ever made or lost.
+const better = (a, b) => assert(Poker.evaluate(C(a)) > Poker.evaluate(C(b)), `${a} should beat ${b}`);
+const ladder = ['AS KS QS JS 10S 2H 3H', '9S 8S 7S 6S 5S AH AC', '2S 2H 2C 2D 3H', 'KS KH KC 2S 2H 3D 3C', 'AS QS 9S 4S 2S KH KD', '10S 9H 8C 7D 6S 6H',
+  'AS 2H 3C 4D 5S KH QH', 'QS QH QC AS 2D', 'AS AH KS KH 2C', 'JS JH 10S 10H AC', 'AS AH 3C 4D 9S', 'AS KH 9C 5D 3S'];
+ladder.slice(1).forEach((hand, i) => better(ladder[i], hand));
+better('KS KH KC 5S 5H 4D 4C', 'KS KH KC 4D 4C 2S 3H');
+assert.equal(Poker.evaluate(C('AS KH 9C 5D 3S 2H 2D')), Poker.evaluate(C('AH KS 9D 5C 2S 2C 3D')), 'same five cards split');
+assert.equal(Poker.nameOf(Poker.evaluate(C(ladder[0]))), 'a royal flush');
+const allIn = (stacks, hands, folds = []) => { // everyone who hasn't folded ends up all in before the flop
+  const g = Poker.setup('poker', Math.random, stacks.length, { blind: 20 });
+  Object.assign(g, { stacks: stacks.map((n, i) => n - g.bets[i]), dealer: g.dealer, hands: hands.map(C), stock: C('2C 7D 9H JS 4C') });
+  while (g.phase === 'play') {
+    const t = Poker.terms(g, g.turn), i = g.turn;
+    Poker.apply(g, i, folds.includes(i) ? { t: 'fold' } : t.canRaise ? { t: 'raise', to: t.max } : t.owed ? { t: 'call' } : { t: 'check' });
+  }
+  while (g.phase === 'run') Poker.apply(g, -1, { t: 'next' });
+  return g;
+};
+let h = allIn([100, 300, 500], ['AS AH', 'KS KH', 'QS QH']);
+assert.deepEqual([h.stacks, h.result.won], [[300, 400, 200], [300, 400, 0]], 'main pot, side pot, and the unmatched 200 comes back');
+h = allIn([400, 400, 400], ['AS KD', 'AH KC', 'QS 3H']);
+assert.deepEqual([h.stacks, h.place], [[600, 600, 0], [0, 0, 3]], 'equal hands split; the third player is out');
+h = allIn([300, 300, 300], ['2S 3S', 'AH KC', 'QS 3H'], [1, 2]);
+assert.deepEqual([h.result.shown, h.stacks.reduce((a, b) => a + b)], [false, 900], 'nobody has to show when the rest fold');
+{
+  const g = Poker.setup('poker', Math.random, 3), [i, j] = [g.turn, (g.turn + 1) % 3];
+  for (const m of [{ t: 'check' }, { t: 'raise', to: 30 }, { t: 'raise', to: 1001 }, { t: 'raise', to: 50.5 }, { t: 'raise' }, { t: 'next' }, null]) assert.throws(() => Poker.apply(g, i, m), /illegal/);
+  assert.throws(() => Poker.apply(g, j, { t: 'fold' }), /illegal/);
+  Poker.apply(g, i, { t: 'raise', to: 100 });
+  assert.equal(Poker.terms(g, j).min, 180, 'a raise must be at least as big as the last one');
+  Poker.view(g, i).hands.forEach((cards, k) => k === i || assert(cards.every(c => c === null)));
+  assert.equal(Poker.view(g, i).muck.length + Poker.view(g, i).stock, 52 - 6);
+}
+const anything = (v, seat) => {
+  const t = Poker.terms(v, seat), x = Math.random();
+  return t.canRaise && x < .2 ? { t: 'raise', to: Math.min(t.max, t.min) } : !t.owed ? { t: 'check' } : x < .85 ? { t: 'call' } : { t: 'fold' };
+};
+let wins = 0, fair = 0;
+for (const players of [2, 3, 6, 8]) {
+  let first = 0, hands = 0;
+  const runs = 14;
+  for (let k = 0; k < runs; k++) {
+    const g = Poker.setup('poker', Math.random, players, { rise: 5 });
+    for (let i = 0; g.phase !== 'over'; i++) {
+      assert(i < 20000, 'poker never ends');
+      assert.equal([...g.stacks, ...g.put].reduce((a, b) => a + b), players * 1000, 'chips made or lost');
+      assert.equal(new Set([...g.hands.flat(), ...g.stock, ...g.board, ...g.muck]).size, 52 );
+      if (g.turn < 0) { Poker.apply(g, -1, { t: 'next' }); continue; }
+      Poker.apply(g, g.turn, (g.turn ? anything : Poker.bot)(Poker.view(g, g.turn), g.turn));
+    }
+    first += g.stacks[0] > 0;
+    hands += g.round;
+  }
+  wins += first;
+  fair += runs / players;
+  console.log(`poker: ${runs} matches with ${players} players ok, about ${hands / runs | 0} hands each, bot won ${first} against loose play`);
+}
+assert(wins > fair * 1.4, `poker bot won ${wins} matches; luck alone gives ${fair}`);
+
+// Go: capture, suicide, repetition, territory, and the computer player.
+const put = (g, ...spots) => spots.forEach(at => Go.apply(g, g.turn, at < 0 ? { t: 'pass' } : { t: 'place', at }));
+let g = Go.setup('go', Math.random, 2, { size: 9 });
+put(g, 1, 0, 9); // black takes the corner stone
+assert.deepEqual([g.cells[0], g.caught], [0, [1, 0]]);
+assert(!Go.legal(g, 1, { t: 'place', at: 0 }), 'no suicide');
+assert.throws(() => Go.apply(g, 0, { t: 'place', at: 40 }), /illegal/, 'not your turn');
+for (const at of [-1, 81, 1, 2.5, '5', null]) assert(!Go.legal(g, 1, { t: 'place', at }));
+g = Go.setup('go', Math.random, 2, { size: 9 });
+put(g, 1, 2, 9, 12, 19, 20, 11, 10); // white takes one stone in a ko
+assert.deepEqual([g.cells[11], g.banned], [0, [11]], 'black may not take straight back');
+put(g, 60, 70);
+assert(Go.legal(g, 0, { t: 'place', at: 11 }), 'after a move elsewhere it is allowed');
+g = Go.setup('go', Math.random, 2, { size: 9 }); // walls on columns 4 and 5, plus a lost white stone in black's side
+for (let y = 0; y < 9; y++) put(g, y * 9 + 4, y * 9 + 5);
+put(g, 38, 37, 47, -1, -1);
+assert.deepEqual([g.phase, g.dead, g.lead], ['count', [37], 45 - 36 - 7.5]);
+Go.apply(g, g.turn, { t: 'mark', at: 37 });
+assert.equal(g.dead.length, 0);
+assert(g.lead < 0, 'a living stone spoils the territory');
+Go.apply(g, g.turn, { t: 'mark', at: 37 });
+Go.apply(g, g.turn, { t: 'agree' });
+Go.apply(g, g.turn, { t: 'agree' });
+assert.deepEqual([g.phase, g.result], ['over', { winner: 0, why: 'count', by: 1.5 }]);
+assert.equal(Go.setup('go', Math.random, 2, { size: 19, handicap: 9 }).cells.filter(Boolean).length, 9);
+assert(!('history' in Go.view(g, 0)));
+{ // the fast board agrees with a slow, obvious one over random games
+  const n = 7, around = p => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [p % n + x, (p / n | 0) + y]).filter(([x, y]) => x >= 0 && y >= 0 && x < n && y < n).map(([x, y]) => y * n + x);
+  const alive = (cells, p) => { const seen = new Set([p]); for (const q of seen) for (const r of around(q)) { if (!cells[r]) return null; if (cells[r] === cells[p]) seen.add(r); } return [...seen]; };
+  for (let k = 0; k < 60; k++) {
+    const fast = new Board(n); let slow = Array(n * n).fill(0);
+    for (let i = 0, c = 1; i < 150; i++, c = 3 - c) {
+      const p = Math.random() * n * n | 0, next = [...slow];
+      if (slow[p]) continue;
+      next[p] = c;
+      for (const q of around(p)) if (next[q] === 3 - c) alive(next, q)?.forEach(x => { next[x] = 0; });
+      const fine = !alive(next, p);
+      if (fast.ko !== fast.at(p)) assert.equal(fast.legal(fast.at(p), c), fine);
+      if (!fast.legal(fast.at(p), c)) continue;
+      fast.play(fast.at(p), c);
+      slow = next;
+      assert.deepEqual(fast.cells(), slow);
+      slow.forEach((v, q) => { if (v) { const libs = new Set(); const seen = new Set([q]); for (const r of seen) for (const t of around(r)) { if (!slow[t]) libs.add(t); if (slow[t] === v) seen.add(t); } assert.equal(fast.lastLiberty(fast.at(q)), libs.size === 1 ? fast.at([...libs][0]) : 0); } });
+    }
+  }
+}
+const duel = (size, black, white) => { // returns black's lead
+  const g = Go.setup('go', Math.random, 2, { size, komi: 5.5 });
+  for (let i = 0; g.phase === 'play' && i < 3000; i++) { // a random player never passes by choice, so games can drag on
+    const color = Go.colorOf(g, g.turn), opts = (color === 1 ? black : white)(g);
+    const at = opts === 'random' ? Go.points(g, g.turn)[Math.random() * Go.points(g, g.turn).length | 0] ?? -1
+      : think({ cells: g.cells, size, color, komi: g.komi, last: g.at, banned: g.banned, passed: g.passes === 1, ...opts }).at;
+    assert(Go.legal(g, g.turn, at < 0 ? { t: 'pass' } : { t: 'place', at }), 'bot tried an illegal move');
+    put(g, at);
+  }
+  assert.equal(g.phase, 'count', 'go never ends');
+  return g.lead;
+};
+const quick = { ms: 1e6, games: 120 }, leads = [duel(9, () => quick, () => 'random'), -duel(9, () => 'random', () => quick)];
+assert(Math.min(...leads) > 25, `even a quick search crushes random play: ${leads}`);
+duel(7, () => quick, () => quick);
+console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} points`);
 console.log('all ok');

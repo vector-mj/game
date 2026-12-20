@@ -1,7 +1,7 @@
 // Court Piece family: one engine, five games. Only card order and trump differ.
-// Cards are 0..51: suit = c/13|0 (spades, hearts, clubs, diamonds), rank 1 = Ace ... 13 = King.
+// Cards are 0..51: suit = c/13|0 (spades, hearts, clubs, diamonds), rank 1 = Ace ... 13 = King. A second pack is 52..103.
 // Seats 0..3 in playing order; partners sit opposite (seat % 2 is the team).
-export const suitOf = c => c / 13 | 0;
+export const suitOf = c => (c / 13 | 0) % 4;
 export const rankOf = c => c % 13 + 1;
 
 const aceHigh = r => r === 1 ? 14 : r;
@@ -14,7 +14,7 @@ export const POWER = {
   lownotrumpace: r => r === 1 ? 14 : 14 - r,  // A 2 3 ... K
 };
 
-const TRICKS_TO_WIN = 7, POINTS_TO_WIN = 7;
+const TRICKS_TO_WIN = 7;
 const DECK = [...Array(52).keys()];
 const best = (list, score) => list.reduce((a, b) => score(b) > score(a) ? b : a);
 
@@ -26,10 +26,16 @@ export function shuffle(a, rng = Math.random) {
   return a;
 }
 
-export function setup(game, rng) {
+// The match opens with cards dealt face up, one at a time, until someone gets an Ace. That player is the king:
+// they name trump, and lead. Nobody has a decision yet, so turn is -1 and the table moves on by itself.
+export function setup(game, rng = Math.random, players = 4, rules) {
   if (!Object.hasOwn(POWER, game)) throw Error('unknown game');
-  const caller = shuffle([...DECK], rng).findIndex(c => rankOf(c) === 1) % 4; // first Ace dealt
-  return deal({ game, caller, score: [0, 0], round: 0 }, rng);
+  const stock = shuffle([...DECK], rng), first = rng() * 4 | 0, ace = stock.findIndex(c => rankOf(c) === 1);
+  return {
+    game, rules: { target: 7, ...rules }, caller: (first + ace) % 4, score: [0, 0], round: 1, phase: 'draw', turn: -1,
+    drawn: stock.splice(0, ace + 1).map((card, i) => ({ seat: (first + i) % 4, card })), stock,
+    hands: [[], [], [], []], trump: null, trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null,
+  };
 }
 
 const dealOut = (s, n) => s.hands.forEach(h => h.push(...s.stock.splice(0, n)));
@@ -38,7 +44,7 @@ function deal(s, rng) {
   Object.assign(s, {
     hands: [[], [], [], []], stock: shuffle([...DECK], rng), trump: null, turn: s.caller,
     phase: s.game === 'courtpiece' ? 'trump' : 'play',
-    trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null, round: s.round + 1,
+    drawn: [], trick: [], last: null, played: [], piles: [[], []], taken: [0, 0], result: null, round: s.round + 1,
   });
   dealOut(s, s.phase === 'trump' ? 5 : 13); // the caller names trump from five cards
   return s;
@@ -55,7 +61,7 @@ export function winning(s, trick = s.trick) {
 }
 
 export function moves(s, seat) {
-  if (s.phase === 'handover') return [{ t: 'next' }];
+  if (s.phase === 'handover' || (s.phase === 'draw' && seat === -1)) return [{ t: 'next' }];
   if (seat !== s.turn || s.phase === 'over') return [];
   if (s.phase === 'trump') return [0, 1, 2, 3].map(suit => ({ t: 'trump', suit }));
   const hand = s.hands[seat];
@@ -96,7 +102,7 @@ function endTrick(s) {
   s.score[team] += points;
   s.result = { team, points };
   if (team !== callerTeam) s.caller = (s.caller + 1) % 4;
-  s.phase = s.score[team] >= POINTS_TO_WIN ? 'over' : 'handover';
+  s.phase = s.score[team] >= s.rules.target ? 'over' : 'handover';
 }
 
 // What one seat is allowed to see. Only this ever leaves the host.

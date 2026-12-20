@@ -4,23 +4,23 @@ import * as THREE from '../vendor/three.js';
 
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
 const X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), TAU = Math.PI * 2;
-const CARD_W = .63, CARD_H = .915, CARD_T = .0035, MAX_CARDS = 160, FELT_R = 5;
+const CARD_W = .63, CARD_H = .915, CARD_T = .0035, MAX_CARDS = 220, FELT_R = 5;
 const coarse = matchMedia('(pointer: coarse)').matches;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const turn = (axis, a) => new Quat().setFromAxisAngle(axis, a);
 // Stable small untidiness in -.5 .. .5, so cards don't twitch between redraws.
 const jitter = n => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x) - .5; };
 
 // ---------- room, light, table ----------
-const canvas = document.getElementById('c');
+export const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene();
+export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0705);
-const camera = new THREE.PerspectiveCamera(36, 1, 1.5, 60);
-let portrait = false;
+export const camera = new THREE.PerspectiveCamera(36, 1, 1.5, 60);
+let portrait = false, stage = 'cards';
 
 new THREE.HDRLoader().load('assets/room.hdr', t => {
   t.mapping = THREE.EquirectangularReflectionMapping;
@@ -137,9 +137,10 @@ cardMaterial.onBeforeCompile = s => {
     .replace('#include <common>', `#include <common>
       uniform sampler2D faces, back; varying vec2 vCard; varying float vSide, vFace, vLit;`)
     .replace('#include <map_fragment>', `
-      vec2 q = mix(vec2(.012), vec2(.988), vCard); // trims the outline printed around each face
+      vec2 m = (vCard - .5) * vec2(1.13, 1.09) + .5, q = mix(vec2(.012), vec2(.988), m); // trims the printed outline and leaves a white edge
       float f = floor(vFace + .5), suit = floor(f / 13.);
       vec3 faceCol = texture2D(faces, (vec2(f - suit * 13., 3. - suit) + q) / vec2(13., 4.)).rgb;
+      if (m != clamp(m, 0., 1.)) faceCol = vec3(1.);
       vec3 backCol = texture2D(back, vCard).rgb;
       diffuseColor.rgb *= vSide < .5 ? faceCol : vSide < 1.5 ? backCol : vec3(.82, .79, .72);`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -204,7 +205,7 @@ export function arrange(zones, { stagger = 0 } = {}) {
   for (const { z, i, face, b } of slots) {
     const moved = b.zone !== z.id;
     b.face = face;
-    if (face !== null) b.shown = face;
+    if (face !== null) b.shown = face % 52; // a second pack looks the same
     b.zone = z.id;
     if (moved) b.up = false;
     send(b, z.pose(i), moved ? n++ * stagger : 0);
@@ -216,6 +217,12 @@ export function arrange(zones, { stagger = 0 } = {}) {
 export const forget = () => bodies.forEach(b => { b.face = null; }); // before a reshuffle
 export const dimCards = test => { bodies.forEach(b => { b.dim = test(b.face, b.zone); }); wake(); };
 export const liftCards = test => { bodies.forEach(b => { b.up = b.zone === 'me' && test(b.face); }); wake(); };
+
+// How far a card's lowest corner hangs below its middle, so nothing ever dips into the table.
+function drop({ x, y, z, w }, s, bend) {
+  const flat = Math.abs(1 - 2 * (x * x + z * z));
+  return s * (Math.abs(x * y + z * w) * CARD_W + Math.abs(y * z - x * w) * CARD_H + flat * (CARD_T + bend) / 2);
+}
 
 // ---------- where things go. `at` is a seat's place round the table: 0 = you, .25 = right, .5 = opposite ----------
 const reachX = () => portrait ? 2.5 : 4, reachZ = () => portrait ? 3.9 : 3.5;
@@ -234,12 +241,25 @@ export function mine(i, n) {
 }
 
 export function held(at, i, n) {
-  const a = at * TAU, off = (i - (n - 1) / 2) * Math.min(.15, 1.7 / n);
-  const p = new V3(Math.sin(a) * reachX() + Math.cos(a) * off, .4 - off * off * .12, Math.cos(a) * reachZ() - Math.sin(a) * off);
-  p.add(new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(i * .006));
+  const a = at * TAU, gap = Math.min(.15, (portrait ? 1.3 : 1.7) / n), edge = (n - 1) / 2 * gap, off = i * gap - edge;
   // leaning back against the rail, turned a little towards the camera so the backs catch the light
-  return { p, q: turn(Y, a + Math.sin(a) * .5).multiply(turn(X, Math.PI / 2 + (portrait ? .85 : .6))).multiply(turn(Y, -off * .42)), bend: .015 };
+  const tilt = off => turn(Y, a + Math.sin(a) * .5).multiply(turn(X, Math.PI / 2 + (portrait ? .85 : .6))).multiply(turn(Y, -off * .42));
+  const y = drop(tilt(edge), 1, .015) + .02 + (edge * edge - off * off) * .12; // the outermost cards rest on the felt
+  const p = new V3(Math.sin(a) * reachX() + Math.cos(a) * off, y, Math.cos(a) * reachZ() - Math.sin(a) * off);
+  p.add(new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(i * .006));
+  return { p, q: tilt(off), bend: .015 };
 }
+
+// A spot on the felt between the middle (0) and a player's cards (1), shifted sideways by `aside`.
+export function toward(at, k, aside = 0) {
+  const a = at * TAU;
+  return [Math.sin(a) * reachX() * k + Math.cos(a) * aside, Math.cos(a) * reachZ() * k - Math.sin(a) * aside];
+}
+
+export const fan = (x, z, i, n, s = 1) => { // face up, spread from one hand
+  const t = (i - (n - 1) / 2) * .26;
+  return { s, p: new V3(x + Math.sin(t) * 1.15 * s, .012 + i * .006 * s, z + (1 - Math.cos(t)) * 1.15 * s), q: turn(Y, -t) };
+};
 
 export function thrown(at, i, seed) {
   const a = at * TAU;
@@ -280,7 +300,7 @@ export function seatSpot(at) { // beside a player's cards, never on top of them
 }
 
 // ---------- brass coins (trump) and the score pad ----------
-function drawn(w, h, paint) {
+export function drawn(w, h, paint) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   paint(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
@@ -291,17 +311,19 @@ function drawn(w, h, paint) {
 
 const coinShape = new THREE.CylinderGeometry(.4, .4, .07, 64);
 const brass = { color: 0xd2a656, metalness: 1, roughness: .3 };
-const coinMeshes = [0, 1, 2, 3].map(suit => {
+const coinMeshes = [0, 1, 2, 3, 4].map(suit => { // four trump coins, then the white dealer button
   const face = drawn(256, 256, (g, w) => {
-    g.fillStyle = '#fff3d6'; g.fillRect(0, 0, w, w);
-    g.lineWidth = 7; g.strokeStyle = '#8a6427';
+    g.fillStyle = suit > 3 ? '#fffdf6' : '#fff3d6'; g.fillRect(0, 0, w, w);
+    g.lineWidth = 7; g.strokeStyle = suit > 3 ? '#26304f' : '#8a6427';
     g.beginPath(); g.arc(128, 128, 112, 0, TAU); g.stroke();
     g.fillStyle = suit % 2 ? '#8d1016' : '#17110c';
+    if (suit > 3) { g.font = '600 46px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; return g.fillText('DEALER', 128, 132); }
     g.font = '170px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('♠♥♣♦'[suit] + '\uFE0E', 128, 138);
   });
-  const top = new THREE.MeshStandardMaterial({ ...brass, map: face, metalness: .2, roughness: .6 });
-  const m = new THREE.Mesh(coinShape, [new THREE.MeshStandardMaterial(brass), top, top]);
+  const top = new THREE.MeshStandardMaterial({ color: suit > 3 ? 0xffffff : brass.color, map: face, metalness: suit > 3 ? 0 : .2, roughness: .6 });
+  const m = new THREE.Mesh(coinShape, [new THREE.MeshStandardMaterial(suit > 3 ? { color: 0xf6f1e4, roughness: .5 } : brass), top, top]);
+  if (suit > 3) m.scale.setScalar(.62);
   m.rotation.y = Math.PI / 2;
   m.castShadow = m.receiveShadow = true;
   m.visible = false;
@@ -322,7 +344,7 @@ const pad = new THREE.Mesh(new THREE.BoxGeometry(1.25, .05, 1), new THREE.MeshSt
 pad.castShadow = pad.receiveShadow = true;
 pad.visible = false;
 scene.add(pad);
-export function score(lines) { // [[name, value], ...] or null to put the pad away
+export function score(lines, at) { // [[name, value], ...] or null to put the pad away; at: [x, z] if not in the usual place
   pad.visible = !!lines;
   if (lines) {
     pad.material.map?.dispose();
@@ -339,7 +361,8 @@ export function score(lines) { // [[name, value], ...] or null to put the pad aw
       });
     });
     pad.material.needsUpdate = true;
-    pad.position.set(portrait ? -1.65 : -2.5, .03, portrait ? 1.95 : 1.05);
+    const [x, z] = at ?? (stage === 'board' ? (portrait ? [-1.35, 3.4] : [-2.95, 1.5]) : portrait ? [-1.65, 1.95] : [-2.5, 1.05]);
+    pad.position.set(x, .03, z);
     pad.rotation.y = .12;
   }
   wake();
@@ -359,13 +382,13 @@ function placePins() {
 
 // ---------- sound: filtered noise, no audio files ----------
 let audio, noise;
-function snap(volume) {
+export function snap(volume, pitch = 1500 + Math.random() * 1300) {
   if (!audio || audio.state !== 'running') return;
   const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain(), now = audio.currentTime;
   src.buffer = noise;
   src.playbackRate.value = .8 + Math.random() * .5;
   filter.type = 'bandpass';
-  filter.frequency.value = 1500 + Math.random() * 1300;
+  filter.frequency.value = pitch;
   filter.Q.value = .7;
   gain.gain.setValueAtTime(volume, now);
   gain.gain.exponentialRampToValueAtTime(.001, now + .07 + Math.random() * .04);
@@ -387,6 +410,7 @@ export function wake() {
   then = performance.now();
   raf = requestAnimationFrame(frame);
 }
+export const ticks = []; // other things that move: each gets the time passed and says whether it's still moving
 const M = new THREE.Matrix4(), S = new V3(), P = new V3(), camUp = new V3();
 
 function frame(now) {
@@ -419,6 +443,7 @@ function frame(now) {
     } else {
       b.pos.copy(b.to.p); b.q.copy(b.to.q); b.s = b.to.s;
     }
+    b.pos.y = Math.max(b.pos.y, drop(b.q, b.s, bend));
     const want = b.up || (b === hovered && b.zone === 'me') ? 1 : 0;
     if (Math.abs(want - b.lift) > .01) { b.lift += (want - b.lift) * (1 - Math.exp(-dt * 18)); busy = true; } else b.lift = want;
     const lit = b.zone === 'me' ? 1 : 0;
@@ -432,6 +457,7 @@ function frame(now) {
   });
   cards.instanceMatrix.needsUpdate = aFace.needsUpdate = aBend.needsUpdate = aLit.needsUpdate = true;
   if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
+  for (const tick of ticks) if (tick(dt)) busy = true;
   placePins();
   renderer.render(scene, camera);
   if (busy) raf = requestAnimationFrame(frame);
@@ -491,17 +517,38 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 
 const relayout = () => arrange(current);
+export function setStage(kind) { // 'cards' looks across the table, 'board' looks down at a Go board
+  if (stage === kind) return;
+  stage = kind;
+  aimCamera();
+}
+function aimCamera() {
+  const board = stage === 'board';
+  camera.fov = portrait ? 46 : 36;
+  camera.position.set(0, portrait ? 12.4 : 9, portrait ? 5.4 : 8.2);
+  camera.lookAt(0, 0, portrait ? 1.2 : .7);
+  camera.updateProjectionMatrix();
+  for (let far = 6; board && far < 30; far += .2) { // step back until the whole board is in view
+    const tilt = portrait ? 1.25 : 1.08, low = portrait ? .95 : .12;
+    camera.position.set(0, Math.sin(tilt) * far, low + Math.cos(tilt) * far);
+    camera.lookAt(0, 0, low);
+    camera.updateMatrixWorld();
+    const fits = [-1, 1].every(x => [-1, 1].every(z => {
+      const v = new V3(x * 2.2, .45, z * 2.35).project(camera);
+      return Math.abs(v.x) < .97 && v.y < (portrait ? .8 : .93) && v.y > -.93;
+    }));
+    if (fits) break;
+  }
+  camera.updateMatrixWorld();
+  wake();
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
   portrait = w / h < .8;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = portrait ? 46 : 36;
-  camera.position.set(0, portrait ? 12.4 : 9, portrait ? 5.4 : 8.2);
-  camera.lookAt(0, 0, portrait ? 1.2 : .7);
-  camera.updateProjectionMatrix();
-  camera.updateMatrixWorld();
+  aimCamera();
   on.resize();
   wake();
 }

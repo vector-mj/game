@@ -3,21 +3,57 @@ import * as table from './table.js';
 import * as tricks from './games/tricks.js';
 import * as gin from './games/gin.js';
 import * as bluff from './games/bluff.js';
+import * as liar from './games/liar.js';
 import * as evil7 from './games/evil7.js';
+import * as poker from './games/poker.js';
+import * as go from './games/go.js';
 import { scenes, cardName, SUITS } from './scenes.js';
+import { setChips } from './chips.js';
+import * as goban from './goban.js';
 
-const trickGame = (title, about, face) => ({ title, about, face, sizes: [4], engine: tricks, scene: scenes.trick });
+// A setting: [label, choices, usual choice, how to write one, when it applies]. "players" is how many sit down; the rest go to the rules.
+const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const points = label => (values, usual) => [label, values, usual, n => `${n} points`];
+const seatsFor = (from, to, usual, packs = () => 1) => ['Players', upTo(from, to), usual, n => `${n} players${packs(n) > 1 ? ', two packs' : ''}`];
+const trickGame = (title, about, face) => ({ title, about, face, engine: tricks, scene: scenes.trick, settings: { target: points('First to')([1, 3, 5, 7, 10, 15], 7) } });
 const GAMES = {
   courtpiece: trickGame('Court Piece', 'Call trump, then win seven tricks.', 0),
   notrump: trickGame('No Trump', 'High cards win. Ace is lowest.', 12),
   notrumpace: trickGame('No Trump, Ace High', 'High cards win. Ace is highest.', 13),
   lownotrump: trickGame('Low No Trump', 'Low cards win. 2 is highest.', 1),
   lownotrumpace: trickGame('Low No Trump, Ace High', 'Ace is highest, then 2, 3, 4.', 39),
-  gin: { title: 'Gin Rummy', about: 'Collect sets and runs, then knock.', face: 24, sizes: [2], engine: gin, scene: scenes.ginRummy },
-  bluff: { title: 'Russian Bluff', about: 'Play face down. Lie if you dare.', face: 49, sizes: [3, 4, 5, 6], engine: bluff, scene: scenes.russianBluff },
-  evil7: { title: 'Evil 7', about: 'Match the pile. Beware the sevens.', face: 6, sizes: [2, 3, 4, 5], engine: evil7, scene: scenes.evilSeven },
+  gin: { title: 'Gin Rummy', about: 'Collect sets and runs, then knock.', face: 24, engine: gin, scene: scenes.ginRummy, settings: {
+    target: points('First to')([25, 50, 100, 150, 250], 100), knock: ['You can knock with', [10, 5, 0], 10, n => n ? `${n} points or less` : 'Gin only'],
+  } },
+  bluff: { title: 'Russian Bluff', about: 'Play face down. Lie if you dare.', face: 49, engine: bluff, scene: scenes.russianBluff, settings: {
+    players: seatsFor(2, 8, 4, bluff.packsFor), style: ['Style', ['classic', 'seven'], 'classic', x => ({ classic: 'Classic', seven: 'Seven cards' })[x]],
+    target: ['First to win', [1, 2, 3, 5], 3, n => n === 1 ? 'One round' : `${n} rounds`, r => r.style !== 'seven'],
+    aces: ['You’re out after', [1, 2, 3, 5], 3, n => n === 1 ? 'One Ace' : `${n} Aces`, r => r.style === 'seven'],
+    hand: ['Cards each', [4, 5, 6, 8], 5, n => `${n} cards`, r => r.style === 'seven'], most: ['Cards at a time', [1, 2, 3, 4], 4, n => n === 1 ? 'One' : `Up to ${n}`],
+  }, style: rules => rules.style === 'seven' ? { engine: liar, scene: scenes.sevenCards, about: 'Put cards down as the main symbol, true or not. Whoever is wrong draws one of seven cards. The Ace is the bullet.' }
+    : { engine: bluff, scene: scenes.russianBluff, about: 'Play face down. Lie if you dare.' } },
+  evil7: { title: 'Evil 7', about: 'Match the pile. Beware the sevens.', face: 6, engine: evil7, scene: scenes.evilSeven, settings: {
+    players: seatsFor(2, 8, 4, evil7.packsFor), target: points('Ends when someone has')([50, 100, 200, 300], 100), hand: ['Cards each', [5, 7, 9], 7, n => `${n} cards`],
+  } },
+  holdem: { title: 'Texas Hold’em', about: 'No limit. Win every chip at the table.', group: 'holdem', engine: poker, scene: scenes.poker, settings: {
+    players: seatsFor(2, 8, 6), chips: ['Chips each', [500, 1000, 2000, 5000, 10000], 1000, n => n.toLocaleString('en')],
+    blind: ['Blinds', [10, 20, 50, 100], 20, n => `${n / 2} and ${n}`], rise: ['Blinds double', [0, 5, 10, 20], 10, n => n ? `Every ${n} hands` : 'Never'],
+  } },
+  go: { title: 'Go', about: 'Surround more of the board.', group: 'go', engine: go, scene: scenes.go, settings: {
+    size: ['Board', [9, 13, 19], 9, n => `${n} × ${n}`], level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard, thinks longer' })[x]],
+    black: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'Black, moves first', guest: 'White', random: 'Either, at random' })[x]],
+    komi: ['White’s bonus (komi)', [.5, 5.5, 6.5, 7.5], 7.5, n => `${n} points`], handicap: ['Black’s head start', [0, 2, 3, 4, 5], 0, n => n ? `${n} stones` : 'None'],
+  } },
 };
-const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby'];
+const GROUPS = { cards: ['Card Games', 'Eight classics, from Court Piece to Evil 7.'], holdem: [GAMES.holdem.title, GAMES.holdem.about], go: [GAMES.go.title, GAMES.go.about] };
+const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
+const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
+
+// Settings are remembered for next time. Anything that isn't one of the choices falls back to the usual one.
+const tidy = (id, rules) => Object.fromEntries(Object.entries(GAMES[id].settings).map(([k, [, values, usual]]) => [k, values.includes(rules?.[k]) ? rules[k] : usual]));
+function myRules(id) { try { return tidy(id, JSON.parse(localStorage.getItem('rules-' + id))); } catch { return tidy(id); } }
+const settingsFor = (id, rules) => Object.entries(GAMES[id].settings).filter(([, [, , , , when]]) => !when || when(rules));
+const describe = (id, rules) => settingsFor(id, rules).map(([k, [label, , , text]]) => `${label}: ${text(rules[k])}`).join(' · ');
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -34,8 +70,8 @@ const myName = () => clean(localStorage.getItem('name'));
 // ---------- a game in progress ----------
 let game = null;
 const computer = i => ({ name: BOTS[i - 1], bot: true, user: null }); // user: the person whose seat this is
-const newGame = (id, seats, host) => ({
-  id, ...GAMES[id], seats, host, me: 0, state: null, view: null, lastN: null, locked: true,
+const newGame = (id, rules, host) => ({
+  id, ...GAMES[id], ...GAMES[id].style?.(rules), rules, host, seats: host ? newSeats(rules.players ?? (id === 'gin' || id === 'go' ? 2 : 4)) : [], me: 0, state: null, view: null, lastN: null, locked: true,
   options: {}, picked: new Set(), queue: Promise.resolve(), step: 0, net: null, lobby: null,
 });
 const newSeats = size => Array.from({ length: size }, (_, i) => i ? computer(i) : { name: myName(), bot: false, user: null });
@@ -45,14 +81,16 @@ function start(g) { // host only
   game = g;
   g.lobby?.close();
   g.lobby = null;
-  g.state = g.engine.setup(g.id, undefined, g.seats.length);
+  g.out = false;
+  const { players, ...rules } = g.rules;
+  g.state = g.engine.setup(g.id, undefined, g.seats.length, rules);
   clearPins();
   $('menu').hidden = false;
   publish(g);
 }
 
 const messageFor = (g, seat) => ({
-  k: 'table', me: seat, seats: g.seats.map(({ name, bot }) => ({ name, bot })),
+  k: 'table', me: seat, rules: g.rules, seats: g.seats.map(({ name, bot }) => ({ name, bot })),
   view: g.state && g.engine.view(g.state, seat),
 });
 
@@ -61,13 +99,16 @@ function publish(g) { // host only: show everyone the new state, then let a comp
   g.seats.forEach((s, i) => { if (s.user && !s.bot) g.net?.send(messageFor(g, i), s.user); });
   if (!g.state) return;
   present(g, structuredClone(g.engine.view(g.state, g.me))).then(async () => {
-    const seat = g.state.turn;
+    const seat = g.state.turn, stale = () => g !== game || step !== g.step;
+    if (stale()) return;
+    if (seat < 0) { // nobody has a decision: give everyone time to look, then move on
+      await wait(g.scene.pause(g.state));
+      return stale() || act(g, seat, { t: 'next' });
+    }
     if (!g.seats[seat].bot || g.state.result) return;
-    await wait(650);
-    if (g !== game || step !== g.step) return;
-    g.engine.apply(g.state, seat, g.engine.bot(g.engine.view(g.state, seat), seat));
-    publish(g);
-  });
+    const [move] = await Promise.all([g.engine.bot(g.engine.view(g.state, seat), seat), wait(650)]);
+    if (!stale()) act(g, seat, move);
+  }).catch(e => console.error(e));
 }
 
 function act(g, seat, move) { // host only
@@ -98,7 +139,7 @@ async function show(g, v) {
   g.locked = true;
   g.picked.clear();
   if (fresh) {
-    closeSheet();
+    if (!g.out || v.round === 1) { g.out = false; closeSheet(); }
     drawOptions(g);
     table.forget();
     const total = g.scene.draw(v, g.me, place(g), namesOf(g)).zones.reduce((sum, z) => sum + z.cards.length, 0);
@@ -113,35 +154,42 @@ async function show(g, v) {
     await wait(flash.ms);
     if (g !== game) return;
   }
-  layout(g, v, fresh);
-  drawOptions(g);
-  await settle(fresh ? 3000 : 900);
+  const { during } = layout(g, v, fresh || prev?.phase === 'trump');
+  drawOptions(g, during);
+  await settle(fresh ? 9000 : 1200);
   if (g !== game) return;
   g.locked = false;
   drawOptions(g);
-  if (!v.result) return;
+  const end = v.result && g.scene.result(v, g.me, namesOf(g));
+  if (!end || (end.watch && g.out)) return;
   await wait(v.result.shown ? 2800 : 600);
   if (g === game) drawResult(g);
 }
 
 // Seats run anticlockwise from you: 0 = you, .25 = right, .5 = opposite.
-const RING = { 2: [0, .5], 3: [0, .3, .7], 4: [0, .25, .5, .75], 5: [0, .22, .41, .59, .78], 6: [0, .22, .36, .5, .64, .78] };
+const RING = { 2: [0, .5], 3: [0, .3, .7], 4: [0, .25, .5, .75], 5: [0, .22, .41, .59, .78], 6: [0, .22, .36, .5, .64, .78], 7: [0, .2, .32, .44, .56, .68, .8], 8: [0, .19, .3, .4, .5, .6, .7, .81] };
 const place = g => seat => RING[g.seats.length][(seat - g.me + g.seats.length) % g.seats.length];
 
 function layout(g, v, dealing) {
+  table.setStage(g.id === 'go' ? 'board' : 'cards');
+  document.body.dataset.game = g.id;
+  $('back').hidden = true;
   const s = g.scene.draw(v, g.me, place(g), namesOf(g));
   g.mine = s.mine;
-  table.arrange(s.zones, { stagger: dealing ? .035 : 0 });
-  table.score(s.pad);
+  table.arrange(s.zones, { stagger: dealing ? s.stagger ?? .035 : 0 });
+  setChips(s.chips ?? [], s.sweep);
+  goban.setBoard(s.board ?? null);
+  table.score(s.pad, s.padAt);
   table.coins(s.coins ?? {});
   clearPins();
   g.seats.forEach((seat, i) => {
     if (i === g.me) return;
-    const tag = pin(el('div', { className: 'seat' }, seat.name), table.seatSpot(place(g)(i)));
+    const tag = pin(el('div', { className: 'seat' }, seat.name), s.spots?.[i] ?? table.seatSpot(place(g)(i)));
     tag.classList.toggle('turn', v.turn === i && !v.result);
-    if (g.scene.count) tag.append(el('small', { title: 'Cards left' }, ` ${v.hands[i].length}`));
-    if (s.crown === i) tag.append(el('b', { title: 'Caller' }, ' ♛'));
+    if (g.scene.tag) tag.append(el('small', {}, ` ${g.scene.tag(v, i)}`));
+    if (s.crown === i) tag.append(el('b', { title: 'King' }, ' ♛'));
   });
+  return s;
 }
 
 const pinned = new Set();
@@ -150,7 +198,7 @@ function clearPins() { pinned.forEach(table.unpin); pinned.clear(); }
 
 // What you can do now. Every move is also a real button, which is what keyboards and screen readers use.
 function drawOptions(g, say) {
-  const o = g.options = g.locked || g.view.result ? {} : g.scene.options(g.view, g.me, namesOf(g), g.picked);
+  const o = g.options = g.locked || (g.view.result && g.view.turn >= 0) ? {} : g.scene.options(g.view, g.me, namesOf(g), g.picked);
   const cards = new Set(o.cards), focused = document.activeElement?.dataset.card;
   table.dimCards((face, zone) => zone === 'me' && cards.size > 0 && !cards.has(face));
   table.liftCards(face => g.picked.has(face));
@@ -161,14 +209,15 @@ function drawOptions(g, say) {
     return [b.quiet, e];
   });
   const cardButtons = (g.mine ?? []).filter(c => cards.has(c)).map(c => {
-    const b = button(`${o.toggle ? (g.picked.has(c) ? 'Put back' : 'Pick') : 'Play'} ${cardName(c)}`, () => useCard(c, true));
+    const b = button(o.label?.(c) ?? `${o.toggle ? (g.picked.has(c) ? 'Put back' : 'Pick') : 'Play'} ${cardName(c)}`, () => useCard(c, true));
     b.dataset.card = c;
     b.onfocus = () => table.liftCards(f => f === c || g.picked.has(f));
     b.onblur = () => table.liftCards(f => g.picked.has(f));
     return b;
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
-  $('acts').replaceChildren(...acts.filter(a => !a[0]).map(a => a[1]));
+  $('acts').replaceChildren(...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
+  goban.aim(o.stone === undefined ? null : cards, o.stone, [...g.picked][0]);
   if (focused) $('moves').querySelector(`[data-card="${focused}"]`)?.focus();
   $('say').textContent = say ?? o.say ?? '';
   if (o.coins) {
@@ -178,6 +227,14 @@ function drawOptions(g, say) {
       b.ariaLabel = `Trump: ${SUITS[m.suit]}`;
     });
   }
+}
+
+function amount({ min, max, step, name, label, move }) { // a slider whose steps start at min, with max always reachable
+  const at = () => Math.min(max, min + Number(range.value) * step), go = button('', () => play(move(at())));
+  const show = () => { go.textContent = label(at()); range.ariaValueText = label(at()); };
+  const range = el('input', { type: 'range', min: 0, max: Math.ceil((max - min) / step), value: 0, ariaLabel: name, oninput: show });
+  show();
+  return max > min ? [go, range] : [go];
 }
 
 // `sure`: a mouse click or a button. On touch the first tap only lifts the card; the second plays it.
@@ -195,6 +252,7 @@ function useCard(card, sure) {
   drawOptions(g);
   return false;
 }
+goban.on.point = (at, sure) => useCard(at, sure || game.options.stone === 0);
 table.on.drop = card => useCard(card, true);
 table.on.tap = (card, pointer, zone) => {
   if (zone === 'me') useCard(card, pointer === 'mouse');
@@ -202,7 +260,14 @@ table.on.tap = (card, pointer, zone) => {
 };
 
 function drawResult(g) {
-  const { title, text } = g.scene.result(g.view, g.me, namesOf(g)), over = g.view.phase === 'over';
+  const end = g.scene.result(g.view, g.me, namesOf(g));
+  if (!end) return;
+  const { title, text, watch } = end, over = g.view.phase === 'over', alone = g.host && !g.seats.some(s => s.user);
+  g.out = !!watch;
+  if (watch) {
+    return sheet(el('h2', {}, title), el('p', {}, text), ...(alone ? [button('Start a new match', () => { closeSheet(); start(g); }, 'main')] : []),
+      button('Keep watching', closeSheet), button('Leave the table', leave));
+  }
   const again = () => { closeSheet(); over ? start(g) : play({ t: 'next' }); };
   sheet(
     el('h2', {}, title), el('p', {}, text),
@@ -212,8 +277,8 @@ function drawResult(g) {
 }
 
 // ---------- playing online ----------
-async function hostTable(id, size) {
-  const g = game = newGame(id, newSeats(size), true);
+async function hostTable(id, anyone = false) {
+  const g = game = newGame(id, myRules(id), true), size = g.seats.length;
   sheet(el('h2', {}, 'Setting up your table'), el('p', {}, 'One moment.'), button('Cancel', leave));
   const { newCode, openTable } = await import('./net.js');
   g.code = newCode();
@@ -241,6 +306,7 @@ async function hostTable(id, size) {
   });
   if (g !== game) return net.close();
   g.net = net;
+  if (anyone) g.lobby = (await import('./net.js')).openLobby();
   changed();
 }
 
@@ -267,9 +333,11 @@ async function drawRoom(g, warning = '') {
   advertise(g);
   sheet(
     el('h2', {}, g.title),
-    el('p', {}, warning || 'Friends can scan this or open your link. The computer plays any empty seat.'),
+    el('p', {}, warning || 'Send friends the link, or let them scan this code. They join you here, then you start. The computer plays any empty seat.'),
     el('img', { src: qr.createDataURL(5, 10), alt: 'QR code for the invite link', className: 'qr' }),
-    seatList(g), el('label', { className: 'check' }, open, ' Let anyone join'),
+    seatList(g),
+    el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.'))),
+    el('p', { className: 'fine' }, describe(g.id, g.rules)),
     button('Start the game', () => { closeSheet(); start(g); }, 'main'), share, button('Leave the table', leave),
   );
 }
@@ -277,7 +345,7 @@ const advertise = g => g.lobby?.post({ game: g.id, code: g.code, host: g.net.me,
 const seatList = g => el('ul', {}, ...g.seats.map((s, i) => el('li', {}, i === g.me ? `${s.name} (you)` : s.bot ? 'Computer' : s.name)));
 
 async function joinTable(id, code, hostUser) {
-  const g = game = newGame(id, [], false);
+  const g = game = newGame(id, myRules(id), false);
   g.hostUser = hostUser;
   const status = (title, text) => {
     if (g !== game) return;
@@ -288,7 +356,7 @@ async function joinTable(id, code, hostUser) {
   const slow = setTimeout(() => status('Still looking', 'Ask your friend to keep the game open on their screen.'), 20000);
   const hello = () => g.net?.send({ k: 'hello', name: myName() }, hostUser);
   const { openTable } = await import('./net.js');
-  const net = await openTable(code, Math.max(...g.sizes), {
+  const net = await openTable(code, 8, {
     join(user) { if (user === hostUser) hello(); },
     leave(user) { if (user === hostUser) status('The host left', 'Wait here in case they come back, or leave the table.'); },
     message(msg, user) {
@@ -298,13 +366,15 @@ async function joinTable(id, code, hostUser) {
       if (msg.k !== 'table' || !Array.isArray(msg.seats) || !msg.seats[msg.me]) return;
       g.seats = msg.seats.map(s => ({ name: clean(s.name), bot: !!s.bot }));
       g.me = msg.me;
+      g.rules = tidy(id, msg.rules);
+      Object.assign(g, GAMES[id].style?.(g.rules));
       $('menu').hidden = !msg.view;
       if (msg.view) {
         if (g.notice) closeSheet();
         g.notice = false;
         return present(g, msg.view);
       }
-      sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), button('Leave the table', leave));
+      sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), el('p', { className: 'fine' }, describe(id, g.rules)), button('Leave the table', leave));
     },
     error(code) {
       if (code === 'room-full') status('This table is full', 'Ask your friend to open another one.');
@@ -317,10 +387,15 @@ async function joinTable(id, code, hostUser) {
 }
 
 async function findTables(id) {
-  const list = el('div'), note = el('p', {}, 'Looking for open tables. New ones appear here.');
+  const list = el('div'), note = el('p', { className: 'fine', role: 'status' }, 'Looking… Tables appear here as soon as someone opens one.');
   let lobby = null, open = true;
   const done = () => { if (open) lobby?.close(); open = false; };
-  sheet(el('h2', {}, GAMES[id].title), note, list, button('Back', () => { done(); choose(id); }));
+  sheet(
+    el('h2', {}, 'Open tables'),
+    el('p', {}, `People around the world who opened a ${GAMES[id].title} table to anyone. Pick one to sit down.`), list, note,
+    button('Open a table for anyone', () => { done(); hostTable(id, true); }), el('p', { className: 'fine' }, 'Nobody here yet? Open your own. Other people looking will see it and can join you.'),
+    button('Back', () => { done(); choose(id); }),
+  );
   sheetEl.addEventListener('close', done, { once: true });
   const { openLobby } = await import('./net.js');
   if (!open) return;
@@ -337,7 +412,7 @@ function leave() {
   g?.lobby?.close();
   if (location.hash) history.replaceState(null, '', location.pathname);
   closeSheet();
-  catalog();
+  catalog(g && !GAMES[g.id].group ? 'cards' : null);
 }
 addEventListener('beforeunload', e => { if (game?.host && game.seats.some(s => s.user && !s.bot)) e.preventDefault(); });
 
@@ -347,8 +422,13 @@ function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) s
 function closeSheet() { if (sheetEl.open) sheetEl.close(); }
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
-function catalog() {
+let group = null; // which part of the catalog is open: null is the front page
+function catalog(which = null) {
   game = null;
+  group = which;
+  $('back').hidden = !which;
+  delete document.body.dataset.game;
+  table.setStage('cards');
   $('menu').hidden = true;
   $('say').textContent = '';
   $('moves').replaceChildren();
@@ -360,11 +440,33 @@ function catalog() {
   drawCatalog();
 }
 
+function drawFront() {
+  const tall = table.isPortrait(), size = tall ? 1.25 : 1.6, spots = [-1, 0, 1].map(i => tall ? [0, i * 2.75 - .55] : [i * 2.95, -.35]);
+  const [[cx, cz], [px, pz], [gx, gz]] = spots;
+  table.arrange([
+    { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
+    { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3, pz - .1, i, 2, size) },
+  ]);
+  setChips([['a', .55, .25, 1500], ['b', 1, -.2, 575], ['c', .95, .75, 180]].map(([id, x, z, n]) => ({ id, at: [px + x, pz + z], n })));
+  const cells = Array(81).fill(0);
+  [[2, 2], [6, 3], [4, 5], [3, 6], [5, 6], [2, 4]].forEach(([x, y]) => { cells[y * 9 + x] = 1; });
+  [[6, 2], [2, 6], [5, 5], [6, 5], [3, 2], [6, 7]].forEach(([x, y]) => { cells[y * 9 + x] = 2; });
+  goban.setBoard({ size: 9, cells, last: -1, at: [gx, gz + .05], scale: tall ? .42 : .47 });
+  Object.entries(GROUPS).forEach(([id, [title, about]], i) => {
+    const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[i][0], 0, spots[i][1] + .3]);
+    b.append(el('span', {}, title, el('small', {}, about)));
+  });
+}
+
 function drawCatalog() {
   clearPins();
-  const narrow = table.isPortrait(), ids = Object.keys(GAMES), size = narrow ? 1.4 : 1.75, cols = narrow ? 2 : 4, rows = Math.ceil(ids.length / cols);
-  const spots = ids.map((_, i) => [(i % cols - (cols - 1) / 2) * (narrow ? 2.45 : 2.15), ((i / cols | 0) - (rows - 1) / 2) * (narrow ? 2.4 : 3.05) + (narrow ? -.1 : .1)]);
   table.forget();
+  setChips([]);
+  goban.setBoard(null);
+  goban.aim(null);
+  if (!group) return drawFront();
+  const narrow = table.isPortrait(), ids = CARD_GAMES, size = narrow ? 1.4 : 1.75, cols = narrow ? 2 : 4, rows = Math.ceil(ids.length / cols);
+  const spots = ids.map((_, i) => [(i % cols - (cols - 1) / 2) * (narrow ? 2.45 : 2.15), ((i / cols | 0) - (rows - 1) / 2) * (narrow ? 2.4 : 3.05) + (narrow ? -.1 : .1)]);
   table.arrange(spots.flatMap(([x, z], i) => [
     { id: 'deck' + i, cards: Array(14).fill(null), pose: k => table.stack(x, z, k, size) },
     { id: 'top' + i, cards: [GAMES[ids[i]].face], pose: () => table.faceUp(x + .19 * size, z + .06, 16, i * 7 + 2, size) },
@@ -380,14 +482,22 @@ const nameField = () => el('label', {}, 'Your name', el('input', {
 }));
 
 function choose(id) {
-  const { title, about, sizes } = GAMES[id];
-  const size = el('select', {}, ...sizes.map(n => el('option', { value: n, selected: n === 4 }, `${n} players`)));
+  const rules = myRules(id), { title, about, style } = { ...GAMES[id], ...GAMES[id].style?.(myRules(id)) };
+  const fields = settingsFor(id, rules).map(([k, [label, values, , text]]) => {
+    const pick = el('select', { name: k, onchange() {
+      rules[k] = values[this.value];
+      localStorage.setItem('rules-' + id, JSON.stringify(rules));
+      if (k === 'style') { choose(id); sheetEl.querySelector('[name=style]').focus(); } // other settings apply now
+    } },
+      ...values.map((x, i) => el('option', { value: i, selected: x === rules[k] }, text(x))));
+    return el('label', {}, label, pick);
+  });
+  const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
-    el('h2', {}, title), el('p', {}, about),
-    ...(sizes.length > 1 ? [el('label', {}, 'At the table', size)] : []), nameField(),
-    button('Play with the computer', () => { closeSheet(); start(newGame(id, newSeats(Number(size.value)), true)); }, 'main'),
-    button('Invite friends', () => hostTable(id, Number(size.value))),
-    button('Find an open table', () => findTables(id)),
+    el('h2', {}, title), el('p', {}, about), el('div', { className: 'fields' }, ...fields, nameField()),
+    way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
+    way('Invite friends', 'Get a link to send them', () => hostTable(id)),
+    way('Join an open table', 'Play with someone who is waiting online', () => findTables(id)),
     button('Back', closeSheet),
   );
 }
@@ -404,12 +514,13 @@ function openInvite() {
 addEventListener('hashchange', openInvite);
 
 $('menu').onclick = () => {
-  if (!game.locked && game.view.result) return drawResult(game); // the score sheet was dismissed
+  if (!game.locked && game.view.result && game.view.turn >= 0) return drawResult(game); // the score sheet was dismissed
   sheet(
-    el('h2', {}, game.title), el('p', {}, game.about),
-    button('Keep playing', closeSheet, 'main'), button('Leave the table', leave),
+    el('h2', {}, game.title), el('p', {}, game.about), el('p', { className: 'fine' }, describe(game.id, game.rules)),
+    button('Keep playing', closeSheet, 'main'), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
+$('back').onclick = () => catalog();
 $('full').hidden = !document.documentElement.requestFullscreen;
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 

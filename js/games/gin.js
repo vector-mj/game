@@ -1,7 +1,7 @@
-// Gin Rummy for two: ten cards, knock on ten or less, 25 for gin or an undercut, first to 100.
+// Gin Rummy for two: ten cards, knock on ten or less, 25 for gin or an undercut, first to 100. Knock limit and target can change.
 import { suitOf, rankOf, shuffle, same } from './tricks.js';
 
-const TARGET = 100, BONUS = 25, KNOCK = 10;
+const BONUS = 25;
 const worth = c => Math.min(rankOf(c), 10);
 const sum = cards => cards.reduce((n, c) => n + worth(c), 0);
 const without = (cards, ...gone) => cards.filter(c => !gone.includes(c));
@@ -56,8 +56,8 @@ function layOff(dead, melds) {
   return left;
 }
 
-export const setup = (game, rng = Math.random) =>
-  deal({ game, score: [0, 0], round: 0, events: 0, dealer: rng() * 2 | 0 }, rng);
+export const setup = (game, rng = Math.random, players = 2, rules) =>
+  deal({ game, rules: { target: 100, knock: 10, ...rules }, score: [0, 0], round: 0, events: 0, dealer: rng() * 2 | 0 }, rng);
 
 function deal(s, rng) {
   const stock = shuffle([...Array(52).keys()], rng);
@@ -75,7 +75,7 @@ export function moves(s, seat) {
   const hand = s.hands[seat], out = without(hand, s.taken); // a card taken from the pile can't go straight back
   return [
     ...out.map(card => ({ t: 'discard', card })),
-    ...out.filter(card => arrange(without(hand, card)).points <= KNOCK).map(card => ({ t: 'knock', card })),
+    ...out.filter(card => arrange(without(hand, card)).points <= s.rules.knock).map(card => ({ t: 'knock', card })),
   ];
 }
 export const legal = (s, seat, m) => moves(s, seat).some(x => same(x, m));
@@ -122,7 +122,7 @@ function end(s, result) {
   s.result = result;
   s.dealer = 1 - s.dealer;
   if (result.winner !== null) s.score[result.winner] += result.points;
-  s.phase = Math.max(...s.score) >= TARGET ? 'over' : 'handover';
+  s.phase = Math.max(...s.score) >= s.rules.target ? 'over' : 'handover';
 }
 
 export const view = (s, seat) => ({
@@ -142,5 +142,5 @@ export function bot(v, seat) {
   const best = opts.filter(m => m.t === 'discard')
     .reduce((a, b) => left.get(b.card) - worth(b.card) / 100 < left.get(a.card) - worth(a.card) / 100 ? b : a);
   const points = left.get(best.card);
-  return points <= 5 || (points <= KNOCK && v.stock < 20) ? { t: 'knock', card: best.card } : best;
+  return points <= Math.min(5, v.rules.knock) || (points <= v.rules.knock && v.stock < 20) ? { t: 'knock', card: best.card } : best;
 }

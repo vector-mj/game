@@ -3,16 +3,18 @@
 // Jack = play on anything and name a suit, 2 = another player takes a card from your hand.
 import { suitOf, rankOf, shuffle, same } from './tricks.js';
 
-const HAND = 7, LIMIT = 100, SPECIAL = [1, 2, 7, 8, 10, 11];
+const SPECIAL = [1, 2, 7, 8, 10, 11];
 const PENALTY = { 1: 11, 11: 20, 12: 3, 13: 4 }; // everything else costs its own number
 export const penalty = c => PENALTY[rankOf(c)] ?? rankOf(c);
 
-export const setup = (game, rng = Math.random, players = 4) =>
-  deal({ game, players, score: Array(players).fill(0), round: 0, events: 0, dealer: rng() * players | 0 }, rng);
+export const packsFor = (players, hand = 7) => players * hand > 36 ? 2 : 1;
+
+export const setup = (game, rng = Math.random, players = 4, rules) =>
+  deal({ game, players, rules: { target: 100, hand: 7, ...rules }, score: Array(players).fill(0), round: 0, events: 0, dealer: rng() * players | 0 }, rng);
 
 function deal(s, rng) {
-  const stock = shuffle([...Array(52).keys()], rng);
-  const hands = Array.from({ length: s.players }, () => stock.splice(0, HAND));
+  const { hand } = s.rules, stock = shuffle([...Array(52 * packsFor(s.players, hand)).keys()], rng);
+  const hands = Array.from({ length: s.players }, () => stock.splice(0, hand));
   const pile = stock.splice(stock.findIndex(c => !SPECIAL.includes(rankOf(c))), 1);
   const dealer = (s.dealer + 1) % s.players;
   return Object.assign(s, {
@@ -89,7 +91,7 @@ function finish(s, winner, times) { // going out on a Jack doubles everyone else
   const lost = s.hands.map(h => times * h.reduce((n, c) => n + penalty(c), 0));
   lost.forEach((n, i) => { s.score[i] += n; });
   s.result = { winner, lost, doubled: times === 2 };
-  s.phase = Math.max(...s.score) >= LIMIT ? 'over' : 'handover'; // lowest total wins the match
+  s.phase = Math.max(...s.score) >= s.rules.target ? 'over' : 'handover'; // lowest total wins the match
 }
 
 export const view = (s, seat) => ({

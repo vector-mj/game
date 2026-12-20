@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0705">
-<meta name="description" content="Classic card games to play online with friends or against the computer.">
-<title>Card Table</title>
+<meta name="description" content="Card games, Texas Hold’em and Go, online with friends or against the computer.">
+<title>Game Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236a1018'/><text x='16' y='24' font-size='24' text-anchor='middle' fill='%23f4ead3'>♠</text></svg>">
 <style>
   :root { --ink: #2b1a10; --paper: #f4ead3; --brass: #d8ad5f; font: 17px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
@@ -27,6 +27,10 @@
   .pick small { display: block; font-size: 1.85vh; opacity: .8; }
   @media (max-height: 560px) { .pick small { display: none; } }
   @media (max-aspect-ratio: 4/5) { .pick { width: 176px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; left: 0; right: 0; } .pick small { font-size: 12px; } }
+  .pick.big { width: 36vh; height: 42vh; font-size: max(15px, 3.2vh); }
+  .pick.big span { top: 35vh; left: 0; right: 0; }
+  .pick.big small { display: block; font-size: max(11px, 1.95vh); }
+  @media (max-aspect-ratio: 4/5) { .pick.big { width: 300px; height: 24vh; font-size: 20px; } .pick.big span { top: 18.6vh; } .pick.big small { font-size: 13.5px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
   #tray { position: fixed; left: 0; right: 0; bottom: 30%; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
   #say { margin: 0 10px; padding: 3px 16px; border-radius: 99px; background: #0b0705b0; text-align: center; font-style: italic; }
@@ -35,19 +39,30 @@
   #acts button { pointer-events: auto; min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; color: var(--ink); background: linear-gradient(#f0d59a, #b98a3e); box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 3px #6b471c66, 0 4px 10px #0008; }
   #acts button:active { transform: translateY(1px); }
   #acts .small { min-width: 44px; padding: 0 10px; font-size: 20px; }
+  #acts input { pointer-events: auto; flex: 1 0 100%; max-width: 340px; height: 44px; margin: 0; accent-color: var(--brass); touch-action: none; }
   @media (max-aspect-ratio: 4/5) { #tray { bottom: 29%; } }
+  [data-game=holdem] #tray { bottom: 26%; }
+  @media (max-aspect-ratio: 4/5) { [data-game=holdem] #tray { bottom: 18.5%; } }
+  [data-game=go] #tray { left: auto; right: 12px; top: 18%; bottom: auto; width: min(21vw, 300px); }
+  @media (max-aspect-ratio: 4/5) { [data-game=go] #tray { left: 0; right: 0; top: auto; bottom: 5%; width: auto; } }
+  #back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; background: #0b070599; font-size: 15px; }
   #bar { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
   #bar:hover, #bar:focus-within { opacity: 1; }
   #bar button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #0b070599; font-size: 19px; }
   #moves { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [hidden] { display: none !important; }
-  dialog { width: min(340px, calc(100vw - 48px)); box-sizing: border-box; padding: 26px 24px 22px; border: 0; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px #000b; }
+  dialog { width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; padding: 26px 24px 22px; border: 0; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px #000b; }
   dialog::backdrop { background: #0b070566; }
   dialog h2 { margin: 0 0 4px; font-size: 27px; font-weight: 600; }
   dialog p { margin: 0 0 18px; }
   dialog button { display: block; width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid #2b1a1055; border-radius: 4px; background: none; }
   dialog label { display: grid; gap: 2px; margin-bottom: 10px; font-size: 15px; }
   dialog input:not([type=checkbox]), dialog select { font: inherit; font-size: 17px; min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 10px; border: 1px solid #2b1a1055; border-radius: 4px; background: #fffaf0; color: inherit; }
+  dialog small { display: block; font-size: 13px; line-height: 1.25; opacity: .78; }
+  dialog .fine { margin: 8px 0 10px; font-size: 14px; line-height: 1.35; opacity: .85; }
+  dialog .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-bottom: 6px; }
+  dialog .fields label { align-content: end; min-width: 0; }
+  dialog .fields label:last-child:nth-child(odd) { grid-column: 1 / -1; }
   dialog .check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
   dialog .check input { width: 20px; height: 20px; accent-color: #6a1018; }
   dialog .qr { display: block; width: 168px; margin: 0 auto 12px; image-rendering: pixelated; border-radius: 4px; }
@@ -57,9 +72,10 @@
 </head>
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
-<main id="pins" aria-label="Card table"></main>
+<main id="pins" aria-label="Game table"></main>
 <div id="tray"><p id="say" role="status"></p><div id="acts"></div></div>
 <div id="moves" role="group" aria-label="Cards you can play"></div>
+<button id="back" hidden>‹ All games</button>
 <nav id="bar" aria-label="Table">
   <button id="menu" aria-label="Menu" hidden>☰</button>
   <button id="full" aria-label="Full screen">⛶</button>
