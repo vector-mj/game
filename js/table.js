@@ -21,6 +21,10 @@ export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0705);
 export const camera = new THREE.PerspectiveCamera(36, 1, 1.5, 60);
 let portrait = false, stage = 'cards';
+const room = { left: 0, top: 0 }; // kept free beside or above the table, for a lesson
+const wide = () => innerWidth - room.left, high = () => innerHeight - room.top;
+const low = e => e.clientY - room.top > high() * .68; // over your own hand
+export const cast = (e, ray) => ray.setFromCamera(new THREE.Vector2((e.clientX - room.left) / wide() * 2 - 1, 1 - (e.clientY - room.top) / high() * 2), camera);
 
 new THREE.HDRLoader().load('assets/room.hdr', t => {
   t.mapping = THREE.EquirectangularReflectionMapping;
@@ -337,7 +341,7 @@ export function coins(spots) { // { suit: [x, y, z] }
   });
   wake();
 }
-export const coinSpot = suit => [(suit - 1.5) * 1.05, .04, .9];
+export const coinSpot = suit => [(suit - 1.5) * 1.05, .04, .6];
 export const trumpSpot = () => portrait ? [1.75, .04, -2.5] : [2.9, .04, -2];
 
 
@@ -348,8 +352,8 @@ export const unpin = el => { pins.delete(el); el.remove(); };
 function placePins() {
   for (const [el, p] of pins) {
     const v = p.clone().project(camera), half = el.offsetWidth / 2 + 6;
-    const x = Math.max(half, Math.min(innerWidth - half, (v.x + 1) / 2 * innerWidth)); // names stay on screen
-    el.style.transform = `translate(-50%, -50%) translate(${x}px, ${(1 - v.y) / 2 * innerHeight}px)`;
+    const x = Math.max(half, Math.min(wide() - half, (v.x + 1) / 2 * wide())); // names stay on screen
+    el.style.transform = `translate(-50%, -50%) translate(${x}px, ${Math.max(18, (1 - v.y) / 2 * high())}px)`;
   }
 }
 
@@ -441,13 +445,10 @@ export const settled = () => new Promise(done => { landed.push(done); wake(); })
 
 // ---------- touch and mouse: your cards can be tapped or dragged onto the table; "hot" zones can be tapped ----------
 export const on = { tap() {}, drop() {}, sort() {}, resize() {} };
-const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+const ray = new THREE.Raycaster();
 let hovered = null, grab = null, hotZones = new Set();
 export const hot = zones => { hotZones = new Set(zones); };
-function aim(e) {
-  mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
-  ray.setFromCamera(mouse, camera);
-}
+const aim = e => cast(e, ray);
 function pick(e) {
   aim(e);
   const hit = ray.intersectObject(cards)[0], b = hit && bodies[hit.instanceId];
@@ -469,7 +470,7 @@ canvas.addEventListener('pointermove', e => {
   if (grab.b.zone !== 'me') return;
   if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 9) return;
   grab.moved = true;
-  if (e.clientY > innerHeight * .68) moveCard(grab.b.face, slotAt(e)); // the others make room while you drag
+  if (low(e)) moveCard(grab.b.face, slotAt(e)); // the others make room while you drag
   aim(e);
   const sway = Math.max(-.5, Math.min(.5, e.movementX * .03));
   grab.b.held = {
@@ -485,7 +486,7 @@ function release(e) {
   hovered = null;
   if (e.type === 'pointercancel') return relayout();
   if (!moved) return on.tap(b.face, e.pointerType, b.zone);
-  if (e.clientY > innerHeight * .68 || !on.drop(b.face)) relayout();
+  if (low(e) || !on.drop(b.face)) relayout();
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
@@ -501,7 +502,7 @@ export function moveCard(face, to) { // change the order of the cards in your ha
 }
 function slotAt(e) { // the place in your hand closest to the pointer
   const { length: n } = myCards();
-  const far = i => { const v = mine(i, n).p.project(camera); return Math.hypot((v.x + 1) / 2 * innerWidth - e.clientX, (1 - v.y) / 2 * innerHeight - e.clientY); };
+  const far = i => { const v = mine(i, n).p.project(camera); return Math.hypot((v.x + 1) / 2 * wide() + room.left - e.clientX, (1 - v.y) / 2 * high() + room.top - e.clientY); };
   return Array.from({ length: n }, (_, i) => i).reduce((a, b) => far(b) < far(a) ? b : a, 0);
 }
 export function setStage(kind) { // 'cards' looks across the table, 'board' looks down at a Go board
@@ -529,9 +530,15 @@ function aimCamera() {
   camera.updateMatrixWorld();
   wake();
 }
+export function setRoom(left, top) {
+  if (room.left === left && room.top === top) return;
+  Object.assign(room, { left, top });
+  for (const [k, v] of Object.entries({ '--left': left, '--top': top })) document.documentElement.style.setProperty(k, v + 'px');
+  resize();
+}
 function resize() {
-  const w = innerWidth, h = innerHeight;
-  portrait = w / h < .8;
+  const w = wide(), h = high();
+  portrait = innerWidth / innerHeight < .8;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;

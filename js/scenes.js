@@ -5,6 +5,7 @@
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
 //                                      score: { title?, rows: [[name, value]] }
 //   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
+//   board                           -> played on a board, seen from above
 //   pause(v)                        -> how long to wait before the table moves on by itself (when v.turn is -1)
 import * as table from './table.js';
 import { bowlSpot } from './goban.js';
@@ -15,6 +16,7 @@ import * as evil7 from './games/evil7.js';
 import * as liar from './games/liar.js';
 import * as holdem from './games/poker.js';
 import * as go from './games/go.js';
+import * as othello from './games/othello.js';
 
 const { suitOf, rankOf } = tricks;
 export const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
@@ -359,6 +361,7 @@ const poker = {
 
 // ---------- Go ----------
 const goGame = {
+  board: true,
   tag: (v, i) => go.colorOf(v, i) === 1 ? 'black' : 'white',
   draw(v, me, at, names) {
     const caught = [v.caught[me], v.caught[1 - me]], mine = go.colorOf(v, me), [x, z] = bowlSpot(false);
@@ -370,7 +373,7 @@ const goGame = {
     };
   },
   options(v, me, names, picked) {
-    const other = names[1 - me], n = v.rules.size, label = i => `${'ABCDEFGHJKLMNOPQRST'[i % n]}${n - (i / n | 0)}`, menu = [{ label: 'Resign', move: { t: 'resign' } }];
+    const other = names[1 - me], n = v.rules.size, label = i => `${'ABCDEFGHJKLMNOPQRST'[i % n]}${n - (i / n | 0)}`, menu = resign;
     const passed = v.last?.t === 'pass' && v.last.seat !== me ? `${other} passed. ` : '';
     if (v.phase === 'play') {
       if (v.turn !== me) return { say: `${other} is thinking` };
@@ -394,4 +397,30 @@ const goGame = {
   },
 };
 
-export const scenes = { trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+// ---------- Othello ----------
+const resign = [{ label: 'Resign', move: { t: 'resign' } }];
+const othelloGame = {
+  board: true,
+  tag: (v, i) => othello.colorOf(v, i) === 1 ? 'black' : 'white',
+  draw: (v, me, at, names) => ({
+    mine: v.cells.map((_, i) => i), zones: [], board: { discs: true, size: othello.SIZE, cells: v.cells, last: v.at },
+    score: { title: 'Discs', rows: [['You', othello.count(v.cells, othello.colorOf(v, me))], [names[1 - me], othello.count(v.cells, othello.colorOf(v, 1 - me))]] },
+    spots: { [1 - me]: table.isPortrait() ? [0, .1, -3.1] : [-3.05, .1, -1.5] },
+  }),
+  options(v, me, names, picked) {
+    const other = names[1 - me], spot = [...picked][0];
+    if (v.turn !== me) return { say: v.skipped ? `You can’t move. ${other} goes again` : `${other} is thinking` };
+    const color = othello.colorOf(v, me);
+    return {
+      say: `${v.skipped ? `${other} can’t move. Go again` : 'Your turn'}. You’re ${color === 1 ? 'black' : 'white'}`, cards: othello.places(v.cells, color), play: at => ({ t: 'place', at }), stone: color,
+      label: i => `Place on ${'abcdefgh'[i % 8]}${(i >> 3) + 1}`, menu: resign, buttons: spot === undefined ? [] : [{ label: 'Place disc', move: { t: 'place', at: spot } }],
+    };
+  },
+  result(v, me, names) {
+    const { winner, why } = v.result, discs = seat => othello.count(v.cells, othello.colorOf(v, seat));
+    if (winner === null) return { title: 'It’s a draw', text: 'You both have 32 discs.' };
+    return { title: `${who(winner, me, names)} won`, text: why === 'resign' ? `${who(1 - winner, me, names)} resigned.` : `${discs(winner)} discs to ${discs(1 - winner)}.` };
+  },
+};
+
+export const scenes = { othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

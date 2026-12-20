@@ -7,10 +7,11 @@ import * as liar from './games/liar.js';
 import * as evil7 from './games/evil7.js';
 import * as poker from './games/poker.js';
 import * as go from './games/go.js';
+import * as othello from './games/othello.js';
 import { scenes, cardName, SUITS } from './scenes.js';
-import { lessonFor, parse } from './lessons.js';
+import { lessonFor, position, isRight, others, yours } from './lessons.js';
 import { setChips } from './chips.js';
-import * as goban from './goban.js';
+import { goBoard, othelloBoard, on as boards } from './goban.js';
 
 // A setting: [label, choices, usual choice, how to write one, when it applies]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -23,7 +24,7 @@ const GAMES = {
   notrumpace: trickGame('No Trump, Ace High', 'High cards win. Ace is highest.', 13),
   lownotrump: trickGame('Low No Trump', 'Low cards win. 2 is highest.', 1),
   lownotrumpace: trickGame('Low No Trump, Ace High', 'Ace is highest, then 2, 3, 4.', 39),
-  gin: { title: 'Gin Rummy', about: 'Collect sets and runs, then knock.', face: 24, engine: gin, scene: scenes.ginRummy, settings: {
+  gin: { title: 'Gin Rummy', seats: 2, about: 'Collect sets and runs, then knock.', face: 24, engine: gin, scene: scenes.ginRummy, settings: {
     target: points('First to')([25, 50, 100, 150, 250], 100), knock: ['You can knock with', [10, 5, 0], 10, n => n ? `${n} points or less` : 'Gin only'],
   } },
   bluff: { title: 'Russian Bluff', about: 'Play face down. Lie if you dare.', face: 49, engine: bluff, scene: scenes.russianBluff, settings: {
@@ -40,13 +41,17 @@ const GAMES = {
     players: seatsFor(2, 8, 6), chips: ['Chips each', [500, 1000, 2000, 5000, 10000], 1000, n => n.toLocaleString('en')],
     blind: ['Blinds', [10, 20, 50, 100], 20, n => `${n / 2} and ${n}`], rise: ['Blinds double', [0, 5, 10, 20], 10, n => n ? `Every ${n} hands` : 'Never'],
   } },
-  go: { title: 'Go', about: 'Surround more of the board.', group: 'go', engine: go, scene: scenes.go, settings: {
+  go: { title: 'Go', seats: 2, about: 'Surround more of the board.', group: 'go', engine: go, scene: scenes.go, settings: {
     size: ['Board', [9, 13, 19], 9, n => `${n} × ${n}`], level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard, thinks longer' })[x]],
     black: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'Black, moves first', guest: 'White', random: 'Either, at random' })[x]],
     komi: ['White’s bonus (komi)', [.5, 5.5, 6.5, 7.5], 7.5, n => `${n} points`], handicap: ['Black’s head start', [0, 2, 3, 4, 5], 0, n => n ? `${n} stones` : 'None'],
   } },
+  othello: { title: 'Othello', seats: 2, about: 'Trap discs and flip them.', group: 'othello', engine: othello, scene: scenes.othello, settings: {
+    level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
+    black: ['You play', ['host', 'guest', 'random'], 'host', x => ({ host: 'Black, moves first', guest: 'White', random: 'Either, at random' })[x]],
+  } },
 };
-const GROUPS = { cards: ['Card Games', 'Eight classics, from Court Piece to Evil 7.'], holdem: [GAMES.holdem.title, GAMES.holdem.about], go: [GAMES.go.title, GAMES.go.about] };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip at the table.'], go: [GAMES.go.title, GAMES.go.about], othello: [GAMES.othello.title, GAMES.othello.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -72,7 +77,7 @@ const myName = () => clean(localStorage.getItem('name'));
 let game = null;
 const computer = i => ({ name: BOTS[i - 1], bot: true, user: null }); // user: the person whose seat this is
 const newGame = (id, rules, host) => ({
-  id, ...GAMES[id], ...GAMES[id].style?.(rules), rules, host, seats: host ? newSeats(rules.players ?? (id === 'gin' || id === 'go' ? 2 : 4)) : [], me: 0, state: null, view: null, lastN: null, locked: true,
+  id, ...GAMES[id], ...GAMES[id].style?.(rules), rules, host, seats: host ? newSeats(rules.players ?? GAMES[id].seats ?? 4) : [], me: 0, state: null, view: null, lastN: null, locked: true,
   options: {}, picked: new Set(), queue: Promise.resolve(), step: 0, net: null, lobby: null,
 });
 const newSeats = size => Array.from({ length: size }, (_, i) => i ? computer(i) : { name: myName(), bot: false, user: null });
@@ -95,12 +100,14 @@ const messageFor = (g, seat) => ({
   view: g.state && g.engine.view(g.state, seat),
 });
 
+const here = g => g === game || (g === game?.lesson?.paused && !!g.net); // at the table, or in a lesson while friends play on
+
 function publish(g) { // host only: show everyone the new state, then let a computer player move if it's their turn
   const step = ++g.step;
   g.seats.forEach((s, i) => { if (s.user && !s.bot) g.net?.send(messageFor(g, i), s.user); });
   if (!g.state) return;
   present(g, structuredClone(g.engine.view(g.state, g.me))).then(async () => {
-    const seat = g.state.turn, stale = () => g !== game || step !== g.step;
+    const seat = g.state.turn, stale = () => !here(g) || step !== g.step;
     if (stale()) return;
     if (seat < 0) { // nobody has a decision: give everyone time to look, then move on
       await wait(g.scene.pause(g.state));
@@ -121,6 +128,7 @@ function act(g, seat, move) { // host only
 function play(move) {
   const g = game;
   if (!g || g.locked || !g.engine.legal(g.view, g.me, move)) return false;
+  if (g.lesson) return answer(g, move);
   g.locked = true;
   g.picked.clear();
   drawOptions(g);
@@ -130,7 +138,7 @@ function play(move) {
 }
 
 // ---------- drawing a view ----------
-const present = (g, v) => g.queue = g.queue.then(() => g === game && show(g, v)).catch(e => console.error(e));
+const present = (g, v) => g.queue = g.queue.then(() => { if (g === game) return show(g, v); g.missed = v; }).catch(e => console.error(e)); // missed: while you were in a lesson
 
 async function show(g, v) {
   const prev = g.view, fresh = v.round !== prev?.round || (prev.result && !v.result);
@@ -141,7 +149,7 @@ async function show(g, v) {
   g.picked.clear();
   if (fresh || prev?.phase === 'trump') g.order = null; // new cards: sorted for you until you move one
   if (fresh) {
-    if (!reading && (!g.out || v.round === 1)) { g.out = false; closeSheet(); }
+    if (!g.notice && (!g.out || v.round === 1)) { g.out = false; closeSheet(); }
     drawOptions(g);
     table.forget();
     const total = g.scene.draw(v, g.me, place(g), namesOf(g)).zones.reduce((sum, z) => sum + z.cards.length, 0);
@@ -160,12 +168,13 @@ async function show(g, v) {
   drawOptions(g, during);
   await settle(fresh ? 9000 : 1200);
   if (g !== game) return;
+  if (g.lesson) return; // the coach decides when it's your move
   g.locked = false;
   drawOptions(g);
   const end = v.result && g.scene.result(v, g.me, namesOf(g));
   if (!end || (end.watch && g.out)) return;
   await wait(v.result.shown ? 2800 : 600);
-  if (g === game && !reading) drawResult(g);
+  if (g === game) drawResult(g);
 }
 
 // Seats run anticlockwise from you: 0 = you, .25 = right, .5 = opposite.
@@ -173,15 +182,16 @@ const RING = { 2: [0, .5], 3: [0, .3, .7], 4: [0, .25, .5, .75], 5: [0, .22, .41
 const place = g => seat => RING[g.seats.length][(seat - g.me + g.seats.length) % g.seats.length];
 
 function layout(g, v, dealing) {
-  table.setStage(g.id === 'go' ? 'board' : 'cards');
+  table.setStage(g.scene.board ? 'board' : 'cards');
   document.body.dataset.game = g.id;
+  document.body.classList.toggle('board', !!g.scene.board);
   $('back').hidden = true;
   const s = g.scene.draw(v, g.me, place(g), namesOf(g));
   if (g.order) s.mine.sort((a, b) => (g.order.indexOf(a) + 1 || 99) - (g.order.indexOf(b) + 1 || 99)); // your own order, new cards last
   g.mine = s.mine;
   table.arrange(s.zones, { stagger: dealing ? s.stagger ?? .035 : 0 });
   setChips(s.chips ?? [], s.sweep);
-  goban.setBoard(s.board ?? null);
+  setBoard(s.board ?? null);
   table.coins(s.coins ?? {});
   clearPins();
   if (s.score) { // in a corner, or where there's room on the table when the screen is tall
@@ -206,6 +216,11 @@ function scoreCard({ title, rows }, teams) {
     ...rows.flatMap(([name, value], i) => [el('span', { className: teams ? i ? 'theirs' : 'ours' : '' }, name), el('span', { className: 'n' }, String(value))]));
   if (!teams) card.style.gridTemplateColumns = `repeat(${rows.length > 3 ? 4 : 2}, auto)`; // a big table gets two players to a line
   return card;
+}
+
+function setBoard(spec) {
+  goBoard.setBoard(spec?.discs ? null : spec);
+  othelloBoard.setBoard(spec?.discs ? spec : null);
 }
 
 const pinned = new Set();
@@ -234,7 +249,7 @@ function drawOptions(g, say) {
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
   $('acts').replaceChildren(...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
-  goban.aim(o.stone === undefined ? null : cards, o.stone, [...g.picked][0]);
+  for (const [id, b] of [['go', goBoard], ['othello', othelloBoard]]) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0]);
   if (focused) $('moves').querySelector(`[data-card="${focused}"]`)?.focus();
   $('say').textContent = say ?? o.say ?? '';
   if (o.coins) {
@@ -269,7 +284,7 @@ function useCard(card, sure) {
   drawOptions(g);
   return false;
 }
-goban.on.point = (at, sure) => useCard(at, sure || game.options.stone === 0);
+boards.point = (at, sure) => useCard(at, sure || game.options.stone === 0);
 table.on.sort = cards => {
   game.order = [...cards];
   if (!game.options.coins) drawOptions(game);
@@ -369,7 +384,8 @@ async function joinTable(id, code, hostUser) {
   const g = game = newGame(id, myRules(id), false);
   g.hostUser = hostUser;
   const status = (title, text) => {
-    if (g !== game) return;
+    if (!here(g)) return;
+    if (g !== game) endLesson(game);
     g.notice = true;
     sheet(el('h2', {}, title), el('p', {}, text), button('Leave the table', leave));
   };
@@ -381,7 +397,7 @@ async function joinTable(id, code, hostUser) {
     join(user) { if (user === hostUser) hello(); },
     leave(user) { if (user === hostUser) status('The host left', 'Wait here in case they come back, or leave the table.'); },
     message(msg, user) {
-      if (user !== hostUser || g !== game) return; // only the host speaks for the table
+      if (user !== hostUser || !here(g)) return; // only the host speaks for the table
       clearTimeout(slow);
       if (msg.k === 'full') return status('This table is full', 'Ask your friend to open another one.');
       if (msg.k !== 'table' || !Array.isArray(msg.seats) || !msg.seats[msg.me]) return;
@@ -428,26 +444,25 @@ async function findTables(id) {
 }
 
 function leave() {
-  const g = game;
+  const g = game?.lesson?.paused ?? game;
   g?.net?.close();
   g?.lobby?.close();
   if (location.hash) history.replaceState(null, '', location.pathname);
   closeSheet();
   catalog(g && !GAMES[g.id].group ? 'cards' : null);
 }
-addEventListener('beforeunload', e => { if (game?.host && game.seats.some(s => s.user && !s.bot)) e.preventDefault(); });
+addEventListener('beforeunload', e => { const g = game?.lesson?.paused ?? game; if (g?.host && g.seats.some(s => s.user && !s.bot)) e.preventDefault(); });
 
 // ---------- catalog and menus ----------
 const sheetEl = $('sheet');
-let reading = false; // a lesson stays open while the game goes on behind it
-function sheet(...kids) { reading = false; sheetEl.replaceChildren(...kids); if (!sheetEl.open) sheetEl.showModal(); }
+function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) sheetEl.showModal(); }
 function closeSheet() { if (sheetEl.open) sheetEl.close(); }
-sheetEl.addEventListener('close', () => { reading = false; });
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
 let group = null; // which part of the catalog is open: null is the front page
 function catalog(which = null) {
   game = null;
+  closeCoach();
   group = which;
   $('back').hidden = !which;
   delete document.body.dataset.game;
@@ -463,19 +478,23 @@ function catalog(which = null) {
 }
 
 function drawFront() {
-  const tall = table.isPortrait(), size = tall ? 1.25 : 1.6, spots = [-1, 0, 1].map(i => tall ? [0, i * 2.75 - .55] : [i * 2.95, -.35]);
-  const [[cx, cz], [px, pz], [gx, gz]] = spots;
+  const tall = table.isPortrait(), size = tall ? 1 : 1.3, k = size / 1.6, scale = tall ? .34 : .4;
+  const spots = [0, 1, 2, 3].map(i => tall ? [(i % 2 - .5) * innerWidth / innerHeight * 5.44, (i >> 1) * 3.3 - 2] : [(i - 1.5) * 2.4, -.35]), [[cx, cz], [px, pz], [gx, gz], [ox, oz]] = spots;
   table.arrange([
     { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
-    { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3, pz - .1, i, 2, size) },
+    { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
   ]);
-  setChips([['a', .55, .25, 1500], ['b', 1, -.2, 575], ['c', .95, .75, 180]].map(([id, x, z, n]) => ({ id, at: [px + x, pz + z], n })));
+  setChips([['a', .55, .25, 1500], ['b', 1, -.2, 575], ['c', .95, .75, 180]].map(([id, x, z, n]) => ({ id, at: [px + x * k * 1.15, pz + z * k * 1.15], n })));
   const cells = Array(81).fill(0);
   [[2, 2], [6, 3], [4, 5], [3, 6], [5, 6], [2, 4]].forEach(([x, y]) => { cells[y * 9 + x] = 1; });
   [[6, 2], [2, 6], [5, 5], [6, 5], [3, 2], [6, 7]].forEach(([x, y]) => { cells[y * 9 + x] = 2; });
-  goban.setBoard({ size: 9, cells, last: -1, at: [gx, gz + .05], scale: tall ? .42 : .47 });
+  goBoard.setBoard({ size: 9, cells, last: -1, at: [gx, gz + .05], scale });
+  const discs = Array(64).fill(0);
+  [[3, 2], [2, 3], [3, 3], [3, 4], [5, 4], [4, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 1; });
+  [[4, 2], [4, 3], [5, 3], [2, 4], [4, 4], [3, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 2; });
+  othelloBoard.setBoard({ discs: true, size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
   Object.entries(GROUPS).forEach(([id, [title, about]], i) => {
-    const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[i][0], 0, spots[i][1] + .3]);
+    const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[i][0], 0, spots[i][1] + (tall ? .42 : .3)]);
     b.append(el('span', {}, title, el('small', {}, about)));
   });
 }
@@ -484,8 +503,9 @@ function drawCatalog() {
   clearPins();
   table.forget();
   setChips([]);
-  goban.setBoard(null);
-  goban.aim(null);
+  setBoard(null);
+  goBoard.aim(null);
+  othelloBoard.aim(null);
   if (!group) return drawFront();
   const narrow = table.isPortrait(), ids = CARD_GAMES, size = narrow ? 1.4 : 1.75, cols = narrow ? 2 : 4, rows = Math.ceil(ids.length / cols);
   const spots = ids.map((_, i) => [(i % cols - (cols - 1) / 2) * (narrow ? 2.45 : 2.15), ((i / cols | 0) - (rows - 1) / 2) * (narrow ? 2.4 : 3.05) + (narrow ? -.1 : .1)]);
@@ -503,58 +523,115 @@ const nameField = () => el('label', {}, 'Your name', el('input', {
   value: localStorage.getItem('name') ?? '', maxLength: 16, autocomplete: 'nickname', oninput() { localStorage.setItem('name', this.value); },
 }));
 
-// ---------- how to play: short steps and practice questions. answer(element, right) makes a picture tappable ----------
-function cardRow(text, answer) {
-  return el('div', { className: 'row' }, ...parse(text).map(({ card, label, suit, win, gap }) => {
-    if (gap) return el('i');
-    const name = card === null ? 'Face-down card' : cardName(card), look = `card${card === null ? ' down' : suit % 2 ? ' red' : ''}`;
-    const face = card === null ? [] : [el('b', {}, label), el('span', {}, '♠♥♣♦'[suit] + '\ufe0e')];
-    return answer ? el('button', { type: 'button', className: look, ariaLabel: name, onclick() { answer(this, win); } }, ...face)
-      : el('span', { role: 'img', className: look + (win ? ' win' : ''), ariaLabel: name + (win ? ', marked' : '') }, ...face);
-  }));
+// ---------- lessons: a real game with prepared cards, and a coach who explains every move ----------
+const coach = $('coach');
+function learn(id, rules, back) { // back: where to go afterwards. Without it, back to the game you were in
+  const paused = game, lesson = lessonFor(id, rules), g = newGame(id, lesson.rules, true);
+  closeSheet();
+  clearPins();
+  game = g;
+  g.lesson = { ...lesson, at: -1, run: 0, paused, back };
+  $('menu').hidden = $('back').hidden = true;
+  coach.hidden = false;
+  makeRoom();
+  teach(g, 0);
 }
-function boardPicture(rows, answer) {
-  const n = rows.length, at = i => i * 10 + 10, size = n * 10 + 10, end = at(n - 1);
-  const lines = rows.map((_, i) => `M${at(i)} 10V${end}M10 ${at(i)}H${end}`).join('');
-  const spot = { X: [4.7, '#17171b'], O: [4.7, '#f6f2e8'], x: [1.7, '#17171b'], o: [1.7, '#f6f2e8'], '+': [1.7, '#6a1018'] };
-  const marks = rows.flatMap((row, y) => [...row].map((ch, x) => spot[ch] ? `<circle cx="${at(x)}" cy="${at(y)}" r="${spot[ch][0]}" fill="${spot[ch][1]}"/>`
-    : ch === '!' ? `<path d="M${at(x) - 3} ${at(y) - 3}l6 6m0-6l-6 6" stroke="#b01e2b" stroke-width="1.8"/>` : '')).join('');
-  const where = ch => rows.flatMap((row, y) => [...row].flatMap((c, x) => c === ch ? [`${x + 1}-${y + 1}`] : [])).join(', ') || 'none';
-  const svg = el('div', { role: 'img', ariaLabel: `Board, column and row. Black stones: ${where('X')}. White stones: ${where('O')}.`,
-    innerHTML: `<svg viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="2" fill="#dcae66"/><path d="${lines}" stroke="#23160a" stroke-width=".5"/>${marks}</svg>` });
-  if (!answer) return el('div', { className: 'mini' }, svg);
-  const grid = el('div', { className: 'points' }, ...rows.flatMap((row, y) => [...row].map((ch, x) => 'XO'.includes(ch) ? el('i')
-    : el('button', { type: 'button', ariaLabel: `Column ${x + 1}, row ${y + 1}`, onclick() { answer(this, ch === '*'); } }))));
-  grid.style.cssText = `inset: ${500 / size}%; grid-template-columns: repeat(${n}, 1fr)`;
-  return el('div', { className: 'mini big' }, svg, grid);
+function makeRoom() { // the coach sits beside a wide table and above a tall one, and never covers it
+  const beside = innerWidth / innerHeight > 1.6;
+  coach.className = beside ? 'beside' : '';
+  table.setRoom(beside ? Math.min(330, Math.round(innerWidth * .29)) : 0, beside ? 0 : innerHeight < 700 ? 188 : 196);
+}
+function closeCoach() {
+  coach.hidden = true;
+  table.setRoom(0, 0);
 }
 
-function teach(id, rules, back, at = 0) {
-  const steps = lessonFor(id, rules), { q, text, cards, rows, tap, choices, board, then, note, why, hint } = steps[at], last = at === steps.length - 1;
-  const next = button(last ? 'Got it' : 'Next', () => last ? back() : teach(id, rules, back, at + 1), 'main');
-  const said = el('p', { className: 'note', role: 'status' }, note ?? '');
-  let left = (tap ?? choices?.join() ?? board?.join() ?? '').split('*').length - 1; // right answers still to find
-  const answer = (e, right) => {
-    e.disabled = true;
-    e.classList.add(right ? 'win' : 'wrong');
-    said.textContent = !right ? `Not that one. ${hint}` : --left ? `Right. There’s ${left === 1 ? 'one' : left} more.` : `Right! ${why}`;
-    if (left) return;
-    task.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    if (then) task.querySelector('.mini > div').replaceWith(boardPicture(then).firstChild);
-    next.disabled = false;
-    next.focus();
-  };
-  const task = el('div', { className: 'lesson' }, el('p', {}, text), ...(cards ? [cardRow(cards)] : []),
-    ...(rows ?? []).map(([name, cards]) => el('div', { className: 'hand' }, el('span', {}, name), cardRow(cards))),
-    ...(tap ? [cardRow(tap, answer)] : []), ...(board ? [boardPicture(board, q && !choices && answer)] : []),
-    ...(choices ? [el('div', { className: 'choices' }, ...choices.map(c => button(c.replace('*', ''), e => answer(e.currentTarget, c.endsWith('*')))))] : []), said);
-  sheet(
-    el('h2', {}, GAMES[id].title), el('p', { className: 'fine' }, `${q ? 'Try it' : 'How to play'}, ${at + 1} of ${steps.length}`), task, next,
-    el('div', { className: 'choices' }, ...(at ? [button('Back', () => teach(id, rules, back, at - 1))] : []), ...(last ? [] : [button('Close', back)])),
+async function teach(g, at) {
+  const L = g.lesson, step = L.steps[at], run = ++L.run, stale = () => g !== game || run !== L.run;
+  if (step.set || at !== L.at + 1) { // a new position, or a jump back
+    g.state = position(g.engine, g.id, L, at);
+    g.view = null;
+  }
+  L.at = at;
+  g.locked = true;
+  speak(g, { ready: false });
+  const draw = () => present(g, structuredClone(g.engine.view(g.state, g.me)));
+  if (step.lay) layCards(step.lay);
+  else await draw();
+  for (const move of step.auto ?? []) {
+    await wait(600);
+    if (stale()) return;
+    others(g.engine, g.state, move);
+    await draw();
+  }
+  if (stale()) return;
+  if (step.want) g.locked = false;
+  if (!step.lay) drawOptions(g);
+  if (step.look) table.dimCards(face => face !== null && !step.look.includes(face));
+  if (step.glow) document.querySelectorAll(`#pins ${step.glow}`).forEach(e => e.classList.add('glow'));
+  speak(g, { ready: true });
+}
+function answer(g, move) { // the learner made a move
+  const L = g.lesson, step = L.steps[L.at];
+  g.picked.clear();
+  if (!isRight(step, move)) {
+    drawOptions(g);
+    speak(g, { ready: true, note: step.hint });
+    return false;
+  }
+  g.locked = true;
+  drawOptions(g);
+  yours(g.engine, g.state, step, move);
+  teach(g, L.at + 1);
+  return true;
+}
+function speak(g, { ready, note = '' }) {
+  const { steps, at, back } = g.lesson, { text, want } = steps[at], last = at === steps.length - 1;
+  const next = button(last ? 'Done' : 'Next', () => last ? graduate(g) : teach(g, at + 1), 'main');
+  next.disabled = !ready;
+  coach.replaceChildren(
+    el('small', {}, `${g.title}, step ${at + 1} of ${steps.length}`), el('p', {}, text), el('p', { className: 'hint' }, note),
+    el('div', {}, ...(want ? [el('b', {}, ready ? 'Your move' : 'Watch')] : [next]), ...(at ? [button('Back', () => teach(g, at - 1))] : []), button(back ? 'Leave' : 'Back to my game', () => endLesson(g))),
   );
-  reading = true;
-  next.disabled = !!q;
-  (q ? task.querySelector('button') : next).focus();
+  if (ready && !want) next.focus({ preventScroll: true });
+}
+function layCards(rows) { // cards to look at, in labelled rows
+  const tall = table.isPortrait(), size = tall ? 1.35 : 1.6, z = r => (r - (rows.length - 1) / 2) * 1.95 - .2, x = (i, n) => (i - (n - 1) / 2) * size * .71;
+  table.setStage('cards');
+  setBoard(null);
+  setChips([]);
+  table.coins({});
+  clearPins();
+  $('say').textContent = '';
+  $('acts').replaceChildren();
+  table.arrange(rows.map(([, cards], r) => ({ id: 'lay' + r, cards, from: () => 'stock', pose: i => table.fan(x(i, cards.length), z(r), 0, 1, size) })), { stagger: .04 });
+  table.dimCards(() => false);
+  rows.forEach(([label, cards], r) => pin(el('div', { className: 'seat' }, label), tall ? [0, .05, z(r) - .97] : [x(0, cards.length) - 1.7, .05, z(r)]));
+}
+function graduate(g) {
+  const { paused, back } = g.lesson, { id, rules } = g;
+  sheet(
+    el('h2', {}, 'Well done!'), el('p', {}, `You know how to play ${g.title}. The best way to get better is to play.`),
+    ...(paused ? [] : [button('Play with the computer', () => { endLesson(g, false); start(newGame(id, myRules(id), true)); }, 'main')]),
+    button('Take the lesson again', () => { closeSheet(); teach(g, 0); }), button(back ? 'Back' : 'Back to my game', () => endLesson(g), paused ? 'main' : ''),
+  );
+}
+function endLesson(g, show = true) {
+  const { paused, back } = g.lesson;
+  g.lesson.run++;
+  closeSheet();
+  closeCoach();
+  if (!paused) {
+    catalog(GAMES[g.id].group ? null : 'cards');
+    return show && back();
+  }
+  game = paused; // carry on where it stopped, or where the others have got to
+  clearPins();
+  $('menu').hidden = false;
+  const now = paused.missed ?? paused.view;
+  paused.missed = paused.view = null;
+  if (paused.host) publish(paused); else present(paused, now);
+  if (back) paused.queue.then(back); // an invite you were looking at
 }
 
 function choose(id) {
@@ -570,7 +647,7 @@ function choose(id) {
   });
   const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
   sheet(
-    el('h2', {}, title), el('p', {}, about), button('New to this? Learn how to play', () => teach(id, rules, () => choose(id)), 'learn'),
+    el('h2', {}, title), el('p', {}, about), button('New to this? Learn by playing', () => learn(id, rules, () => choose(id)), 'learn'),
     el('div', { className: 'fields' }, ...fields, nameField()),
     way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
     way('Invite friends', 'Get a link to send them', () => hostTable(id)),
@@ -586,21 +663,17 @@ function openInvite() {
   (function show() {
     sheet(
       el('h2', {}, GAMES[id].title), el('p', {}, 'You’ve been invited to a table.'), nameField(),
-      button('Join the table', () => joinTable(id, code, host), 'main'), button('How to play', () => teach(id, null, show)), button('Not now', leave),
+      button('Join the table', () => joinTable(id, code, host), 'main'), button('Learn how to play first', () => learn(id, tidy(id), show)), button('Not now', leave),
     );
   })();
 }
 addEventListener('hashchange', openInvite);
 
-function resume() { // back to the game after a lesson, which may have hidden the end of a hand
-  closeSheet();
-  if (game?.view?.result && !game.locked && game.view.turn >= 0) drawResult(game);
-}
 $('menu').onclick = () => {
   if (!game.locked && game.view.result && game.view.turn >= 0) return drawResult(game); // the score sheet was dismissed
   sheet(
     el('h2', {}, game.title), el('p', {}, game.about), el('p', { className: 'fine' }, describe(game.id, game.rules)),
-    button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => teach(game.id, game.rules, resume)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
+    button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => learn(game.id, game.rules)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
 $('back').onclick = () => catalog();
@@ -609,6 +682,11 @@ $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen()
 
 table.on.resize = () => {
   if (!game) return drawCatalog();
+  if (game.lesson) {
+    makeRoom();
+    const { lay } = game.lesson.steps[game.lesson.at] ?? {};
+    if (lay) return layCards(lay);
+  }
   if (!game.view) return;
   layout(game, game.view);
   drawOptions(game);

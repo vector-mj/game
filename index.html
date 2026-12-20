@@ -11,12 +11,12 @@
 <title>Game Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236a1018'/><text x='16' y='24' font-size='24' text-anchor='middle' fill='%23f4ead3'>♠</text></svg>">
 <style>
-  :root { --ink: #2b1a10; --paper: #f4ead3; --brass: #d8ad5f; font: 17px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  :root { --left: 0px; --top: 0px; --high: calc(100dvh - var(--top)); --ink: #2b1a10; --paper: #f4ead3; --brass: #d8ad5f; font: 17px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0705; color: var(--paper); overscroll-behavior: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; left: var(--left); top: var(--top); width: calc(100% - var(--left)); height: calc(100% - var(--top)); touch-action: none; -webkit-user-select: none; user-select: none; }
   button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
-  #pins { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #pins { position: fixed; inset: var(--top) 0 0 var(--left); pointer-events: none; overflow: hidden; }
   #pins > * { position: absolute; left: 0; top: 0; }
   .seat { padding: 2px 12px; border-radius: 99px; background: #0b0705a8; font-size: 15px; white-space: nowrap; transition: box-shadow .25s; }
   .seat.turn { box-shadow: 0 0 0 2px var(--brass), 0 0 18px #d8ad5f88; }
@@ -32,19 +32,19 @@
   .teams .n { margin-left: 17px; font-size: 13px; line-height: 1.2; text-align: left; opacity: .85; }
   .teams .theirs { margin-top: 4px; }
   .score.corner { margin: 12px; }
-  @media (min-aspect-ratio: 4/5) { [data-game=go] #pins .score { top: auto; bottom: 0; } }
+  @media (min-aspect-ratio: 4/5) { .board #pins .score { top: auto; bottom: 0; } }
   @media (max-aspect-ratio: 4/5) { .score { padding: 5px 10px 6px; font-size: 14px; line-height: 1.3; } .score.corner { margin: 7px; } .teams { translate: 0 calc(50% + 21px); } }
   .pick { pointer-events: auto; width: 23.6vh; height: 26.4vh; padding: 0; border: 0; border-radius: 14px; background: none; font-size: max(12px, 2.5vh); text-shadow: 0 1px 3px #000, 0 0 14px #000; }
   .pick span { position: absolute; top: 22vh; left: -2.6vh; right: -2.6vh; line-height: 1.2; }
   .pick small { display: block; font-size: 1.85vh; opacity: .8; }
   @media (max-height: 560px) { .pick small { display: none; } }
   @media (max-aspect-ratio: 4/5) { .pick { width: 176px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; left: 0; right: 0; } .pick small { font-size: 12px; } }
-  .pick.big { width: 36vh; height: 42vh; font-size: max(15px, 3.2vh); }
-  .pick.big span { top: 35vh; left: 0; right: 0; }
+  .pick.big { width: 29vh; height: 38vh; font-size: max(15px, 3vh); }
+  .pick.big span { top: 31vh; left: 0; right: 0; }
   .pick.big small { display: block; font-size: max(11px, 1.95vh); }
-  @media (max-aspect-ratio: 4/5) { .pick.big { width: 300px; height: 24vh; font-size: 20px; } .pick.big span { top: 18.6vh; } .pick.big small { font-size: 13.5px; } }
+  @media (max-aspect-ratio: 4/5) { .pick.big { width: 46vw; height: 26vh; font-size: 19px; } .pick.big span { top: 21vh; } .pick.big small { font-size: 13px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
-  #tray { position: fixed; left: 0; right: 0; bottom: 30%; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
+  #tray { position: fixed; left: var(--left); right: 0; bottom: calc(var(--high) * .3); display: grid; justify-items: center; gap: 10px; pointer-events: none; }
   #say { margin: 0 10px; padding: 3px 16px; border-radius: 99px; background: #0b0705b0; text-align: center; font-style: italic; }
   #say:empty { visibility: hidden; }
   #acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 10px; }
@@ -52,11 +52,11 @@
   #acts button:active { transform: translateY(1px); }
   #acts .small { min-width: 44px; padding: 0 10px; font-size: 20px; }
   #acts input { pointer-events: auto; flex: 1 0 100%; max-width: 340px; height: 44px; margin: 0; accent-color: var(--brass); touch-action: none; }
-  @media (max-aspect-ratio: 4/5) { #tray { bottom: 29%; } }
-  [data-game=holdem] #tray { bottom: 26%; }
-  @media (max-aspect-ratio: 4/5) { [data-game=holdem] #tray { bottom: 18.5%; } }
-  [data-game=go] #tray { left: auto; right: 12px; top: 18%; bottom: auto; width: min(21vw, 300px); }
-  @media (max-aspect-ratio: 4/5) { [data-game=go] #tray { left: 0; right: 0; top: auto; bottom: 5%; width: auto; } }
+  @media (max-aspect-ratio: 4/5) { #tray { bottom: calc(var(--high) * .29); } }
+  [data-game=holdem] #tray { bottom: calc(var(--high) * .26); }
+  @media (max-aspect-ratio: 4/5) { [data-game=holdem] #tray { bottom: calc(var(--high) * .185); } }
+  .board #tray { left: auto; right: 12px; top: calc(var(--top) + var(--high) * .18); bottom: auto; width: min(21vw, 300px); }
+  @media (max-aspect-ratio: 4/5) { .board #tray { left: 0; right: 0; top: auto; bottom: calc(var(--high) * .05); width: auto; } }
   #back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; background: #0b070599; font-size: 15px; }
   #bar { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
   #bar:hover, #bar:focus-within { opacity: 1; }
@@ -76,35 +76,32 @@
   dialog .fields label { align-content: end; min-width: 0; }
   dialog .fields label:last-child:nth-child(odd) { grid-column: 1 / -1; }
   dialog .learn { margin: -8px 0 14px; min-height: 44px; border: 0; padding: 0; width: auto; color: #6a1018; text-decoration: underline; text-underline-offset: 3px; }
-  dialog button:disabled { cursor: default; }
-  dialog .main:disabled { opacity: .35; }
-  .lesson { min-height: 190px; }
-  .lesson > p { margin: 0 0 14px; }
-  .lesson .note { text-align: center; font-style: italic; font-size: 15px; }
-  .row { display: flex; justify-content: center; gap: 5px; margin-bottom: 14px; }
-  .row i { flex: 0 0 8px; }
-  dialog .card { flex: 0 1 52px; min-width: 0; min-height: 0; height: 70px; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid #2b1a1033; border-radius: 5px; background: #fffdf8; color: #17171b; box-shadow: 0 1px 3px #0006;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 25px; line-height: 1.05; opacity: 1; }
-  .card b { font-weight: 600; }
-  dialog .card.red { color: #b3141f; }
-  dialog .card.down { background: url(assets/back.webp) center / cover; border: 2px solid #fffdf8; }
-  dialog .card.win { box-shadow: 0 0 0 3px #2f7a3d; }
-  dialog .card.wrong { opacity: .35; }
-  .hand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 15px; }
-  .hand .row { margin: 0; gap: 3px; }
-  dialog .hand .card { flex: 0 0 32px; height: 36px; font-size: 16px; line-height: 1; border-radius: 3px; }
-  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-  .lesson .choices { margin-bottom: 14px; }
-  .choices button { flex: 1 1 auto; width: auto; margin-top: 8px; padding: 0 12px; }
-  .choices .win { background: #2f7a3d; border-color: #2f7a3d; color: #fff; }
-  .choices .wrong { opacity: .45; text-decoration: line-through; }
-  .mini { position: relative; width: 180px; margin: 0 auto 14px; }
-  .mini.big { width: min(250px, 100%); }
-  .mini svg { display: block; border-radius: 4px; box-shadow: 0 2px 6px #0006; }
-  .points { position: absolute; display: grid; }
-  dialog .points button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; }
-  .points button:hover { background: #2b1a1022; }
-  .points .wrong { background: #b01e2b55; }
+  #coach { position: fixed; z-index: 1; left: 0; top: 0; width: 100%; height: var(--top); box-sizing: border-box; padding: 10px 16px 12px; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); box-shadow: 0 0 24px #000a; }
+  #coach.beside { width: var(--left); height: 100%; padding: 22px 20px; justify-content: center; }
+  #coach small { font-size: 13px; opacity: .75; }
+  #coach p { margin: 2px 0 0; font-size: 16px; line-height: 1.34; overflow: auto; }
+  #coach.beside p { margin: 8px 0 0; font-size: 18px; line-height: 1.45; }
+  #coach .hint { flex: none; color: #8c1722; font-style: italic; }
+  #coach .hint:empty, #coach:not(.beside):has(.hint:not(:empty)) p:not(.hint) { display: none; }
+  #coach div { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; }
+  #coach.beside div { flex-wrap: wrap; margin-top: 14px; }
+  #coach button { min-height: 40px; padding: 0 14px; border: 1px solid #2b1a1055; border-radius: 4px; background: none; }
+  #coach .main { flex: 1; background: #6a1018; border-color: #6a1018; color: #fff6e2; }
+  #coach .main:disabled { opacity: .35; cursor: default; }
+  #coach b { flex: 1; font-weight: 600; color: #2f7a3d; }
+  #coach.beside .main, #coach.beside b { flex: 1 0 100%; }
+  #coach:not([hidden]) ~ #bar { display: none; }
+  @media (max-aspect-ratio: 4/5) { /* little room: the score card shows only when the coach talks about it */
+    #coach:not([hidden]) ~ #pins .score:not(.glow) { display: none; }
+    #coach:not([hidden]) ~ #pins:has(.teams) ~ #tray #say { visibility: hidden; }
+  }
+  @media (max-aspect-ratio: 4/5) and (max-height: 699px) {
+    #coach p { font-size: 15px; line-height: 1.3; }
+    #coach button { min-height: 38px; }
+  }
+  .glow { animation: glow 1.1s ease-in-out infinite alternate; }
+  @keyframes glow { to { box-shadow: 0 0 0 4px var(--brass), 0 0 26px 6px #f2c869; } }
+  @media (prefers-reduced-motion: reduce) { .glow { animation: none; box-shadow: 0 0 0 4px var(--brass); } }
   dialog .check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
   dialog .check input { width: 20px; height: 20px; accent-color: #6a1018; }
   dialog .qr { display: block; width: 168px; margin: 0 auto 12px; image-rendering: pixelated; border-radius: 4px; }
@@ -114,6 +111,7 @@
 </head>
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
+<section id="coach" aria-label="Lesson" aria-live="polite" hidden></section>
 <main id="pins" aria-label="Game table"></main>
 <div id="tray"><p id="say" role="status"></p><div id="acts"></div></div>
 <div id="moves" role="group" aria-label="Cards you can play"></div>
