@@ -139,6 +139,7 @@ async function show(g, v) {
   g.lastN = n;
   g.locked = true;
   g.picked.clear();
+  if (fresh || prev?.phase === 'trump') g.order = null; // new cards: sorted for you until you move one
   if (fresh) {
     if (!reading && (!g.out || v.round === 1)) { g.out = false; closeSheet(); }
     drawOptions(g);
@@ -176,21 +177,35 @@ function layout(g, v, dealing) {
   document.body.dataset.game = g.id;
   $('back').hidden = true;
   const s = g.scene.draw(v, g.me, place(g), namesOf(g));
+  if (g.order) s.mine.sort((a, b) => (g.order.indexOf(a) + 1 || 99) - (g.order.indexOf(b) + 1 || 99)); // your own order, new cards last
   g.mine = s.mine;
   table.arrange(s.zones, { stagger: dealing ? s.stagger ?? .035 : 0 });
   setChips(s.chips ?? [], s.sweep);
   goban.setBoard(s.board ?? null);
-  table.score(s.pad, s.padAt);
   table.coins(s.coins ?? {});
   clearPins();
+  if (s.score) { // in a corner, or where there's room on the table when the screen is tall
+    const card = scoreCard(s.score, g.scene.teams), at = s.scoreAt ?? (g.seats.length > 4 ? [0, 1.9] : null);
+    if (table.isPortrait() && g.scene.teams) pin(card, table.seatSpot(.75)); // hangs below the name on the left
+    else if (table.isPortrait() && at) pin(card, [at[0], .03, at[1]]);
+    else { card.classList.add('corner'); $('pins').append(card); pinned.add(card); }
+  }
   g.seats.forEach((seat, i) => {
     if (i === g.me) return;
     const tag = pin(el('div', { className: 'seat' }, seat.name), s.spots?.[i] ?? table.seatSpot(place(g)(i)));
     tag.classList.toggle('turn', v.turn === i && !v.result);
-    if (g.scene.tag) tag.append(el('small', {}, ` ${g.scene.tag(v, i)}`));
+    if (g.scene.teams) tag.classList.add((i - g.me) % 2 ? 'theirs' : 'ours');
+    if (g.scene.tag) tag.append(el('small', {}, ` ${g.scene.tag(v, i, g.me)}`));
     if (s.crown === i) tag.append(el('b', { title: 'King' }, ' ♛'));
   });
   return s;
+}
+
+function scoreCard({ title, rows }, teams) {
+  const card = el('div', { className: teams ? 'score teams' : 'score' }, ...(title ? [el('b', {}, title)] : []),
+    ...rows.flatMap(([name, value], i) => [el('span', { className: teams ? i ? 'theirs' : 'ours' : '' }, name), el('span', { className: 'n' }, String(value))]));
+  if (!teams) card.style.gridTemplateColumns = `repeat(${rows.length > 3 ? 4 : 2}, auto)`; // a big table gets two players to a line
+  return card;
 }
 
 const pinned = new Set();
@@ -214,6 +229,7 @@ function drawOptions(g, say) {
     b.dataset.card = c;
     b.onfocus = () => table.liftCards(f => f === c || g.picked.has(f));
     b.onblur = () => table.liftCards(f => g.picked.has(f));
+    b.onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by) table.moveCard(c, g.mine.indexOf(c) + by); };
     return b;
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
@@ -254,6 +270,10 @@ function useCard(card, sure) {
   return false;
 }
 goban.on.point = (at, sure) => useCard(at, sure || game.options.stone === 0);
+table.on.sort = cards => {
+  game.order = [...cards];
+  if (!game.options.coins) drawOptions(game);
+};
 table.on.drop = card => useCard(card, true);
 table.on.tap = (card, pointer, zone) => {
   if (zone === 'me') useCard(card, pointer === 'mouse');
@@ -436,7 +456,6 @@ function catalog(which = null) {
   $('say').textContent = '';
   $('moves').replaceChildren();
   $('acts').replaceChildren();
-  table.score(null);
   table.coins({});
   table.hot([]);
   table.dimCards(() => false);
@@ -581,7 +600,7 @@ $('menu').onclick = () => {
   if (!game.locked && game.view.result && game.view.turn >= 0) return drawResult(game); // the score sheet was dismissed
   sheet(
     el('h2', {}, game.title), el('p', {}, game.about), el('p', { className: 'fine' }, describe(game.id, game.rules)),
-    button('Keep playing', closeSheet, 'main'), button('How to play', () => teach(game.id, game.rules, resume)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
+    button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => teach(game.id, game.rules, resume)), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
 $('back').onclick = () => catalog();

@@ -9,7 +9,7 @@ const putDown = 'Tap the cards you want to put down, and tap again to take one b
 
 // Court Piece and the no-trump games share most steps.
 const trick = ({ king, trump, order, says, strongest, trick, off, offText, offNote, wins, partner, tip }) => [
-  { text: 'Four players make two teams. Your partner sits across from you. Each round, everyone plays one card and the strongest card wins all four. That’s called a trick. The first team to win seven tricks wins the hand.' },
+  { text: 'Four players make two teams. Your partner sits across from you and has a blue dot. Your opponents have a red square. Everyone plays one card, and the strongest card wins all four. That’s called a trick. The first team to win seven tricks wins the round.' },
   pack,
   { text: says, cards: order, order: true },
   { q: 'strongest', text: 'Your turn. Which of these cards is the strongest?', ...strongest },
@@ -20,8 +20,9 @@ const trick = ({ king, trump, order, says, strongest, trick, off, offText, offNo
   { text: offText, cards: off, trump: trump?.suit, note: offNote },
   { q: 'wins', text: trump ? 'Diamonds were played first, and spades are trump. Tap the card that wins.' : 'Diamonds were played first. Tap the card that wins.', trump: trump?.suit, ...wins },
   { q: 'partner', text: 'Hearts were played first. The marked card is your partner’s, and you play last. Which card do you play?', ...partner, why: 'Your partner already wins this trick for your team. Keep the stronger card for later.', hint: 'Your team is already winning. Don’t waste a strong card.' },
-  { text: 'Whoever wins a trick starts the next one. Winning the hand is worth 1 point. Win it 7–0 and it’s worth 2, or 3 if you beat the king’s team.' },
+  { text: 'Whoever wins a trick starts the next one. Winning the round is worth 1 point. Win it 7–0 and it’s worth 2, or 3 if you beat the king’s team.' },
   { text: 'If the king’s team wins, the king stays. If not, the next player becomes king. The first team to reach the target ({target:7}) wins the match.' },
+  { text: 'The score card shows both teams by name: how many of the seven tricks each team has won this round, and its points in the match.' },
   { text: tip },
   { text: touch },
 ];

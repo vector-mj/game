@@ -299,7 +299,7 @@ export function seatSpot(at) { // beside a player's cards, never on top of them
   return [Math.sin(a) * reachX(), .1, Math.cos(a) * (reachZ() - .8) + side * 1.35];
 }
 
-// ---------- brass coins (trump) and the score pad ----------
+// ---------- brass coins (trump) ----------
 export function drawn(w, h, paint) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   paint(c.getContext('2d'), w, h);
@@ -340,33 +340,6 @@ export function coins(spots) { // { suit: [x, y, z] }
 export const coinSpot = suit => [(suit - 1.5) * 1.05, .04, .9];
 export const trumpSpot = () => portrait ? [1.75, .04, -2.5] : [2.9, .04, -2];
 
-const pad = new THREE.Mesh(new THREE.BoxGeometry(1.25, .05, 1), new THREE.MeshStandardMaterial({ roughness: .95 }));
-pad.castShadow = pad.receiveShadow = true;
-pad.visible = false;
-scene.add(pad);
-export function score(lines, at) { // [[name, value], ...] or null to put the pad away; at: [x, z] if not in the usual place
-  pad.visible = !!lines;
-  if (lines) {
-    pad.material.map?.dispose();
-    pad.material.map = drawn(400, 320, (g, w, h) => {
-      g.fillStyle = '#f3ead2'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#9fb6c4'; g.lineWidth = 2;
-      const gap = h / Math.max(4.3, lines.length + .3);
-      for (let y = gap * 1.16; y < h; y += gap) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-      g.fillStyle = '#26304f'; g.font = `italic ${gap * .78}px "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive`;
-      lines.forEach(([name, value], i) => {
-        const y = gap * (i + .97);
-        g.textAlign = 'left'; g.fillText(name, 22, y, 280);
-        g.textAlign = 'right'; g.fillText(value, w - 22, y);
-      });
-    });
-    pad.material.needsUpdate = true;
-    const [x, z] = at ?? (stage === 'board' ? (portrait ? [-1.35, 3.4] : [-2.95, 1.5]) : portrait ? [-1.65, 1.95] : [-2.5, 1.05]);
-    pad.position.set(x, .03, z);
-    pad.rotation.y = .12;
-  }
-  wake();
-}
 
 // ---------- HTML pinned to points on the table, so labels are real text and real buttons ----------
 const pins = new Map();
@@ -467,7 +440,7 @@ const landed = [];
 export const settled = () => new Promise(done => { landed.push(done); wake(); }); // resolves when nothing is moving
 
 // ---------- touch and mouse: your cards can be tapped or dragged onto the table; "hot" zones can be tapped ----------
-export const on = { tap() {}, drop() {}, resize() {} };
+export const on = { tap() {}, drop() {}, sort() {}, resize() {} };
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 let hovered = null, grab = null, hotZones = new Set();
 export const hot = zones => { hotZones = new Set(zones); };
@@ -496,6 +469,7 @@ canvas.addEventListener('pointermove', e => {
   if (grab.b.zone !== 'me') return;
   if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 9) return;
   grab.moved = true;
+  if (e.clientY > innerHeight * .68) moveCard(grab.b.face, slotAt(e)); // the others make room while you drag
   aim(e);
   const sway = Math.max(-.5, Math.min(.5, e.movementX * .03));
   grab.b.held = {
@@ -517,6 +491,19 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 
 const relayout = () => arrange(current);
+const myCards = () => current.find(z => z.id === 'me')?.cards ?? [];
+export function moveCard(face, to) { // change the order of the cards in your hand
+  const mine = myCards(), from = mine.indexOf(face);
+  if (from < 0 || from === to || to < 0 || to >= mine.length) return;
+  mine.splice(to, 0, ...mine.splice(from, 1));
+  relayout();
+  on.sort(mine);
+}
+function slotAt(e) { // the place in your hand closest to the pointer
+  const { length: n } = myCards();
+  const far = i => { const v = mine(i, n).p.project(camera); return Math.hypot((v.x + 1) / 2 * innerWidth - e.clientX, (1 - v.y) / 2 * innerHeight - e.clientY); };
+  return Array.from({ length: n }, (_, i) => i).reduce((a, b) => far(b) < far(a) ? b : a, 0);
+}
 export function setStage(kind) { // 'cards' looks across the table, 'board' looks down at a Go board
   if (stage === kind) return;
   stage = kind;

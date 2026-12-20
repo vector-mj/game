@@ -1,9 +1,10 @@
 // How each game sits on the table: where its cards go, what you can do now, and what to say about it.
-//   draw(v, me, at, names)          -> { mine, zones, pad, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during? }
+//   draw(v, me, at, names)          -> { mine, zones, score, scoreAt?, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during? }
 //   flash(v, prev, names, me)       -> { view, say?, ms } shown briefly before the new view, or null
 //   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, menu? }
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
-//   tag(v, seat)                    -> small text beside a player's name
+//                                      score: { title?, rows: [[name, value]] }
+//   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
 //   pause(v)                        -> how long to wait before the table moves on by itself (when v.turn is -1)
 import * as table from './table.js';
 import { bowlSpot } from './goban.js';
@@ -35,13 +36,16 @@ const hands = (v, me, at, mine, from = 'stock') => v.hands.map((h, s) => ({
   pose: i => s === me ? table.mine(i, mine.length) : table.held(at(s), i, h.length),
 }));
 const deck = (n, x, z, s) => ({ id: 'stock', cards: Array(n).fill(null), pose: i => table.stack(x, z, i, s) });
-const scores = (v, me, names) => names.map((n, s) => [s === me ? 'You' : n, v.score[s]]);
+const scores = (title, v, me, names, value = n => n) => ({ title, rows: names.map((n, s) => [s === me ? 'You' : n, value(v.score[s])]) });
 const held = (v, seat) => v.hands[seat].length;
 
 // ---------- Court Piece and the no-trump games ----------
+const team = (seat, me, names, and = ' and ') => [seat, (seat + 2) % 4].sort((a, b) => (b === me) - (a === me)).map(s => who(s, me, names)).join(and);
 const trick = {
+  teams: true,
+  tag: (v, i, me) => (i - me) % 2 ? 'opponent' : 'partner',
   pause: () => 2800,
-  draw(v, me, at) {
+  draw(v, me, at, names) {
     const mine = [...v.hands[me]].sort(bySuit(tricks.POWER[v.game])), us = me % 2, king = v.phase !== 'draw';
     return {
       mine, stagger: king ? undefined : Math.min(.3, 6 / v.drawn.length), during: king ? '' : 'The first Ace makes the king',
@@ -56,7 +60,7 @@ const trick = {
         ...v.piles.map((p, team) => ({ id: 'pile' + team, cards: p, pose: i => table.won(team === us, i) })),
         deck(v.stock, 0, -.5),
       ],
-      pad: king && [['Us', v.score[us]], ['Them', v.score[1 - us]], ['Tricks', `${v.taken[us]}–${v.taken[1 - us]}`]],
+      score: king && { rows: [me, (me + 1) % 4].map(s => [team(s, me, names, ' & '), `${v.taken[s % 2]} of 7 tricks, ${v.score[s % 2]} point${v.score[s % 2] === 1 ? '' : 's'}`]) },
       coins: v.trump === null ? {} : { [v.trump]: table.trumpSpot() },
       crown: king ? v.caller : null,
     };
@@ -76,11 +80,11 @@ const trick = {
     if (legal[0].t === 'trump') return { say: 'Choose the trump suit', coins: legal };
     return { say: v.trick.length ? 'Your turn' : 'You lead', cards: legal.map(m => m.card), play: card => ({ t: 'play', card }) };
   },
-  result(v, me) {
-    const us = me % 2, won = v.result.team === us, { points } = v.result;
+  result(v, me, names) {
+    const { points } = v.result, us = team(me, me, names), them = team((me + 1) % 4, me, names);
     return {
-      title: v.phase === 'over' ? (won ? 'You won the match' : 'They won the match') : won ? 'Your hand' : 'Their hand',
-      text: `${points === 1 ? 'One point' : `A court! ${points} points`}. The score is ${v.score[us]}–${v.score[1 - us]}.`,
+      title: `${v.result.team === me % 2 ? us : them} won the ${v.phase === 'over' ? 'match' : 'round'}`,
+      text: `${points === 1 ? 'One point' : `Seven tricks to none! ${points} points`}. The score: ${us} ${v.score[me % 2]}, ${them} ${v.score[1 - me % 2]}.`,
     };
   },
 };
@@ -90,9 +94,9 @@ const ginRummy = {
   draw(v, me, at, names) {
     const best = gin.arrange(v.hands[me]), mine = [...best.melds.flat(), ...[...best.dead].sort(byRank)];
     const pile = { id: 'pile', cards: v.pile, from: () => zoneOf(1 - me, me), pose: i => table.faceUp(.8, -.35, i, v.pile[i], big()) };
-    const zones = [pile, deck(v.stock, -.8, -.35, big())];
+    const zones = [pile, deck(v.stock, -.8, -.35, big())], score = scores(`Points, first to ${v.rules.target}`, v, me, names);
     if (!v.result?.shown) {
-      return { mine, zones: [...hands(v, me, at, mine, v.last?.from), ...zones], pad: scores(v, me, names) };
+      return { mine, zones: [...hands(v, me, at, mine, v.last?.from), ...zones], score };
     }
     v.result.shown.forEach(({ melds, dead, laid }, seat) => { // both hands face up, with a gap after each meld
       const groups = [...melds, laid.filter(c => !melds.flat().includes(c)), dead].filter(g => g.length);
@@ -100,7 +104,7 @@ const ginRummy = {
       zones.unshift({ id: 'shown' + seat, cards, from: () => 'hand' + seat,
         pose: i => table.row(slot[i], slot.at(-1) + 1, seat === me ? 3.1 : -2.1, 1.15) });
     });
-    return { mine: [], zones, pad: scores(v, me, names) };
+    return { mine: [], zones, score };
   },
   options(v, me, names) {
     const legal = gin.moves(v, me), top = v.pile.at(-1), take = { t: 'draw', from: 'pile' }, draw = { t: 'draw', from: 'stock' };
@@ -133,7 +137,7 @@ const ginRummy = {
     return {
       title: v.phase === 'over' ? `${name} won the match` : why === 'gin' ? `${name} went gin`
         : why === 'undercut' ? `${name} undercut ${whom(knocker, me, names)}` : `${name} won the hand`,
-      text: `${points} points. The score is ${v.score[me]}–${v.score[1 - me]}.`,
+      text: `${points} points. The score: You ${v.score[me]}, ${names[1 - me]} ${v.score[1 - me]}.`,
     };
   },
 };
@@ -151,7 +155,7 @@ const russianBluff = {
         ...hands(v, me, at, mine, 'stack'),
         { id: 'out', cards: v.out, from: () => 'stack', pose: i => table.stack(x, z, i) },
       ],
-      pad: scores(v, me, names),
+      score: scores(`Rounds won, first to ${v.rules.target}`, v, me, names),
     };
   },
   flash(v, prev, names, me) { // turn the questioned cards over before the stack moves
@@ -201,7 +205,7 @@ const sevenCards = {
           pose: i => i < closed ? table.heap(0, picking || v.phase === 'handover' ? -1.35 : -.5, i, size) : table.row((i - closed) * 1.2, open * 1.2, .5, size * 1.15) },
         ...hands(v, me, at, mine), deck(0, 0, 0),
       ],
-      pad: scores(v, me, names), padAt: tall ? undefined : [-2.9, 2.5], coins: { [v.suit]: [x, .04, z] },
+      score: scores(`Aces drawn, out at ${v.rules.aces}`, v, me, names, n => Math.abs(n)), coins: { [v.suit]: [x, .04, z] },
     };
   },
   flash(v, prev, names, me) {
@@ -248,7 +252,7 @@ const evilSeven = {
         { id: 'pile', cards: v.pile, from: () => zoneOf(v.last?.seat, me), pose: i => table.faceUp(.8, -.35, i, v.pile[i], big()) },
         ...hands(v, me, at, mine, giver), deck(v.stock, -.8, -.35, big()),
       ],
-      pad: scores(v, me, names),
+      score: scores(`Penalty points, ends at ${v.rules.target}`, v, me, names),
       coins: rankOf(v.pile.at(-1)) === 11 ? { [v.suit]: [.8, .04, -1.55] } : {}, // the suit a Jack called for
     };
   },
@@ -311,7 +315,7 @@ const poker = {
         { id: 'muck', cards: v.muck, from: () => zoneOf(v.last?.seat, me), pose: i => table.stack(tall ? .5 : 1.2, tall ? -1.25 : .6, i) },
         deck(v.stock, tall ? -.5 : -1.2, tall ? -1.25 : .6),
       ],
-      pad: [['Pot', money(v.result ? v.result.won.reduce((a, b) => a + b, 0) : total)], ['You', money(v.stacks[me])], ['Blinds', `${money(v.blind / 2)}/${money(v.blind)}`]],
+      score: { title: 'Chips', rows: [['Pot', money(v.result ? v.result.won.reduce((a, b) => a + b, 0) : total)], ['You have', money(v.stacks[me])], ['Blinds', `${money(v.blind / 2)} and ${money(v.blind)}`]] },
       chips: [
         { id: 'pot', at: pot, n: total - v.bets.reduce((a, b) => a + b, 0) },
         ...v.bets.map((n, i) => ({ id: 'bet' + i, at: front(i), n, from: stack(i) })),
@@ -320,7 +324,7 @@ const poker = {
       sweep: winner < 0 ? pot : stack(winner),
       coins: { 4: (([x, z]) => [x, .03, z])(v.dealer === me ? (tall ? [.8, 2.35] : [1.9, 3]) : tall ? [front(v.dealer)[0] + (front(v.dealer)[0] > .1 ? -.5 : .5), front(v.dealer)[1]] : table.toward(at(v.dealer), .7, side(v.dealer) * -.55)) },
       spots: Object.fromEntries(v.stacks.map((_, i) => { const [x, z] = table.toward(at(i), .87); return [i, [x, .1, band(z)]]; })), // names on the card backs
-      padAt: tall ? [-.35, 1.95] : [-2.9, 2.85],
+      scoreAt: [-.35, 1.95],
     };
   },
   options(v, me, names) {
@@ -360,7 +364,7 @@ const goGame = {
     const caught = [v.caught[me], v.caught[1 - me]], mine = go.colorOf(v, me), [x, z] = bowlSpot(false);
     return {
       mine: v.cells.map((_, i) => i), zones: [],
-      pad: [['Captured', ''], ['You', caught[0]], [names[1 - me], caught[1]], ['Komi', v.komi]],
+      score: { title: 'Stones captured', rows: [['You', caught[0]], [names[1 - me], caught[1]], ['White’s bonus', v.komi]] }, scoreAt: [-1.35, 3.4],
       board: { size: v.rules.size, cells: v.cells, last: v.at, owners: v.phase === 'play' ? null : v.owners, dead: v.dead, caught, mine },
       spots: { [1 - me]: table.isPortrait() ? [x + 1.5, .1, z - .75] : [x, .1, z - .95] },
     };
