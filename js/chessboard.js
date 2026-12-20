@@ -187,7 +187,7 @@ canvas.addEventListener('pointerdown', e => {
   if (!can.has(at) || !mine(at)) return;
   drag = { at, x: 0, z: 0, sx: e.clientX, sy: e.clientY, moved: false };
   canvas.setPointerCapture(e.pointerId);
-  on.point(at, true);
+  if (at !== picked) on.point(at, true);
 });
 canvas.addEventListener('pointermove', e => {
   if (!can || !spec) return;

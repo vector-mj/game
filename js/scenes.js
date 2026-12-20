@@ -1,7 +1,7 @@
 // How each game sits on the table: where its cards go, what you can do now, and what to say about it.
 //   draw(v, me, at, names)          -> { mine, zones, score, scoreAt?, coins?, crown?, chips?, sweep?, board?, spots?, stagger?, during?, clock? }
 //   flash(v, prev, names, me)       -> { view, say?, ms } shown briefly before the new view, or null
-//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, menu?, paper? }
+//   options(v, me, names, picked)   -> { say, cards?, play?(card), toggle?, taps?, buttons?, coins?, slider?, label?(card), stone?, now?, to?, menu?, paper? }
 //   result(v, me, names)            -> { title, text, watch? }, or null to carry on without stopping
 //                                      score: { title?, rows: [[name, value, mark?]], turn? }
 //   tag(v, seat, me)                -> small text beside a player's name. teams: partners sit opposite each other
@@ -22,6 +22,7 @@ import * as holdem from './games/poker.js';
 import * as go from './games/go.js';
 import * as othello from './games/othello.js';
 import * as chess from './games/chess.js';
+import * as backgammon from './games/backgammon.js';
 
 const { suitOf, rankOf } = tricks;
 export const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
@@ -490,6 +491,53 @@ const chessGame = {
   },
 };
 
+// ---------- Backgammon ----------
+const spot = p => p === 25 ? 'the bar' : `point ${p}`, plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const backgammonGame = {
+  board: true,
+  think: 550,
+  pause: () => 1700,
+  tag: (v, i) => `${i ? 'black' : 'white'}, ${backgammon.pips(v.men[i])} steps`,
+  draw(v, me, at, names) {
+    const [mine, theirs] = backgammon.boardOf(v, me), { cube, dice, unused } = v, left = [...unused], goal = v.rules.target;
+    const all = dice ? backgammon.fan(dice) : [], used = all.map(n => { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); return i < 0; });
+    const moved = v.mover === me ? [] : (v.trail ?? []).map(([, to]) => to).filter((to, i) => to > 0 && !v.trail.slice(i + 1).some(([from]) => from === to));
+    return {
+      mine: [...mine.keys()], zones: [],
+      board: {
+        men: [mine, theirs], white: me === 0, dice: dice && { all, used, mine: v.mover === me, id: v.rolls }, marks: [...new Set(moved)].map(p => 25 - p),
+        cube: v.rules.cube === 'on' && goal > 1 && { value: v.phase === 'answer' ? cube.value * 2 : cube.value, at: cube.owner === null ? 0 : cube.owner === me ? 1 : -1 },
+      },
+      score: { title: goal > 1 ? `First to ${goal}` : 'Steps to go', rows: [me, 1 - me].map(i => [i === me ? 'You' : names[i], goal > 1 ? v.score[i] : backgammon.pips(v.men[i])]) }, scoreAt: [0, 3.35],
+      spots: { [1 - me]: table.isPortrait() ? [0, .1, -2.85] : [-3.25, .1, -1.5] },
+    };
+  },
+  options(v, me, names, picked) {
+    const other = names[1 - me], l = v.last, rolled = v.dice && (v.dice[0] === v.dice[1] ? `double ${v.dice[0]}` : v.dice.join(' and ')), stake = v.cube.value, n = plural(stake, 'point');
+    if (v.phase === 'stuck') return { say: `${v.mover === me ? 'You' : other} rolled ${rolled}, but can’t move` };
+    if (v.turn !== me) return { say: v.phase === 'answer' ? `${other} is thinking about your offer` : v.phase === 'roll' ? `${other}’s turn` : `${other} rolled ${rolled}` };
+    if (v.phase === 'answer') return { say: `${other} wants to double. Play on for ${stake * 2} points?`, menu: resign, buttons: [{ label: 'Take it', move: { t: 'take' } }, { label: `Give up ${n}`, move: { t: 'drop' } }] };
+    if (v.phase === 'roll') {
+      const did = l.t === 'take' ? `${other} takes it. ` : l.t === 'stuck' && l.seat !== me ? `${other} couldn’t move. ` : '';
+      return { say: `${did}Your turn`, menu: resign, stone: 0, cards: ['roll'], play: () => ({ t: 'roll' }), buttons: [{ label: 'Roll the dice', move: { t: 'roll' } }, ...(backgammon.mayDouble(v, me) ? [{ label: `Double to ${stake * 2}`, move: { t: 'double' } }] : [])] };
+    }
+    const ways = backgammon.routes(backgammon.boardOf(v, me), v.unused), from = [...picked][0], to = Object.keys(ways[from] ?? {}).map(Number), from0 = Object.keys(ways).map(Number), began = v.unused.length < backgammon.fan(v.dice).length;
+    return {
+      say: !from0.length ? 'Done, or play it differently?' : l.t === 'start' ? `You start, with ${rolled}` : v.men[me][25] ? `You rolled ${rolled}. Come in from the bar` : `You rolled ${rolled}`, menu: resign, stone: 0, to,
+      cards: [...new Set([...from0, ...to])],
+      play: at => to.includes(at) ? { t: 'move', from, to: at } : null,
+      label: p => to.includes(p) ? p ? `Move to ${spot(p)}` : 'Take it off the board' : p === from ? 'Put it back' : `Pick a checker on ${spot(p)}`,
+      buttons: [...(from0.length ? [] : [{ label: 'Done', move: { t: 'done' } }]), ...(began ? [{ label: 'Undo', move: { t: 'undo' } }] : [])],
+    };
+  },
+  result(v, me, names) {
+    const { winner, why, times, points } = v.result, over = v.phase === 'over', [w, l] = [winner, 1 - winner].map(i => who(i, me, names)), had = l === 'You' ? 'You hadn’t' : `${l} hadn’t`;
+    if (why === 'resign') return { title: `${w} won`, text: `${l} resigned.` };
+    const how = why === 'drop' ? `${l} turned down the double.` : times === 1 ? `${w} took the last checker off first.` : times === 2 ? `A gammon counts double: ${had} taken any checker off.` : `A backgammon counts three times: ${had} taken any checker off, and still had one far behind.`;
+    return { title: over && v.rules.target > 1 ? `${w} won the match` : `${w} won`, text: v.rules.target === 1 ? how : `${how} ${w} got ${plural(points, 'point')}. ${over ? 'Final score' : 'The score'}: ${v.score[me]} to ${v.score[1 - me]}.${!over && v.crawford === 'now' ? ' Nobody may double in the next game, because someone needs only one more point.' : ''}` };
+  },
+};
+
 // ---------- Spy ----------
 const spyGame = {
   think: 15000, // someone who dropped out has this long to come back before their vote is left blank
@@ -529,4 +577,4 @@ const spyGame = {
   },
 };
 
-export const scenes = { chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };
+export const scenes = { backgammon: backgammonGame, chess: chessGame, spy: spyGame, ticTacToe, othello: othelloGame, trick, ginRummy, russianBluff, sevenCards, evilSeven, poker, go: goGame };

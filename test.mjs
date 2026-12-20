@@ -12,6 +12,8 @@ import * as Tic from './js/games/tictactoe.js';
 import * as Spy from './js/games/spy.js';
 import * as Chess from './js/games/chess.js';
 import { think as chessThink } from './js/games/chess-bot.js';
+import * as Gammon from './js/games/backgammon.js';
+import * as Dice from './js/games/backgammon-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 
@@ -439,10 +441,75 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(points >= 3, `normal scored only ${points} of 4 against easy`);
   console.log(`chess: rules ok; normal scored ${points}/4 against easy`);
 }
+// Backgammon: two ways of finding all moves agree, hitting odds match the well-known table, and every way to score and double.
+{
+  const { lay, START } = Gammon, die = () => 1 + Math.floor(Math.random() * 6), put = (mine, theirs, dice, more, rules) => Object.assign(Gammon.start(Gammon.setup('backgammon', undefined, 2, { target: 5, ...rules }), [mine, theirs], dice), more);
+  const ends = (b, dice, out = new Set()) => { const next = Gammon.steps(b, dice); if (!next.length || b[0][0] === 15) out.add(b[0][0] === 15 ? 'won' : String(b)); else for (const [f, t, d] of next) { const left = [...dice]; left.splice(left.indexOf(d), 1); ends(Gammon.step(b, f, t), left, out); } return out; };
+  for (let n = 0, b = [START(), START()]; n < 1500; n++) {
+    const dice = Dice.fan([die(), die()]), fast = Dice.plays(b, dice), some = fast[Math.random() * fast.length | 0] ?? b;
+    if (dice.length < 4 || n % 10 === 0) { const slow = ends(b, dice), quick = new Set(fast.length ? fast.map(p => p[0][0] === 15 ? 'won' : String(p.slice(0, 2))) : [String(b)]); assert.deepEqual(slow.has('won') ? 'won' : [...slow].sort(), quick.has('won') ? 'won' : [...quick].sort()); }
+    b = some[0][0] === 15 ? [START(), START()] : [some[1], some[0]];
+  }
+  const hit = far => { let n = 0; for (let a = 1; a < 7; a++) for (let c = 1; c < 7; c++) n += Dice.plays([lay([24, 1]), lay([1 + far, 1])], Dice.fan([a, c])).some(p => p[1][25]); return n; };
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 20].map(hit), [11, 12, 14, 15, 15, 17, 6, 6, 5, 3, 2, 3, 1, 1, 1]);
+  const all = (mine, theirs, dice) => Gammon.steps([lay(...mine), lay(...theirs)], dice).map(s => s.join('-')).sort();
+  assert.deepEqual(all([[10, 1]], [[25 - 4, 2], [25 - 1, 2]], [6, 3]), ['10-7-3']); // both dice can't be used together here, 6 lands on a block
+  assert.deepEqual(all([[10, 1]], [[25 - 1, 2]], [6, 3]), ['10-4-6']); // either die fits but not both: the bigger one
+  assert.deepEqual(all([[25, 1], [6, 2]], [[6, 2]], [6, 2]), ['25-23-2']); // the bar comes first, and 6 is blocked
+  assert.deepEqual(all([[5, 1], [3, 1]], [[1, 1]], [6]), ['5-0-6']);
+  assert.deepEqual(all([[7, 1], [3, 1]], [[1, 1]], [4]), ['7-3-4']); // not everyone is home
+  const two = Gammon.routes([lay([13, 1]), lay([25 - 10, 1])], [3, 1]); assert.deepEqual(Object.keys(two[13]), ['10', '12']); // going on to 9 hits or not, depending on the way: choose step by step
+  for (let n = 0; n < 200; n++) { const s = Gammon.setup('backgammon'); assert(s.dice[0] !== s.dice[1] && (s.dice[0] > s.dice[1]) === (s.turn === 0)); }
+
+  const finish = (theirs, more, rules) => { const s = put(lay([1, 1]), theirs, [2, 1], more, rules); return Gammon.apply(s, 0, { t: 'move', from: 1, to: 0 }); };
+  for (const [theirs, times] of [[lay([1, 14]), 1], [lay([6, 15]), 2], [lay([6, 14], [19, 1]), 3], [lay([6, 14], [25, 1]), 3], [lay([6, 14], [18, 1]), 2]]) { const s = finish(theirs); assert.deepEqual([s.result.times, s.score[0], s.phase], [times, times, 'handover']); }
+  assert.deepEqual(finish(lay([6, 15]), { cube: { value: 4, owner: 0 } }).phase, 'over');
+  const s = put(START(), START(), null);
+  for (const m of [null, {}, { t: 'move', from: 13, to: 7 }, { t: 'take' }, { t: 'done' }, { t: 'next' }, { t: 'undo' }]) assert.throws(() => Gammon.apply(s, 0, m), /illegal/);
+  assert(Gammon.mayDouble(s, 0) && !Gammon.legal(s, 1, { t: 'double' }));
+  Gammon.apply(s, 0, { t: 'double' });
+  assert(!Gammon.legal(s, 0, { t: 'roll' }) && !Gammon.legal(s, 0, { t: 'take' }));
+  Gammon.apply(s, 1, { t: 'take' });
+  assert(s.turn === 0 && s.cube.value === 2 && s.cube.owner === 1 && !Gammon.mayDouble(s, 0));
+  Object.assign(s, { turn: 1, mover: 1 });
+  Gammon.apply(s, 1, { t: 'double' });
+  Gammon.apply(s, 0, { t: 'drop' });
+  assert.deepEqual([s.score, s.result.why, s.phase], [[0, 2], 'drop', 'handover']);
+  const last = finish(lay([1, 14]), { score: [3, 0] }); // 4 of 5: one game without doubling, and then it's allowed again
+  assert.equal(last.crawford, 'now');
+  Gammon.apply(last, 1, { t: 'next' });
+  assert(last.round === 2 && !Gammon.mayDouble(Object.assign(last, { phase: 'roll', turn: 1 }), 1));
+  const after = Gammon.apply(Gammon.start(last, [lay([6, 15]), lay([1, 1])], [2, 1], 1), 1, { t: 'move', from: 1, to: 0 });
+  assert(after.crawford === 'after' && after.score[1] === 2);
+  Gammon.apply(after, 0, { t: 'next' });
+  assert(Gammon.mayDouble(Object.assign(after, { phase: 'roll', turn: 1 }), 1) && !Gammon.mayDouble(Object.assign(after, { turn: 0 }), 0));
+  assert(!Gammon.mayDouble(put(START(), START(), null, {}, { target: 1 }), 0) && !Gammon.mayDouble(put(START(), START(), null, {}, { cube: 'off' }), 0));
+  const back = put(START(), START(), [3, 1]);
+  for (const m of [{ from: 8, to: 5 }, { from: 6, to: 5 }]) Gammon.apply(back, 0, { t: 'move', ...m });
+  assert(!('next' in Gammon.view({ ...back, next: [[1, 1]] })));
+  Gammon.apply(back, 0, { t: 'undo' });
+  assert(String(back.men[0]) === String(START()) && back.unused.length === 2 && !Gammon.legal(back, 0, { t: 'done' }));
+
+  const start = Dice.soon([START(), START()]);
+  assert(Math.abs(start[0] - .525) < .03 && Math.abs(start[1] - .15) < .04, `the first roll is worth ${start}`); // known from long studies
+  let sum = 0, games = 0, doubles = 0;
+  while (games < 120) { // whole matches through the real rules
+    const s = Gammon.setup('backgammon', undefined, 2, { target: 5 });
+    for (let i = 0; s.phase !== 'over'; i++) {
+      const quiet = s.phase === 'handover' || s.phase === 'stuck', m = quiet ? { t: 'next' } : Gammon.bot({ ...Gammon.view(s), rules: { ...s.rules, level: s.turn ? 'easy' : 'normal' } }, s.turn);
+      Gammon.apply(s, s.turn, m);
+      doubles += m.t === 'take';
+      if (s.phase === 'handover' || s.phase === 'over') { games++; sum += s.result.winner ? -s.result.points : s.result.points; }
+      assert(i < 5000 && s.men.every(men => men.reduce((a, b) => a + b) === 15 && men.every(n => n >= 0)));
+    }
+  }
+  assert(sum > 0 && doubles > 5, `normal: ${sum} points ahead of easy, ${doubles} doubles`);
+  console.log(`backgammon: rules ok; first roll wins ${(start[0] * 100).toFixed(1)}%; normal won ${sum} points more than easy in ${games} games`);
+}
 // The lessons: play each one from start to end. Every move must be allowed, the wanted move must count and others must not,
 // what the text claims must be true, and going back must give the same position.
 {
-  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic, chess: Chess, 'chess+': Chess };
+  const engines = { gin: Gin, bluff: Bluff, seven: Liar, evil7: Evil, holdem: Poker, go: Go, othello: Othello, tictactoe: Tic, chess: Chess, 'chess+': Chess, backgammon: Gammon, 'backgammon+': Gammon };
   const settings = { target: 7, aces: 3, style: 'classic' }, plain = s => JSON.stringify(s, (k, v) => k === 'dead' || k === 'lead' ? undefined : v);
   let taught = 0, wrong = 0;
   for (const key of [...Object.keys(T.POWER), ...Object.keys(engines)]) {
@@ -469,6 +536,18 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
         const { rated } = chessThink({ board: s.board, ms: 1e5, depth: s.board.cells.every(p => p % 6 < 2 && p % 6 > -2) ? 12 : s.board.cells.filter(Boolean).length < 9 ? 6 : 4, rate: true }), move = step.want.from + step.want.to * 64 + (step.want.promo ?? 0) * 4096;
         const value = rated.find(r => r[0] === move)[1], next = rated.find(r => r[0] !== move)?.[1] ?? -Infinity;
         assert(value > rated[0][1] - 60 && (step.best !== 'only' || value > next), `${about}worth ${value}, the best is ${rated[0]}`);
+      }
+      if (id === 'backgammon') {
+        assert(s.men.every(men => men[0] >= 0) && s.men[0].every((n, p) => !n || p < 1 || p > 24 || !s.men[1][25 - p]), about + 'both on one point');
+        if (step.want.t === 'double' && s.men[1][0] === 14) assert.equal([1, 2, 3, 4, 5, 6].flatMap(a => [1, 2, 3, 4, 5, 6].map(c => Dice.plays(Gammon.boardOf(s, 0), Dice.fan([a, c])).some(p => p[0][0] === 15))).filter(Boolean).length, 19);
+        if (step.best && step.want.t !== 'move') {
+          const mover = s.phase === 'roll' ? 0 : 1, chance = Dice.soon(Gammon.boardOf(s, mover)), say = Dice.cube(s, mover, chance);
+          assert({ double: say.double, roll: !say.double, take: say.take, drop: !say.take }[step.want.t], `${about}${JSON.stringify(say)}, ${chance}`);
+        } else if (step.best) { // the best way to go on after this move, against the best way without it
+          const b = Gammon.boardOf(s, 0), left = [...s.unused], after = Gammon.routes(b, left)[step.want.from][step.want.to].reduce((b, [from, to, die]) => { left.splice(left.indexOf(die), 1); return Gammon.step(b, from, to); }, b);
+          const key = p => String(p.slice(0, 2)), mine = new Set(left.length ? Dice.plays(after, left).map(key) : [key(after)]), all = Dice.rate(b, s.unused, 12), worth = all.find(([, p]) => mine.has(key(p)))[0], next = all.find(([, p]) => !mine.has(key(p)))?.[0] ?? -9;
+          assert(worth > next - (step.best === 'only' ? 0 : .06), `${about}worth ${worth}, without it ${next}`);
+        }
       }
       const tries = engine.moves?.(s, 0) ?? (id === 'chess' ? Chess.movesFrom(s.board) : [{ t: 'fold' }, { t: 'check' }, { t: 'call' }, { t: 'raise', to: 900 }, { t: 'believe' }, { t: 'doubt' }, { t: 'accept' }, { t: 'pass' }, { t: 'resign' }, { t: 'put', cards: [s.hands?.[0]?.at(-1)], rank: 6 }].filter(m => engine.legal(s, 0, m)));
       wrong += tries.filter(m => !Lessons.isRight(step, m)).length;

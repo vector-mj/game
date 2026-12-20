@@ -11,12 +11,14 @@ import * as othello from './games/othello.js';
 import * as tictactoe from './games/tictactoe.js';
 import * as spy from './games/spy.js';
 import * as chess from './games/chess.js';
+import * as backgammon from './games/backgammon.js';
 import { scenes, cardName, SUITS } from './scenes.js';
 import { lessonFor, hasMore, position, isRight, others, yours } from './lessons.js';
 import { setChips } from './chips.js';
 import { goBoard, othelloBoard, on as boards } from './goban.js';
 import { paper, icon, MARKS } from './paper.js';
 import { chessBoard } from './chessboard.js';
+import { backgammonBoard } from './backgammonboard.js';
 
 // A setting: [label, choices, usual choice, how to write one, when it applies, which choices fit the settings above it]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -45,6 +47,11 @@ const GAMES = {
   holdem: { title: 'Texas Hold’em', about: 'No limit. Win every chip at the table.', group: 'holdem', engine: poker, scene: scenes.poker, settings: {
     players: seatsFor(2, 8, 6), chips: ['Chips each', [500, 1000, 2000, 5000, 10000], 1000, n => n.toLocaleString('en')],
     blind: ['Blinds', [10, 20, 50, 100], 20, n => `${n / 2} and ${n}`], rise: ['Blinds double', [0, 5, 10, 20], 10, n => n ? `Every ${n} hands` : 'Never'],
+  } },
+  backgammon: { title: 'Backgammon', seats: 2, about: 'Race home, and hit on the way.', group: 'backgammon', engine: backgammon, scene: scenes.backgammon, settings: {
+    level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' })[x]],
+    target: ['First to', [1, 3, 5, 7], 3, x => x === 1 ? '1 point' : `${x} points`],
+    cube: ['Doubling', ['on', 'off'], 'on', x => ({ on: 'Allowed', off: 'Off' })[x], r => r.target > 1],
   } },
   go: { title: 'Go', seats: 2, about: 'Surround more of the board.', group: 'go', engine: go, scene: scenes.go, settings: {
     size: ['Board', [9, 13, 19], 9, n => `${n} × ${n}`], level: ['Computer plays', ['easy', 'normal', 'hard'], 'normal', x => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard, thinks longer' })[x]],
@@ -76,8 +83,8 @@ const GAMES = {
     'The players win if every spy gets more votes than anyone else. The spies win if one of them guesses the word, or if they aren’t all found.',
   ] },
 };
-const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, chess: chessBoard };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about], spy: [GAMES.spy.title, GAMES.spy.about] };
+const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, chess: chessBoard, backgammon: backgammonBoard };
+const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], backgammon: [GAMES.backgammon.title, GAMES.backgammon.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], tictactoe: [GAMES.tictactoe.title, GAMES.tictactoe.about], spy: [GAMES.spy.title, GAMES.spy.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -300,7 +307,7 @@ function drawOptions(g, say) {
   });
   $('moves').replaceChildren(...cardButtons, ...acts.filter(a => a[0]).map(a => a[1]));
   $('acts').replaceChildren(...(o.paper ? [button(o.paper.label, () => drawPaper(g))] : []), ...acts.filter(a => !a[0]).map(a => a[1]), ...(o.slider ? amount(o.slider) : []));
-  for (const [id, b] of Object.entries(BOARDS)) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0]);
+  for (const [id, b] of Object.entries(BOARDS)) b.aim(o.stone === undefined || g.id !== id ? null : cards, o.stone, [...g.picked][0], o.to);
   if (focused) $('moves').querySelector(`[data-card="${focused}"]`)?.focus();
   $('say').textContent = say ?? o.say ?? '';
   if (o.coins) {
@@ -348,8 +355,9 @@ function useCard(card, sure) {
   } else {
     const move = o.play(card);
     if (move && (sure || g.picked.has(card))) return play(move);
+    const again = g.picked.has(card); // the same one again puts it back
     g.picked.clear();
-    g.picked.add(card);
+    if (!again) g.picked.add(card);
   }
   drawOptions(g);
   return false;
@@ -567,7 +575,7 @@ function catalog(which = null) {
 function drawFront() {
   const tall = table.isPortrait(), size = tall ? .74 : 1, k = size / 1.6, scale = tall ? .25 : .32, cols = tall ? 2 : 4;
   const spots = Object.fromEntries(Object.keys(GROUPS).map((id, i) => [id, [(i % cols - (cols - 1) / 2) * (tall ? innerWidth / innerHeight * 5.44 : 2.25), (i / cols | 0) * (tall ? 2.14 : 3.5) - (tall ? 3.1 : 1.8)]]));
-  const { cards: [cx, cz], holdem: [px, pz], go: [gx, gz], othello: [ox, oz], tictactoe: [tx, tz], spy: [sx, sz], chess: [hx, hz] } = spots;
+  const { cards: [cx, cz], holdem: [px, pz], go: [gx, gz], othello: [ox, oz], tictactoe: [tx, tz], spy: [sx, sz], chess: [hx, hz], backgammon: [bx, bz] } = spots;
   table.arrange([
     { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
     { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
@@ -583,6 +591,7 @@ function drawFront() {
   [[4, 2], [4, 3], [5, 3], [2, 4], [4, 4], [3, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 2; });
   othelloBoard.setBoard({ size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
   paper.setBoard({ size: 3, cells: [1, 0, 2, 0, 1, 2, 2, 0, 1], last: -1, line: [0, 4, 8], round: 1, at: [tx, tz + .05], scale });
+  backgammonBoard.setBoard({ men: [backgammon.lay([24, 2], [13, 4], [8, 3], [6, 4], [5, 2]), backgammon.START()], white: true, at: [bx, bz + .05], scale });
   chessBoard.setBoard({ cells: chess.read('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R').cells, check: -1, mine: 1, at: [hx, hz + .05], scale });
   Object.entries(GROUPS).forEach(([id, [title, about]]) => {
     const b = pin(button('', () => id === 'cards' ? catalog('cards') : choose(id), 'pick big'), [spots[id][0], 0, spots[id][1] + (tall ? .42 : .3)]);

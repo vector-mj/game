@@ -95,6 +95,7 @@
   #coach b { flex: 1; font-weight: 600; color: #2f7a3d; }
   #coach.beside .main, #coach.beside b { flex: 1 0 100%; }
   #coach:not([hidden]) ~ #bar { display: none; }
+  @media (max-height: 420px) { #coach.beside { padding: 12px 14px; } #coach.beside p { font-size: 15px; line-height: 1.32; } #coach.beside div { margin-top: 8px; } }
   @media (max-aspect-ratio: 4/5) { /* little room: the score card shows only when the coach talks about it */
     #coach:not([hidden]) ~ #pins .score:not(.glow) { display: none; }
     #coach:not([hidden]) ~ #pins:has(.teams) ~ #tray #say { visibility: hidden; }

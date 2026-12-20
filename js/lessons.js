@@ -10,6 +10,7 @@
 import { POWER, rankOf, same } from './games/tricks.js';
 import { flips, places, colorOf } from './games/othello.js';
 import { start as chessFrom, squareAt, NAMES as MEN } from './games/chess.js';
+import { start as backgammonFrom, lay as put15, START, pips } from './games/backgammon.js';
 
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const NAMES = { A: 'Ace', J: 'Jack', Q: 'Queen', K: 'King' }, SUITS = { S: 'spades', H: 'hearts', C: 'clubs', D: 'diamonds' };
@@ -278,7 +279,71 @@ const chessMore = {
   ],
 };
 
-const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe, chess, 'chess+': chessMore };
+// ---------- backgammon ----------
+const go1 = (from, to) => ({ t: 'move', from, to }), done = { t: 'done' }, roll = { t: 'roll' }, rolls = (...dice) => s => { s.next = [dice]; return roll; };
+const board = (mine, theirs, dice, more) => s => Object.assign(backgammonFrom(s, [mine, theirs].map(x => x ? put15(...x) : START()), dice), more);
+const asked = (mine, theirs, more) => s => Object.assign(backgammonFrom(s, [put15(...mine), put15(...theirs)], null, 1), { phase: 'answer', turn: 0 }, more); // Emma just doubled
+const past = s => s.men[0].findLastIndex(n => n) + s.men[1].findLastIndex(n => n) < 25; // nobody can hit any more
+const backgammon = {
+  players: 2, rules: { level: 'easy', target: 3, cube: 'on' }, steps: [
+    { text: 'You’re white. Your checkers travel from high numbers to low: from point 24 all the way round to your home, points 1 to 6, and then off the board. Emma’s go the other way. First to take all 15 off wins.', set: board(null, null, [3, 1]) },
+    { text: 'You rolled 3 and 1. Each die is a move of its own. Start with the 3: tap a checker on point 8, then tap point 5. You can also drag it.', want: go1(8, 5), hint: 'Your checkers are the white ones. Move one from point 8 to point 5.' },
+    { text: 'Now the 1: move a checker from 6 to 5. Two or more of your checkers on a point make it yours. They’re safe there, and Emma can’t land on it.', want: go1(6, 5), hint: 'Move one checker from point 6 to point 5.' },
+    { text: 'Both dice are used. You can still take your moves back with Undo. But this is a great start, so press Done.', want: done, hint: 'Press Done.' },
+    { auto: [[1, rolls(6, 2)], [1, go1(24, 18)], [1, go1(13, 11)], [1, done]], text: 'Emma left some checkers on their own. A single checker is called a blot, and it can be hit. Your turn: roll the dice.', want: roll, rig: s => { s.next = [[6, 1]]; }, hint: 'Press “Roll the dice”, or tap the board.' },
+    { text: '6 and 1! Emma has a blot on your point 7. Land on it with a checker from 13.', want: go1(13, 7), hint: 'That’s 6 steps: from point 13 to point 7.', expect: s => s.men[1][18] === 1 },
+    { text: 'Hit! Her checker goes to the bar in the middle, and has to start all over. Now your own checker is alone there. Cover it with the 1, from 8.', want: go1(8, 7), hint: 'Move a checker from point 8 to point 7.', expect: s => s.men[1][25] === 1 },
+    { text: 'Press Done. Emma has to bring that checker back in through your home before she may move anything else.', want: done, hint: 'Press Done.' },
+    { auto: [[1, rolls(6, 5)], [-1, { t: 'next' }]], text: 'She rolled 6 and 5, but points 6 and 5 are yours. So there was no way in, and she missed her turn. That’s why points in your home are so valuable.', expect: s => s.turn === 0 && s.men[1][25] === 1 },
+    { text: 'This time you were hit. Your checker comes back in on Emma’s side: a 6 means point 19, a 3 means point 22. She holds 19. So tap your checker on the bar, then point 22.', want: go1(25, 22), hint: 'Tap the white checker on the bar in the middle, then point 22 at the top.', set: board([[25, 1], [24, 1], [13, 5], [8, 3], [6, 5]], null, [6, 3]) },
+    { text: 'One checker may use both dice, if it can land in between. 6 and 5 are just enough to bring one from 24 to safety on 13. Tap it, then tap 13.', want: go1(24, 13), hint: 'Do it in one go: tap a checker on 24, then 13.', set: board(null, null, [6, 5]) },
+    { text: 'A double! The same number twice counts four times, so you have four 3s. Start by moving a checker from 8 to 5.', want: go1(8, 5), hint: 'Move one checker from point 8 to point 5.', set: board(null, null, [3, 3]) },
+    { text: 'And a second one, so that the point is yours.', want: go1(8, 5), hint: 'Again from point 8 to point 5.' },
+    { text: 'Two 3s left. Make another point in your home: move two checkers from 6 to 3, one after the other.', want: go1(6, 3), hint: 'Move a checker from point 6 to point 3.' },
+    { text: 'One more.', want: go1(6, 3), hint: 'Again from point 6 to point 3.' },
+    { text: 'The end of the race. All your checkers are home, so now you may take them off: that’s bearing off. A 6 takes one off point 6. Tap it, then the tray on the right.', want: go1(6, 0), hint: 'Tap a checker on point 6, then the dark tray at the bottom right.', set: board([[6, 2], [5, 3], [4, 3], [3, 3], [2, 2], [1, 2]], [[6, 5], [5, 4], [4, 3], [3, 3]], [6, 3]) },
+    { text: 'And the 3 takes one off point 3. You may also move inside your home, but taking one off is faster.', want: go1(3, 0), hint: 'Tap a checker on point 3, then the tray.' },
+    { text: 'A bit later, you rolled 6 and 4. The 4 takes one off point 4.', want: go1(4, 0), hint: 'Tap a checker on point 4, then the tray.', set: board([[4, 3], [3, 2], [2, 2]], [[6, 3], [5, 3], [4, 3], [3, 3]], [6, 4]) },
+    { text: 'You have nothing on point 6 or 5. If a number is too high for all your checkers, it takes off the one furthest back. So the 6 takes another one off point 4.', want: go1(4, 0), hint: 'Tap a checker on point 4, then the tray.' },
+    { text: 'Only two left, and you rolled 5 and 2. Take the first one off.', want: go1(2, 0), hint: 'Start with the checker on point 2.', set: board([[2, 1], [1, 1]], [[6, 5], [5, 4], [4, 3], [3, 3]], [5, 2]) },
+    { text: 'And the last one!', want: go1(1, 0), hint: 'Tap the checker on point 1, then the tray.' },
+    { text: 'You won! Emma hadn’t taken off a single checker, so it’s a gammon and counts double. With one still on the bar or in your home, it would even count three times.', expect: s => s.result.winner === 0 && s.result.times === 2 && s.score[0] === 2 },
+    { text: 'Before you roll, you may offer to double: then the game counts for twice the points. You have fewer steps to go, so you’re ahead. Press Double.', want: { t: 'double' }, best: 'double', hint: 'Press “Double to 2”.', set: board([[10, 2], [8, 3], [6, 4], [5, 3], [4, 2], [1, 1]], [[13, 2], [9, 2], [8, 3], [6, 4], [5, 2], [4, 1], [3, 1]], null) },
+    { auto: [[1, { t: 'take' }]], text: 'Emma could have given up 1 point, but she plays on for 2. The cube shows it. It’s on her side now, so only she may double the next time.', expect: s => s.cube.value === 2 && s.cube.owner === 1 },
+    { text: 'Now Emma doubles, and you’re far behind. Say yes only if you can still win at least one game in four. Here you can’t, so give up the point.', want: { t: 'drop' }, best: 'drop', hint: 'Press “Give up 1 point”. Playing on would cost you 2 nearly every time.', set: asked([[13, 3], [10, 2], [8, 3], [6, 4], [5, 2], [4, 1]], [[9, 1], [7, 2], [6, 4], [5, 4], [4, 2], [3, 2]]) },
+    { text: 'That cost 1 point instead of 2. The first to {target} points wins the match. When someone needs only one more, one game is played without doubling.', expect: s => s.result.points === 1 && s.score[1] === 1 },
+  ],
+};
+const backgammonMore = {
+  players: 2, rules: { level: 'easy', target: 7, cube: 'on' }, steps: [
+    { text: 'Good players fight for points in their home, because each one blocks and traps. With 4 and 2 you can make your point 4 right away. Start with the checker on 8.', want: go1(8, 4), best: true, hint: 'From 8 to 4. The other one will come from 6.', set: board(null, null, [4, 2]) },
+    { text: 'And the second one, from 6.', want: go1(6, 4), best: 'only', hint: 'From 6 to 4.' },
+    { text: 'Even better is hitting and making a point at the same time. Emma has a blot on your point 5. Put two checkers on it, first the one from 8.', want: go1(8, 5), best: 'only', hint: 'From 8 to 5, hitting her checker.', set: board(null, [[24, 1], [20, 1], [13, 4], [9, 1], [8, 3], [6, 5]], [3, 1]) },
+    { text: 'Now the one from 6. She’s on the bar, and you have one more point that she can’t enter on.', want: go1(6, 5), best: 'only', hint: 'From 6 to 5.' },
+    { text: 'Points in a row make a wall, called a prime. Nobody can jump over six in a row! You hold 4 to 8, so point 9 completes it, and Emma’s last two checkers are locked in. First the one from 13.', want: go1(13, 9), best: true, hint: 'From 13 to 9.', set: board([[13, 1], [10, 1], [8, 3], [7, 2], [6, 2], [5, 2], [4, 2], [2, 2]], [[24, 1], [22, 1], [13, 4], [8, 3], [6, 4], [5, 2]], [4, 1]) },
+    { text: 'And the one from 10.', want: go1(10, 9), best: true, hint: 'From 10 to 9.' },
+    { text: 'You need a safe place on Emma’s side too: a point there is called an anchor. With one, she can never lock you in, and you can always come in from the bar. Make one on 20: first from 24.', want: go1(24, 20), best: 'only', hint: 'From 24 to 20.', set: board([[24, 1], [23, 1], [13, 4], [8, 3], [6, 4], [4, 2]], [[24, 1], [13, 3], [8, 4], [6, 4], [4, 2], [3, 1]], [4, 3]) },
+    { text: 'And from 23.', want: go1(23, 20), best: 'only', hint: 'From 23 to 20.' },
+    { text: 'How risky is a blot? There are 36 possible rolls. From 1 to 6 steps away, 11 to 17 of them hit, because one die can do it. From 7 steps or more it takes both dice: 6 rolls at most.' },
+    { text: 'You can’t bring both checkers home from 11. Leaving one on 7 would be 6 steps from Emma’s on point 1. On 11 it’s 10 steps away, and only 3 rolls hit. So bring one all the way to 6.', want: go1(11, 6), best: true, hint: 'Use both dice for one checker: tap 11, then 6.',
+      set: board([[11, 2], [8, 2], [6, 4], [5, 3], [4, 2], [3, 2]], [[24, 2], [13, 3], [8, 3], [6, 4], [4, 3]], [4, 1]) },
+    { text: 'You’re ahead in the race: 95 steps to go against 112. Then avoid a fight and run past her. These two are the last that she can still hit. Bring both to safety, first with the 6.', want: go1(13, 7), best: true, hint: 'From 13 to 7. The other one follows with the 5.', set: board([[13, 2], [8, 2], [6, 4], [5, 3], [4, 2], [3, 2]], [[14, 2], [9, 2], [8, 3], [6, 4], [5, 2], [4, 2]], [6, 5]) },
+    { text: 'And the other one with the 5. Now it’s only a race, and you’re ahead.', want: go1(13, 8), best: 'only', hint: 'From 13 to 8.' },
+    { text: 'If you’re behind, do the opposite: stay back and wait for a chance to hit. Emma waits like that here, on your point 1. So clear your points from the back, and never leave one checker alone. First from 8.', want: go1(8, 3), best: 'only', hint: 'Use the 5: from 8 to 3.', set: board([[8, 2], [7, 2], [6, 3], [5, 3], [4, 3], [3, 2]], [[24, 2], [6, 4], [5, 3], [4, 3], [3, 3]], [5, 3]) },
+    { text: 'And the other one from 8 as well.', want: go1(8, 5), best: 'only', hint: 'From 8 to 5.' },
+    { text: 'Now the doubling cube. If you say no to four doubles, you lose 4 points. If you say yes and win just one of the four, you win 2 and lose 6: also 4. So one win in four is enough to say yes.' },
+    { text: 'Emma doubles. She’s ahead in the race, but your anchor on 20 is safe, and you win about one game in three from here. What do you say?', want: { t: 'take' }, best: 'take', hint: 'One win in three is more than one in four, so take it.', set: asked([[20, 2], [13, 4], [8, 3], [6, 4], [5, 2]], [[16, 1], [13, 4], [8, 3], [6, 5], [4, 2]]) },
+    { text: 'In a pure race, just count the steps. If you’re about a tenth ahead, double. If you’re behind by no more than an eighth, take. You have 104 steps to go and Emma 116, so what do you do?', want: { t: 'double' }, best: 'double', hint: 'You’re 12 steps ahead. That’s more than a tenth of 104.', expect: s => past(s) && pips(s.men[0]) === 104 && pips(s.men[1]) === 116,
+      set: board([[12, 2], [9, 2], [8, 2], [6, 4], [5, 3], [4, 1], [3, 1]], [[12, 3], [10, 1], [9, 1], [8, 3], [6, 4], [5, 1], [4, 2]], null) },
+    { text: 'Your last roll: Emma takes her last checker off next turn. 19 of the 36 rolls take off both of yours. That’s more than half, so playing for twice the points pays off. Double!', want: { t: 'double' }, hint: 'You win 19 times and lose 17 times. Make it count double.', set: board([[5, 1], [2, 1]], [[1, 1]], null) },
+    { text: 'You can also be too good to double. Emma is on the bar with two checkers, and you’ll probably win a gammon, worth 2 points. If you double, she gives up and you get only 1. So just roll.', want: roll, best: 'roll', hint: 'Don’t double. Roll the dice.', rig: s => { s.next = [[6, 2]]; },
+      set: board([[8, 2], [7, 2], [6, 3], [5, 3], [4, 3], [3, 2]], [[25, 2], [24, 2], [13, 4], [8, 3], [6, 4]], null) },
+    { text: 'The end of a match: Emma needs 1 more point and you need 3, and the game without doubling is over. If you lose this one, the match is gone anyway. So double at your first chance, in every game.', want: { t: 'double' }, best: 'double', hint: 'There’s nothing to lose. Double.', set: board([[24, 2], [13, 4], [8, 3], [6, 4], [4, 2]], null, null, { score: [4, 6], crawford: 'after' }) },
+    { text: 'Before every move, ask: can I hit? Can I make a point? What can she hit? And who’s ahead in the race? Play against the computer on Hard to practise: it learned from thousands of games against itself.' },
+  ],
+};
+
+const LESSONS = { gin, bluff, seven, evil7, holdem, go, othello, tictactoe, chess, 'chess+': chessMore, backgammon, 'backgammon+': backgammonMore };
 export const hasMore = id => `${id}+` in LESSONS; // a second lesson, with advanced techniques
 const fill = (text, rules) => text.replace(/\{(\w+)\}/g, (_, key) => rules[key]);
 // rules: the settings of the table. The lesson uses them too, except where it needs its own.

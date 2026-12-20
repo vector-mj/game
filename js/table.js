@@ -26,12 +26,16 @@ const wide = () => innerWidth - room.left, high = () => innerHeight - room.top;
 const low = e => e.clientY - room.top > high() * .68; // over your own hand
 export const cast = (e, ray) => ray.setFromCamera(new THREE.Vector2((e.clientX - room.left) / wide() * 2 - 1, 1 - (e.clientY - room.top) / high() * 2), camera);
 
+let lit = false; // the first picture waits for the light, or everything would have to be prepared twice
+const light = () => { if (!lit) { lit = true; wake(); } };
+setTimeout(light, 2500); // unless it's slow
 new THREE.HDRLoader().load('assets/room.hdr', t => {
   t.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = t;
   scene.environmentIntensity = .8;
   wake();
-});
+  light();
+}, undefined, light);
 
 const lamp = new THREE.SpotLight(0xffe8cc, 600, 0, .78, .9, 2);
 lamp.position.set(-2.2, 12, -2.4);
@@ -436,7 +440,7 @@ function frame(now) {
   if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
   for (const tick of ticks) if (tick(dt)) busy = true;
   placePins();
-  renderer.render(scene, camera);
+  if (lit) renderer.render(scene, camera);
   if (busy) raf = requestAnimationFrame(frame);
   else landed.splice(0).forEach(done => done());
 }
