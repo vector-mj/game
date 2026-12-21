@@ -276,7 +276,7 @@ function hud(dt) {
   const M = G.M, z = G.zone;
   show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
-  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : 'Press Space to jump') : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : 'Space opens the parachute') : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
+  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : 'Press Space to jump') : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : 'Space opens the parachute') : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : 'Space cuts the parachute') : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
   show($('prompt'), pr ? (touch ? '' : `<kbd>F</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));

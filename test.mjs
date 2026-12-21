@@ -745,6 +745,19 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   Object.assign(pc, { aim: false, fire: false });
   assert(foe.state === 'dead' && me.kills === 1 && me.mag.rifle < 30, `shot: foe ${foe.state} hp ${foe.hp}`);
   H.dispose();
+  { // the parachute cuts away and opens again; a bot far off can't shred you
+    const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
+    me.s.pos.set(s.x, w.height(s.x, s.z) + 200, s.z); Object.assign(me, { state: 'chute' }); me.s.mode = 'chute';
+    tick(true); assert.equal(me.state, 'fall', 'cut the chute');
+    while (me.state === 'fall') tick(false);
+    assert(me.state === 'chute' && me.s.pos.y - g() < 31 && me.s.pos.y - g() > 20, `opens again low: ${me.state} ${me.s.pos.y - g()}`);
+    me.s.pos.y = g() + 150; tick(true); tick(true); assert.equal(me.state, 'chute', 'cut and open by hand');
+    put(me, s.z); put(foe, s.z + 50); foe.yaw = Math.PI; foe.bot.goal.copy(foe.s.pos);
+    Object.assign(foe, { guns: ['rifle', null], mag: { rifle: 30 }, ammo: 999, slot: 0 }); foe.s.setGun('rifle');
+    let lost = 0; for (let f = 0; f < 180; f++) { me.hp = 100; tick(false); lost += 100 - me.hp; }
+    assert(lost < 90, `bot at 50 m took ${lost} hp in 6 s`);
+    C.dispose();
+  }
   console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

@@ -47,7 +47,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
   function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, hurtT: 9, revive: 0, timer: 0 }); Object.assign(a.s, { reload: null, act: null, crouch: 0, mode: 'stand', deadT: 0 }); }
-  function drop(a, x, z, y) { reset(a); a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
+  function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
     reset(a);
@@ -109,7 +109,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function leave(a) { // out of the plane door
     const P = G.plane;
-    a.state = 'fall'; a.s.mode = 'fall'; a.s.placed = false;
+    a.state = 'fall'; a.s.mode = 'fall'; a.s.placed = false; a.cut = false;
     a.s.pos.copy(P.pos).addScaledVector(P.dir, -8 - rnd() * 6); a.s.pos.y -= 3;
     Object.assign(a.p, { vx: P.dir.x * 25, vz: P.dir.z * 25, vy: 0, grounded: false });
     if (a === me) agents.forEach((m, k) => { if (m.team === me.team && m.state === 'plane') { m.bot.jumpAt = P.t * P.speed + 10 + k * 6; m.bot.follow = true; } });
@@ -353,7 +353,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let k = 0; k < Math.min(3, cands.length); k++) {
       const t = cands[k][1];
       if (t === b.target || !los(e, t)) continue;
-      b.target = t; b.react = (0.35 + (1 - b.skill) * 0.5) * (t === me ? 1.3 : 1); b.track = 0; b.vis = true; b.lost = 0; b.seenAt.copy(t.s.pos); b.cover = null;
+      b.target = t; b.react = (0.4 + (1 - b.skill) * 0.6) * (t === me ? 1.6 : 1); b.track = 0; b.vis = true; b.lost = 0; b.seenAt.copy(t.s.pos); b.cover = null;
       return;
     }
   }
@@ -420,7 +420,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (t && b.vis && a.state === 'ground') {
       const e = eyeOf(a, _e), tp = chestOf(t, _f), dx = tp.x - e.x, dy = tp.y - e.y, dz = tp.z - e.z, dist = Math.hypot(dx, dz);
       b.track += dt;
-      const err = (0.2 * (1 - b.skill) + 0.03) * Math.exp(-b.track * (0.8 + b.skill * 1.5)) + 0.006 + 0.012 * (1 - b.skill);
+      const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? 1.15 : 1);
       if ((b.jit -= dt) <= 0) { b.jit = 0.25 + rnd() * 0.3; b.ex = (rnd() - 0.5) * 2 * err; b.ey = (rnd() - 0.5) * 2 * err; }
       const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
       a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
@@ -501,7 +501,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     P.vy += ((fall ? -(40 + 18 * fwd) : -6.5) - P.vy) * Math.min(1, dt * (fall ? 0.7 : 2.5));
     p.x = clamp(p.x + P.vx * dt, -HALF + 40, HALF - 40); p.z = clamp(p.z + P.vz * dt, -HALF + 40, HALF - 40); p.y += P.vy * dt;
     const h = Math.max(world.floor(p.x, p.z, p.y + 0.5), -1.3);
-    if (fall && (p.y - h < 100 || (c.jump && p.y - h < 380))) { a.state = 'chute'; s.mode = 'chute'; P.vy *= 0.3; if (a === me || a.near) fx.play('chute', a === me ? null : p, 0.8, { far: 20 }); }
+    if (fall && (p.y - h < (a.cut ? 30 : 100) || (c.jump && p.y - h < 380))) { a.state = 'chute'; s.mode = 'chute'; P.vy *= 0.3; if (a === me || a.near) fx.play('chute', a === me ? null : p, 0.8, { far: 20 }); }
+    else if (!fall && c.jump && p.y - h > 40) { a.state = 'fall'; s.mode = 'fall'; a.cut = true; } // cut away; it opens again by itself at 30 m
     if (p.y <= h) { p.y = h; a.state = 'ground'; s.mode = 'stand'; Object.assign(P, { vy: 0, grounded: true }); s.placed = false; if (a === me || a.near) fx.play('land', a === me ? null : p, 0.7, { far: 10 }); }
     s.vel.set(P.vx, 0, P.vz); Object.assign(s, { vy: P.vy, grounded: false, aimYaw: a.yaw, aimPitch: 0, ads: 0, sprint: 0 });
   }
