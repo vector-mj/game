@@ -34,7 +34,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     s.obj.visible = false; scene.add(s.obj);
     const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
-      bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), goalT: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
+      bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
     s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.crouch ? 0.4 : 1), { far: 7 }); };
     s.onSound = name => { if (a.near) fx.play(name, s.pos, 0.55, { far: 5 }); };
@@ -570,8 +570,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.fires.push({ x: R.pos.x, z: R.pos.z, y: R.pos.y, r: 3, t: 14, by, emit: 0, loud: true });
     explode(new V(R.pos.x, R.pos.y + 1, R.pos.z), { r: 9, dmg: 110, by, kind, size: 2 });
   }
-  function enter(a, R) {
-    const k = R.crew.indexOf(null);
+  function enter(a, R, from = 0) {
+    const k = R.crew.indexOf(null, from);
     if (k < 0 || R.dead) return;
     R.crew[k] = a; Object.assign(a, { state: 'ride', ride: R, seat: k }); Object.assign(a.s, { reload: null, act: null, mode: 'sit' });
     if (a === me) { ui.toast(R.T.seats[k]); if (!k) ui.face(R.yaw); }
@@ -779,6 +779,66 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       else { const s = spotIn(z); b.goal.set(s.x, 0, s.z); }
     }
   }
+  function aimFire(a, dt, c, t) { // turn to the target, with this bot's error, and shoot when on it; gives back how far
+    const b = a.bot, kind = gunOf(a), g = GUNS[kind];
+    const e = eyeOf(a, _e), tp = chestOf(t, _f), dx = tp.x - e.x, dy = tp.y - e.y, dz = tp.z - e.z, dist = Math.hypot(dx, dz);
+    b.track += dt;
+    const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? 1.15 : 1);
+    if ((b.jit -= dt) <= 0) { b.jit = 0.25 + rnd() * 0.3; b.ex = (rnd() - 0.5) * 2 * err; b.ey = (rnd() - 0.5) * 2 * err; }
+    const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
+    a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
+    const off = Math.abs(wrap(wy - a.yaw)) + Math.abs(wp - a.pitch);
+    c.aim = dist > 12 && kind !== 'shotgun' && !b.cover;
+    if (b.react <= 0 && off < 0.06 + 0.5 / Math.max(dist, 1) && dist < g.range && a.mag[kind] > 0) {
+      if (g.auto) { if (b.rest > 0) b.rest -= dt; else { c.fire = c.firePressed = true; if ((b.burst += dt) > (dist > 40 ? 0.25 : 0.6) + rnd() * 0.3) { b.burst = 0; b.rest = 0.15 + rnd() * 0.35 + dist / 150; } } }
+      else if ((b.rest -= dt) <= 0) { c.fire = c.firePressed = true; b.rest = g.rate + 0.08 + rnd() * 0.25 + dist / 200; }
+    }
+    return dist;
+  }
+  function rideFor(a) { // a seat beside you when you drive, or a free car (a helicopter for the good ones) when it is far to go
+    const b = a.bot, p = a.s.pos, R0 = me.ride;
+    if (a.team === me.team && M.br && R0 && !R0.dead && R0.crew.indexOf(null, 1) > 0 && p.distanceTo(R0.pos) < 45) { b.join = true; return R0; }
+    if (Math.hypot(b.goal.x - p.x, b.goal.z - p.z) < 220) return null;
+    let best = null, bd = 35;
+    for (const R of G.rides) { const d = R.pos.distanceTo(p); if (d < bd && !R.dead && !R.going && !R.crew.some(Boolean) && world.height(R.pos.x, R.pos.z) > 0.3 && (R.kind === 'car' || b.skill > 0.6)) { bd = d; best = R; } }
+    b.join = false; return best;
+  }
+  function leg(b, p) { // along the road it is on, to the town that brings it nearer where it goes; null: straight there
+    let best = null, bd = Math.hypot(b.dest.x - p.x, b.dest.z - p.z) - 40;
+    for (const [ax, az, bx, bz] of world.roads) {
+      const ux = bx - ax, uz = bz - az, k = clamp(((p.x - ax) * ux + (p.z - az) * uz) / (ux * ux + uz * uz), 0, 1);
+      if (Math.hypot(ax + ux * k - p.x, az + uz * k - p.z) > 15) continue;
+      for (const [x, z] of [[ax, az], [bx, bz]]) { const d = Math.hypot(b.dest.x - x, b.dest.z - z); if (d < bd && Math.hypot(x - p.x, z - p.z) > 20) { bd = d; best = [x, z]; } }
+    }
+    return best;
+  }
+  function rideBrain(a, dt, c) { // drive or fly where it was going; ride along and shoot; out to fight, or when it is hurt
+    const b = a.bot, R = a.ride, p = R.pos, D = R.crew[0], heli = R.kind === 'heli', still = heli ? R.landed : Math.abs(R.speed) < 1.5;
+    if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); }
+    const t = b.target && b.vis ? b.target : null, out = () => { c.usePressed = true; b.ride = null; };
+    if (a.seat) { if (t) aimFire(a, dt, c, t); if (!D && still || R.hp < R.T.hp * 0.25 && still) out(); return; }
+    const dx = b.dest.x - p.x, dz = b.dest.z - p.z, d = Math.hypot(dx, dz);
+    if (!heli) {
+      if (d < 25 || (t && t.s.pos.distanceTo(p) < 60) || R.hp < R.T.hp * 0.3 || b.stuckN > 3) { c.up = true; if (still) out(); return; }
+      if ((b.wait -= dt) > 0) return; // the others get in
+      if (b.leg === null || (b.leg && Math.hypot(b.leg[0] - p.x, b.leg[1] - p.z) < 20)) b.leg = leg(b, p) ?? false;
+      const wx = b.leg ? b.leg[0] - p.x : dx, wz = b.leg ? b.leg[1] - p.z : dz, wd = Math.hypot(wx, wz);
+      const dry = y => world.height(p.x + Math.sin(y) * 14, p.z + Math.cos(y) * 14) > 0.6;
+      let want = Math.atan2(wx, wz);
+      if (!dry(want)) want = [0.5, -0.5, 1, -1, 1.6, -1.6].map(o => R.yaw + o).find(dry) ?? R.yaw + Math.PI; // not into the sea
+      const off = wrap(want - R.yaw); a.yaw = want;
+      if (b.rev > 0) { b.rev -= dt; c.az = -1; c.ax = off > 0 ? 1 : -1; return; } // backing out of a tree, the nose swings round
+      c.ax = clamp(-off * 2, -1, 1); c.az = Math.abs(off) > 1.4 ? 0.4 : wd < 50 ? 0.55 : 1;
+      if ((b.slowT = Math.abs(R.speed) < 1.5 ? b.slowT + dt : 0) > 1.5) { b.slowT = 0; b.rev = 1.2; b.stuckN++; }
+      return;
+    }
+    a.yaw = Math.atan2(dx, dz);
+    if (d < 40 || R.hp < R.T.hp * 0.3) { c.down = true; if (R.landed) out(); return; } // down near the place, then out
+    if ((b.wait -= dt) > 0) return;
+    const h = k => world.height(p.x + dx / d * k, p.z + dz / d * k), cruise = Math.max(0, world.height(p.x, p.z), h(40), h(90), h(150)) + 50;
+    c.up = p.y < cruise - 4; c.down = p.y > cruise + 10;
+    if (p.y - world.height(p.x, p.z) > 20 || !c.up) { const k = Math.min(1, d / 160); c.mx = dx / d * k; c.mz = dz / d * k; c.run = d > 400; }
+  }
   function brain(a, dt) {
     const b = a.bot, c = Object.assign(a.c, IDLE), p = a.s.pos;
     if (a.state === 'plane') { if (G.plane && G.plane.t * G.plane.speed >= b.jumpAt) c.jump = true; return; }
@@ -787,28 +847,27 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (dd > 4) { c.mx = dx / dd; c.mz = dz / dd; a.yaw = Math.atan2(dx, dz); }
       return;
     }
+    if (a.state === 'ride') return rideBrain(a, dt, c);
     if (a.state !== 'ground' && a.state !== 'down') return;
     if (b.stun > 0) { b.stun -= dt; a.yaw += Math.sin(G.t * 2.3 + a.i) * dt * 2.5; c.mx = Math.sin(G.t * 0.9 + a.i) * 0.5; c.mz = Math.cos(G.t * 0.7 + a.i) * 0.5; return; }
     for (const f of G.fires) if (Math.hypot(p.x - f.x, p.z - f.z) < f.r + 1) { const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz) || 1; c.mx = dx / d; c.mz = dz / d; c.run = true; a.yaw = Math.atan2(dx, dz); return; }
     for (const n of G.nades) if (n.nk === 'frag' && b.skill > 0.45 && n.pos.distanceToSquared(p) < 49) { const dx = p.x - n.pos.x, dz = p.z - n.pos.z, d = Math.hypot(dx, dz) || 1; c.mx = dx / d; c.mz = dz / d; c.run = true; a.yaw = Math.atan2(dx, dz); return; }
-    if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); plan(a); }
+    if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); plan(a); if (!b.target && a.state === 'ground' && !b.ride) b.ride = rideFor(a); }
     b.react -= dt;
+    if (b.ride) { // a friend got to the wheel first: ride along
+      const R = b.ride; if (R.crew[0]?.team === a.team) b.join = true;
+      if (R.dead || R.going || a.state !== 'ground' || (b.join ? R.crew.indexOf(null, 1) < 0 || !R.crew.some(m => m?.team === a.team) : R.crew[0])) b.ride = null;
+    }
+    if (b.ride && p.distanceTo(b.ride.pos) < 3.6) { // in: a driver takes the place it was going and waits for its friends near by
+      const R = b.ride; b.dest.copy(b.goal); Object.assign(b, { wait: 3, rev: 0, slowT: 0, stuckN: 0, leg: null }); enter(a, R, b.join ? 1 : 0);
+      if (!b.join) for (const m of agents) if (m.bot && m !== a && m.team === a.team && m.state === 'ground' && !m.bot.target && (!m.bot.ride || m.bot.ride === R) && m.s.pos.distanceTo(R.pos) < 30 && !(M.br && m.team === me.team)) Object.assign(m.bot, { ride: R, join: true });
+      return;
+    }
     const t = b.target, kind = gunOf(a), g = GUNS[kind];
     let mx = 0, mz = 0;
     c.crouch = b.crouch && a.state === 'ground';
     if (t && b.vis && a.state === 'ground') {
-      const e = eyeOf(a, _e), tp = chestOf(t, _f), dx = tp.x - e.x, dy = tp.y - e.y, dz = tp.z - e.z, dist = Math.hypot(dx, dz);
-      b.track += dt;
-      const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? 1.15 : 1);
-      if ((b.jit -= dt) <= 0) { b.jit = 0.25 + rnd() * 0.3; b.ex = (rnd() - 0.5) * 2 * err; b.ey = (rnd() - 0.5) * 2 * err; }
-      const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
-      a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
-      const off = Math.abs(wrap(wy - a.yaw)) + Math.abs(wp - a.pitch);
-      c.aim = dist > 12 && kind !== 'shotgun' && !b.cover;
-      if (b.react <= 0 && off < 0.06 + 0.5 / Math.max(dist, 1) && dist < g.range && a.mag[kind] > 0) {
-        if (g.auto) { if (b.rest > 0) b.rest -= dt; else { c.fire = c.firePressed = true; if ((b.burst += dt) > (dist > 40 ? 0.25 : 0.6) + rnd() * 0.3) { b.burst = 0; b.rest = 0.15 + rnd() * 0.35 + dist / 150; } } }
-        else if ((b.rest -= dt) <= 0) { c.fire = c.firePressed = true; b.rest = g.rate + 0.08 + rnd() * 0.25 + dist / 200; }
-      }
+      const dist = aimFire(a, dt, c, t), dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z;
       const ux = dx / (dist || 1), uz = dz / (dist || 1);
       if ((b.strafeT -= dt) <= 0) { b.strafeT = 0.5 + rnd() * 1.1; b.strafe = rnd() < 0.5 ? -1 : 1; b.crouch = rnd() < 0.25; }
       const close = dist > PREF[kind] * 1.4 ? 1 : dist < PREF[kind] * 0.6 ? -0.7 : 0;
@@ -822,7 +881,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
     } else {
       b.track = 0; b.burst = 0;
-      const gx = b.goal.x - p.x, gz = b.goal.z - p.z, gd = Math.hypot(gx, gz);
+      const to = b.ride?.pos ?? b.goal, gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
       if (gd > 1.2) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
       a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);

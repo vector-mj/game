@@ -1,4 +1,4 @@
-// Dropline: a light 3D shooter. Pick a mode, jump from the plane, find gear, fight, and be the last one standing.
+// Deadzone: a light 3D shooter. Pick a mode, jump from the plane, find gear, fight, and be the last one standing.
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { GUNS } from './soldier.js';

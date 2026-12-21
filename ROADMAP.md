@@ -1,8 +1,8 @@
 # Roadmap
 
-Work still to do on Playfield, mostly for Dropline, the 3D shooter (`drop.html`, `js/drop/`). Each part is checked with `node test.mjs`.
+Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`, `js/drop/`). Each part is checked with `node test.mjs`.
 
-## Where Dropline stands
+## Where Deadzone stands
 - Done: the island, a soldier who moves well, five guns, shooting with recoil, reload and hit effects, bots that loot and fight.
 - Done: Solo, Duo and Squad battle royale (100 players), and War (50 blue against 50 red, first side to 100 kills).
 - Done: the plane, freefall and parachute (cut it away with Space and open it again; it opens by itself at 30 m), the zone, cash, armor plates, med kits, buy stations with a UAV, the jail duel, downed and revive, and sounds made in code.
@@ -10,7 +10,12 @@ Work still to do on Playfield, mostly for Dropline, the 3D shooter (`drop.html`,
 - Done: explosions: a fireball, smoke, flying dirt, a burnt mark, a shake, ringing ears, a boom and a far rumble. Blasts throw bodies, break plates and hide behind walls.
 - Done: frag, smoke and stun grenades (G throws, 3 changes). Found as loot, bought at buy stations, carried 2 of each. Smoke hides you from bots. Bots throw them, and run from frags and fire.
 - Done: the airfield (runway, two hangars, a control tower, parked planes, three fuel tanks that blow up one after another) and the Gunship, below.
-- Files: `world.js` island and airfield, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
+- Done: a detailed soldier: ragdoll deaths and blast throws, slide (crouch while sprinting), tactical sprint, a low crouch, and hands that do the work (plates into the vest, a needle for the med kit, reloads shell by shell, gun changes, the other gun on the back).
+- Done: first or third person, V to switch. The sniper scope shows the view; no streak behind bullets.
+- Done: woods twice as thick, shrubs, flowers, fallen logs, and grass that sways near you.
+- Done: cars by the roads out of each town, helicopters at the airfield and one far town. F gets in or out, X changes seat. The first seat drives (WASD, Space brakes) or flies (Space up, C down, Shift fast); the others shoot. They take bullets and blasts, run people over, crash, burn and come back after 2.5 minutes.
+- Done: bots with far to go take a car (a helicopter for the good ones), drive town to town along the roads, and their friends ride along and shoot. Your bot teammates get in when you drive.
+- Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
 - Hold F at the desk in the control tower for 8 s. Everyone hears an alarm, and the tower shows on every map while the gunship can be taken.
@@ -38,11 +43,12 @@ Work still to do on Playfield, mostly for Dropline, the 3D shooter (`drop.html`,
 - An air strike sold at buy stations: mark a spot, and a cluster bomb lands there after 5 s (the cluster bomb is built).
 
 ## Vehicles
-- A car and a helicopter (from the first plan), and fast boats on the lakes and the sea.
-- Bots that drive them.
+- Fast boats on the lakes and the sea.
+- Bot pilots fly straight at 50 m and land near where they go; they don't dodge fire or use flares.
+- Off the roads, bot drivers can get stuck on trees; after a few tries they get out and walk.
 
 ## Playing with real people
-- Online and over Wi-Fi for Dropline, using `js/net.js` and `js/wifi.js` like the other games.
+- Online and over Wi-Fi for Deadzone, using `js/net.js` and `js/wifi.js` like the other games.
 - Up to 16 real people, with bots filling the rest. The host runs the match and the bots.
 - War with real people on both sides.
 - Squad pings: mark a place, an enemy or loot for your squad.

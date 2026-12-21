@@ -124,14 +124,14 @@ export function drive(R, dt, c, world) {
   const p = R.pos, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), lx = fz, lz = -fx;
   const at = (f, l) => world.floor(p.x + fx * f + lx * l, p.z + fz * f + lz * l, p.y + 1.2);
   const hf = at(1.35, 0), hb = at(-1.35, 0), hl = at(0, 0.9), hr = at(0, -0.9), on = p.y - Math.max(hf, hb, world.floor(p.x, p.z, p.y + 1.2)) < 0.25;
-  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !!c?.up, wet = world.height(p.x, p.z) < -1.2;
+  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = world.height(p.x, p.z) < -1.2;
   let acc = 0;
   if (on && !wet) {
     if (hand) acc = -Math.sign(R.speed) * Math.min(Math.abs(R.speed) / dt, 14);
     else if (gas > 0.1) acc = R.speed < -0.5 ? 16 * gas : 9 * gas * (1 - R.speed / (c.run ? 34 : 28));
     else if (gas < -0.1) acc = R.speed > 0.5 ? 16 * gas : 6 * gas * (1 + R.speed / 9);
     else acc = -Math.sign(R.speed) * Math.min(Math.abs(R.speed) / dt, 2.2);
-    acc -= clamp((hf - hb) / 2.7, -0.8, 0.8) * 9.8; // uphill slows, downhill pulls
+    if (!hand || Math.abs(R.speed) > 1) acc -= clamp((hf - hb) / 2.7, -0.8, 0.8) * 9.8; // uphill slows, downhill pulls; the handbrake holds it still
   }
   if (wet) R.speed *= Math.exp(-dt * 3);
   R.speed = clamp(R.speed + acc * dt, -10, 36);

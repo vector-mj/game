@@ -686,7 +686,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(wrong > 100);
   console.log(`lessons: ${taught} moves taught, every claim checked`);
 }
-// Dropline: the same island from one seed, you stand on what is drawn, walls stop you, feet stay put while walking
+// Deadzone: the same island from one seed, you stand on what is drawn, walls stop you, feet stay put while walking
 {
   const t0 = Date.now(), w = makeWorld(7), s = w.spawn;
   assert(Date.now() - t0 < 10000 && w.towns.length >= 4, 'towns: ' + w.towns.length);
@@ -722,9 +722,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   const a = me.pos.clone().set(0, 1, 0), t = a.clone().set(0.3, 0.4, 0.2), j = a.clone();
   twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
-  console.log(`dropline: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
+  console.log(`deadzone: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
-// Dropline matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
+// Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };
   const ui = new Proxy({}, { get: (_, k) => k === 'feed' ? e => feed.push(e) : () => {} });
@@ -873,8 +873,20 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(heli2.going && !heli2.dead, 'shot down, it falls');
     for (let f = 0; f < 300 && !heli2.dead; f++) tick();
     assert(heli2.dead, 'it hits the ground and blows up');
+    // a bot with far to go takes a free car and drives off; its friends near by ride along
+    const bc = cars.find(R => !R.dead && !R.crew.some(Boolean) && R !== car && w.height(R.pos.x, R.pos.z) > 1 && Math.abs(R.pos.y - R.home.y) < 0.5), bot = D.agents.find(a => a.bot && a.team !== me.team && a !== foe), pal = D.agents.find(a => a.bot && a !== bot && a !== foe && a !== mate); pal.team = bot.team;
+    for (const a of D.agents) if (a !== me && a !== bot && a !== pal) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    Object.assign(D.zone, { x: 0, z: 0, r: 1250, stage: -1, t: 0 }); // the circle back to the whole island
+    { const t = w.towns.reduce((x, y) => Math.hypot(y.x - bc.pos.x, y.z - bc.pos.z) < Math.hypot(x.x - bc.pos.x, x.z - bc.pos.z) ? x : y); stand(me, t.x - 300 * Math.sign(t.x || 1), t.z); } // you, far off
+    stand(bot, bc.pos.x + 6, bc.pos.z); stand(pal, bc.pos.x - 6, bc.pos.z + 2); bot.bot.goalT = 99; pal.bot.goalT = 99; for (const x of D.items) { bot.bot.bad.add(x); pal.bot.bad.add(x); } // no loot to stop for
+    const far = D.world?.towns ?? w.towns, goal = far.reduce((x, y) => Math.hypot(y.x - bc.pos.x, y.z - bc.pos.z) > Math.hypot(x.x - bc.pos.x, x.z - bc.pos.z) ? y : x);
+    bot.bot.goal.set(goal.x, 0, goal.z); pal.bot.goal.set(goal.x, 0, goal.z);
+    const bc0 = bc.pos.clone(); let rode = false;
+    for (let f = 0; f < 30 * 30; f++) { tick(); bot.bot.goal.set(goal.x, 0, goal.z); if (bot.ride === bc && pal.ride === bc) rode = true; if (bc.pos.distanceTo(bc0) > 60) break; }
+    assert(rode && bc.crew[0]?.team === bot.team, `the bot drives, its friend aboard: ${bot.state} ${pal.state}`);
+    assert(bc.pos.distanceTo(bc0) > 60, `and goes: ${bc.pos.distanceTo(bc0).toFixed(0)} m`);
     D.dispose();
   }
-  console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
+  console.log(`deadzone match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');
