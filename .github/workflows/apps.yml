@@ -31,7 +31,7 @@ jobs:
         shell: bash
         env: { KEYSTORE: '${{ runner.temp }}/release.jks', KEY_PASS: '${{ secrets.ANDROID_KEY_PASSWORD }}' }
         run: sh app/build.sh ${{ matrix.app }}
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with: { name: '${{ matrix.os }}-${{ matrix.app }}', path: app/build/release/* }
   release:
     if: github.ref == 'refs/heads/main'
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with: { path: out, merge-multiple: true }
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}' }
