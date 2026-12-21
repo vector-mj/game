@@ -30,7 +30,7 @@ sc.left = sc.bottom = -Q.range; sc.right = sc.top = Q.range; sc.near = 1; sc.far
 scene.add(sky, sun, sun.target, new THREE.HemisphereLight(0xc9dcea, 0x6f6450, 1.7));
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
-const world = makeWorld(7), fx = makeFx(scene);
+const world = makeWorld(7, { grass: low ? 32 : 55 }), fx = makeFx(scene);
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
@@ -183,7 +183,7 @@ function view(dt) {
   camera.updateProjectionMatrix();
   fogFar += ((air ? 1700 : Q.view) - fogFar) * Math.min(1, dt * 0.8);
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
-  if ((chunksAt -= dt) <= 0) { chunksAt = 0.4; world.show(camera.position.x, camera.position.z, Math.max(fogFar, Q.view)); }
+  if ((chunksAt -= dt) <= 0) { chunksAt = 0.4; world.show(camera.position.x, camera.position.z, Math.max(fogFar, Q.view), camera.position.y); }
   sky.position.copy(camera.position);
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);

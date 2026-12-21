@@ -19,7 +19,7 @@ const COL = Object.fromEntries(Object.entries({
   wet: 0x8a7b5a, sand: 0xb9a87d, grass: 0x5a7936, grass2: 0x4a682d, dry: 0x7f7c48, rock: 0x77726a, rock2: 0x8b867d, snow: 0xe8edf0, town: 0x868070, road: 0x5f5b53,
 }).map(([k, v]) => [k, new THREE.Color(v)]));
 
-export function makeWorld(seed = 7) {
+export function makeWorld(seed = 7, { grass: GRASS = 55 } = {}) { // grass: how far the grass carpet reaches
   const H = new Float32Array(W * W), rnd = random(seed);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = i * CELL - HALF, z = j * CELL - HALF;
@@ -113,6 +113,10 @@ export function makeWorld(seed = 7) {
     oak: parts([trunk(0.26, 2.8), 0x5e4834], [blob(2, 0, 4, 0, 0.85), 0x4d6b2b], [blob(1.45, 0.9, 4.7, 0.5), 0x577830], [blob(1.35, -0.9, 4.4, -0.5), 0x48652a]),
     bush: parts([blob(0.8, 0, 0.4, 0, 0.7), 0x4c6a2c], [blob(0.6, 0.5, 0.35, 0.25, 0.8), 0x55742f]),
     fern: parts([cone(0.45, 0.6, 0.25, 5), 0x5f7f36], [cone(0.3, 0.5, 0.2, 5).translate(0.35, 0, 0.2), 0x6a8a3b]),
+    shrub: parts([trunk(0.08, 0.5), 0x5a4532], [blob(0.95, 0, 0.95, 0, 0.8), 0x46632a], [blob(0.7, 0.55, 0.75, 0.3, 0.85), 0x50702d], [blob(0.65, -0.5, 0.8, -0.35, 0.85), 0x3f5c27]),
+    clump: parts(...[0, 1.25, 2.5, 3.75, 5].map(a => [cone(0.07, 0.75 + (a % 2) * 0.25, 0.4, 3).rotateZ(0.3).rotateY(a).translate(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12), a % 2 ? 0x6d8a3c : 0x5c7a33])),
+    flowers: parts([cone(0.05, 0.4, 0.2, 3), 0x5c7a33], [blob(0.07, 0, 0.42, 0), 0xd8c84a], [cone(0.05, 0.35, 0.17, 3).translate(0.15, 0, 0.1), 0x5c7a33], [blob(0.06, 0.15, 0.36, 0.1), 0xe8e4dc], [blob(0.06, -0.12, 0.33, -0.08), 0xa66bb5]),
+    log: parts([new THREE.CylinderGeometry(0.28, 0.32, 4.2, 6).rotateZ(Math.PI / 2).translate(0, 0.25, 0), 0x5b4636], [blob(0.3, 2.1, 0.3, 0), 0x4f3d2f]),
     rock: parts([rockGeo, 0x7a756d]),
   };
   const meshes = Array.from({ length: (N / CHUNK) ** 2 }, () => ({ p: [], c: [] }));
@@ -240,21 +244,24 @@ export function makeWorld(seed = 7) {
   // trees, plants and rocks, thick in the forests
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
     const r = random(seed * 977 + ci * 31 + cj), x0 = ci * CHUNK * CELL - HALF, z0 = cj * CHUNK * CELL - HALF;
-    for (let k = 0; k < 300; k++) {
+    for (let k = 0; k < 650; k++) {
       const x = x0 + r() * CHUNK * CELL, z = z0 + r() * CHUNK * CELL, h = height(x, z);
       if (h < 2.5 || town(x, z, 12) || road(x, z) < 6) continue;
       const slope = Math.abs(height(x + 2, z) - h) + Math.abs(height(x, z + 2) - h), p = r(), turn = r() * 6.3;
       const rock = s => { put('rock', x, h - 0.3 * s, z, turn, s); post({ x, z, r: s * 1.05, y: h, top: h + s * 0.5 }); };
       if (slope > 2.4) { if (p < 0.3) rock(0.8 + r() * 2.2); continue; }
-      if (p < smooth(0.45, 0.62, fbm(x / 200, z / 200, seed + 21)) * 0.85) {
-        const s = 0.8 + r() * 0.5;
+      const forest = smooth(0.45, 0.62, fbm(x / 200, z / 200, seed + 21)); // thick woods, and lone trees in the fields
+      if (p < 0.05 + forest * 0.8) {
+        const s = 0.75 + r() * 0.6;
         put(h > 60 || r() < 0.45 ? 'pine' : 'oak', x, h - 0.2, z, turn, s);
         post({ x, z, r: 0.3 * s, y: h, top: h + 8 * s });
-      } else if (p < 0.8) put(r() < 0.55 ? 'bush' : 'fern', x, h - 0.05, z, turn, 0.7 + r() * 0.7);
-      else if (p < 0.86) rock(0.4 + r() * 0.8);
+      } else if (p < 0.62) { const q = r(); put(q < 0.3 ? 'bush' : q < 0.5 ? 'fern' : q < 0.7 ? 'shrub' : q < 0.92 ? 'clump' : 'flowers', x, h - 0.05, z, turn, 0.7 + r() * 0.7); }
+      else if (p < 0.64 && forest > 0.3) put('log', x, h - 0.1, z, turn, 0.8 + r() * 0.4);
+      else if (p < 0.68) rock(0.4 + r() * 0.8);
     }
   }
 
+  const grassAt = new Float32Array(N * N * 4); // per cell: may grass grow (0 or 1), and the ground's colour
   const group = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ vertexColors: true }), propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const n0 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), c = new THREE.Color();
   const geometry = (p, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
@@ -271,7 +278,7 @@ export function makeWorld(seed = 7) {
         else if (h > 150 && ny > 0.82) c.copy(COL.snow);
         else if (runway(x, z) || road(x, z) < 3.5) c.copy(COL.road);
         else if (town(x, z)) c.copy(COL.town);
-        else c.copy(COL.grass).lerp(COL.grass2, smooth(0.4, 0.6, fbm(x / 90, z / 90, seed + 13))).lerp(COL.dry, smooth(60, 130, h) * 0.8);
+        else { c.copy(COL.grass).lerp(COL.grass2, smooth(0.4, 0.6, fbm(x / 90, z / 90, seed + 13))).lerp(COL.dry, smooth(60, 130, h) * 0.8); if (!k && i < N && j < N && road(x, z) > 7 && !runway(x, z)) grassAt.set([1, c.r, c.g, c.b], (j * N + i) * 4); }
         c.multiplyScalar(0.94 + hash(i * 2 + k, j, 3) * 0.12);
         for (const q of t) { p.push(...q); col.push(c.r, c.g, c.b); }
       }
@@ -344,11 +351,57 @@ export function makeWorld(seed = 7) {
     return { t: best, what };
   }
 
+  // ---------- grass: tufts near the eye only, put down again as it moves, swaying in the wind ----------
+  const TUFT = (() => {
+    const p = [], col = [], rg = random(seed + 4242);
+    for (let b = 0; b < 9; b++) { // thin blades leaning out, dark at the root and light at the tip
+      const a = b / 9 * 6.3 + rg(), lean = 0.2 + rg() * 0.35, h = 0.2 + rg() * 0.22, w = 0.04, ox = Math.sin(a) * 0.08, oz = Math.cos(a) * 0.08, tx = ox + Math.sin(a) * lean * h, tz = oz + Math.cos(a) * lean * h;
+      const l = [ox - Math.cos(a) * w, 0, oz + Math.sin(a) * w], rr = [ox + Math.cos(a) * w, 0, oz - Math.sin(a) * w], t = [tx, h, tz];
+      p.push(...l, ...rr, ...t, ...rr, ...l, ...t); // both faces, each lit from above (a double-sided material would darken the back)
+      for (let f = 0; f < 2; f++) col.push(0.78, 0.8, 0.74, 0.78, 0.8, 0.74, 1.18, 1.18, 1.06);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); // lit as the ground is
+    return g;
+  })();
+  const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  grassMat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 gw = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);\nfloat gs = sin(uTime * 1.6 + gw.x * 0.19 + gw.z * 0.13) * 0.6 + sin(uTime * 3.1 + gw.x * 0.7) * 0.25;\ntransformed.xz += vec2(0.22, 0.12) * gs * position.y;');
+  };
+  const SPACE = 0.85, most = Math.ceil(Math.PI * (GRASS / SPACE) ** 2), grass = new THREE.InstancedMesh(TUFT, grassMat, most), gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), gv = new THREE.Vector3(), gsz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  grass.frustumCulled = false; grass.receiveShadow = true; grass.count = 0; grass.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  grass.setColorAt(0, c); group.add(grass);
+  let grassX = 1e9, grassZ = 1e9;
+  const plant = (x, z) => { // every 1.1 m a tuft, or not: each one always in the same place
+    grassX = x; grassZ = z;
+    let n = 0;
+    const i0 = Math.floor((x - GRASS) / SPACE), i1 = Math.ceil((x + GRASS) / SPACE), j0 = Math.floor((z - GRASS) / SPACE), j1 = Math.ceil((z + GRASS) / SPACE);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const gx = (i + hash(i, j, 61)) * SPACE, gz = (j + hash(i, j, 62)) * SPACE, d = Math.hypot(gx - x, gz - z);
+      if (d > GRASS) continue;
+      const ci = Math.floor((gx + HALF) / CELL), cj = Math.floor((gz + HALF) / CELL);
+      if (ci < 0 || cj < 0 || ci >= N || cj >= N) continue;
+      const o = (cj * N + ci) * 4;
+      if (!grassAt[o] || hash(i, j, 63) < 0.12) continue;
+      const k = hash(i, j, 64), s = (0.8 + k * 0.8) * Math.min(1, (GRASS - d) / 10);
+      gm.compose(gv.set(gx, height(gx, gz) - 0.03, gz), gq.setFromAxisAngle(up, k * 40), gsz.set(s, s * (0.8 + hash(i, j, 65) * 0.6), s));
+      grass.setMatrixAt(n, gm);
+      grass.setColorAt(n, c.setRGB(grassAt[o + 1], grassAt[o + 2], grassAt[o + 3]).multiplyScalar(0.92 + k * 0.2));
+      if (++n >= most) break;
+    }
+    grass.count = n; grass.instanceMatrix.needsUpdate = true; grass.instanceColor.needsUpdate = true;
+  };
+
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
     height, floor, push, ray, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
-    show(x, z, dist) { for (const ch of group.children) ch.visible = Math.hypot(ch.userData.x - x, ch.userData.z - z) < dist + 182; },
+    show(x, z, dist, y = 0) {
+      for (const ch of group.children) if (ch !== grass) ch.visible = Math.hypot(ch.userData.x - x, ch.userData.z - z) < dist + 182;
+      grass.visible = y - height(x, z) < 40; // not from the air
+      if (grass.visible && Math.hypot(x - grassX, z - grassZ) > 5) plant(x, z);
+    },
     tick(dt) { time.value += dt; },
   };
 }
