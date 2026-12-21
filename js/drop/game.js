@@ -10,15 +10,15 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick 
 export const MODES = { solo: { name: 'Solo', size: 1, br: true }, duo: { name: 'Duo', size: 2, br: true }, squad: { name: 'Squad', size: 4, br: true }, war: { name: 'War', size: 50, br: false } };
 const CALLS = ['Fox', 'Raven', 'Bear', 'Wolf', 'Hawk', 'Viper', 'Moose', 'Otter', 'Lynx', 'Bison', 'Falcon', 'Badger', 'Rook', 'Ghost', 'Ash', 'Flint', 'Echo', 'Dusty', 'Tank', 'Sparrow', 'Pike', 'Jackal', 'Coyote', 'Heron', 'Gator', 'Mantis', 'Nomad', 'Ember', 'Frost', 'Moss'];
 const CAMO = ['wood', 'sand', 'urban', 'night'], ALIVE = new Set(['ground', 'down', 'fall', 'chute', 'ship', 'ride']);
-export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, meds: 3, ammo: 300, nades: 2 };
+export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, meds: 3, ammo: 300, nades: 2, rockets: 4 };
 export const NADES = { frag: { name: 'Frag', fuse: 2.6, col: 0x4b5a30 }, smoke: { name: 'Smoke', fuse: 1.8, col: 0xc9c9c0 }, stun: { name: 'Stun', fuse: 1.6, col: 0x2f3338 } };
 const NV = 17, NGEO = new THREE.SphereGeometry(0.055, 8, 6).scale(1, 1.25, 1), NTOP = new THREE.BoxGeometry(0.03, 0.05, 0.06).translate(0, 0.075, 0.01), NMAT = {}, none = () => ({ frag: 0, smoke: 0, stun: 0 });
 function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, NMAT[nk] ??= new THREE.MeshLambertMaterial({ color: NADES[nk].col })), new THREE.Mesh(NTOP, NMAT.top ??= new THREE.MeshLambertMaterial({ color: 0x77776e }))); return g; }
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
 const STAGES = [[80, 60, 0.55, 2], [50, 45, 0.55, 4], [45, 40, 0.5, 6], [40, 35, 0.45, 9], [30, 30, 0.4, 12], [20, 30, 0, 16]];
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, sniper: 80 }, LOOT = { pistol: 12, smg: 26, shotgun: 18, rifle: 26, sniper: 10 };
-export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, ax: 0, az: 0, up: false, down: false };
+export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500]];
+const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
@@ -32,7 +32,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
     s.obj.visible = false; scene.add(s.obj);
-    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
+    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
@@ -53,13 +53,13 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
   function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
-  function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
+  function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
     reset(a);
     const b = G.bases[a.team], ang = rnd() * 6.283, r = 6 + rnd() * 30, x = lerp(b.x, G.front.x, 0.35), z = lerp(b.z, G.front.z, 0.35); // a little way out from your town
     place(a, x + Math.cos(ang) * r, z + Math.sin(ang) * r);
     Object.assign(a, { state: 'ground', armor: 100, plates: 2, meds: 1, ammo: 150, nades: { frag: 1, smoke: 1, stun: 1 } });
-    arm(a, [a === me ? 'rifle' : pick(['rifle', 'rifle', 'smg', 'smg', 'shotgun', 'sniper']), 'pistol']);
+    arm(a, [a === me ? 'rifle' : pick(['rifle', 'rifle', 'smg', 'smg', 'shotgun', 'sniper']), a !== me && rnd() < 0.12 ? 'launcher' : 'pistol']);
     a.yaw = Math.atan2(G.front.x - a.s.pos.x, G.front.z - a.s.pos.z);
     if (a.bot) { a.bot.target = null; a.bot.goal.set(G.front.x + (rnd() - 0.5) * 120, 0, G.front.z + (rnd() - 0.5) * 120); }
     else ui.face(a.yaw);
@@ -176,7 +176,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     : it.kind === 'cash' ? true : it.kind === 'ammo' ? a.ammo < 200 : it.kind === 'plate' ? a.plates < MAX.plates : it.kind === 'med' ? a.meds < MAX.meds : it.kind === 'nade' ? a.nades[it.nk] < MAX.nades
     : it.cash > 0 || (it.nades && Object.keys(it.nades).some(k => it.nades[k] > 0 && a.nades[k] < MAX.nades)) || (it.ammo > 0 && a.ammo < MAX.ammo) || (it.plates > 0 && a.plates < MAX.plates) || (it.meds > 0 && a.meds < MAX.meds);
   function giveGun(a, g, mag) {
-    if (a.guns.includes(g)) { a.ammo = Math.min(MAX.ammo, a.ammo + 30); return; }
+    if (g === 'launcher') a.rockets = Math.min(MAX.rockets, (a.rockets ?? 0) + 3);
+    if (a.guns.includes(g)) { if (g !== 'launcher') a.ammo = Math.min(MAX.ammo, a.ammo + 30); return; }
     const slot = a.guns[1] ? a.slot : 1, old = a.guns[slot];
     if (old) addItem('gun', a.s.pos.x + 0.5, a.s.pos.y, a.s.pos.z, { gun: old, mag: a.mag[old] });
     a.guns[slot] = g; a.mag[g] = mag ?? GUNS[g].mag; a.slot = slot; a.s.reload = null; a.s.setGun(g); a.cool = 0.3;
@@ -209,7 +210,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (!M.br) { addItem('ammo', p.x, p.y, p.z, { n: 40, life: 30 }); return; }
     addItem('crate', p.x, p.y, p.z, { cash: a.cash, ammo: Math.min(a.ammo, 90), plates: a.plates, meds: a.meds, nades: { ...a.nades } });
     a.guns.forEach((g, k) => { if (g && g !== 'pistol') addItem('gun', p.x + (k ? 0.7 : -0.7), p.y, p.z + 0.6, { gun: g, mag: a.mag[g] }); });
-    Object.assign(a, { cash: 0, plates: 0, meds: 0, ammo: 60, nades: none() });
+    Object.assign(a, { cash: 0, plates: 0, meds: 0, ammo: 60, rockets: 0, nades: none() });
   }
 
   // ---------- guns ----------
@@ -235,11 +236,13 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (th !== null && th < max && (tb === null || th <= tb + 0.1)) return { t: th, head: true };
     return tb !== null && tb < max ? { t: tb, head: false } : null;
   }
+  const spare = (a, kind) => kind === 'pistol' || (kind === 'launcher' ? a.rockets : a.ammo) > 0;
   function fire(a, c) {
     const kind = gunOf(a), g = GUNS[kind], s = a.s;
     if (a.cool > 0 || s.reload !== null || s.act || a.sprinting) return;
-    if (a.mag[kind] <= 0) { if (a.ammo > 0 || kind === 'pistol') s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
+    if (a.mag[kind] <= 0) { if (spare(a, kind)) s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
     a.cool = g.rate; a.mag[kind]--;
+    if (g.rocket) { fireRocket(a, c); s.fire(g.kick); fx.play('launcher', a === me ? null : s.muzzle, 1, { far: 60, echo: 1, delay: true }); if (a === me) ui.recoil(g.kick, 0); return; }
     if ((kind === 'sniper' || kind === 'shotgun') && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
     const ads = s.ads > 0.6, moving = Math.hypot(s.vel.x, s.vel.z) > 1;
     const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
@@ -421,7 +424,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const S = G.ship = F ? { mesh: makeShip(), pos: new V(), vel: new V(), yaw: 0, hp: 0, fuel: 0, team: -1, crew: [null, null, null, null], landed: true, wait: 0, alarm: 0, taking: null, takeT: 0, open: 0, ammo: {}, bomb: 'napalm', cool: [0, 0, 0, 0], hull: HULL.map(() => new V()), smoke: 0 } : null;
   if (S) { scene.add(S.mesh); park(); }
   function park() { // a new gunship waits on the apron, locked until someone takes the tower
-    Object.assign(S, { hp: 1500, fuel: 90, team: -1, landed: true, wait: 0, taking: null, takeT: 0, open: 0, ammo: { napalm: 4, cluster: 2 }, bomb: 'napalm', flew: false });
+    Object.assign(S, { flares: 3, flareT: 0, hp: 1500, fuel: 90, team: -1, landed: true, wait: 0, taking: null, takeT: 0, open: 0, ammo: { napalm: 4, cluster: 2 }, bomb: 'napalm', flew: false });
     S.pos.set(F.park.x, F.park.y + 2.6, F.park.z); S.vel.set(0, 0, 0); S.yaw = Math.PI / 2; S.crew.fill(null); S.mesh.visible = true;
   }
   const shipPoint = (l, o) => o.set(l[0], l[1], l[2]).applyEuler(S.mesh.rotation).add(S.pos);
@@ -537,6 +540,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const l = Math.hypot(x1 - x0, z1 - z0), t = world.towns.find(t => Math.hypot(t.x - x0, t.z - z0) < 1), k = Math.min(0.4, ((t?.r ?? 25) + 12) / l), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
       spot('car', x0 + ux * l * k + uz * 2.4, z0 + uz * l * k - ux * 2.4, Math.atan2(ux, uz)); // in the lane: the trees start 6 m from the middle of the road
     }
+    if (F) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
     if (F) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
     const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
     if (far) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
@@ -634,6 +638,90 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (R.hp < R.T.hp * 0.35 && (R.smoke -= dt) <= 0 && R.pos.distanceTo(cam.position) < 400) { R.smoke = R.going ? 0.03 : 0.1; fx.smoke(ridePoint(R, R.kind === 'car' ? [0, 1.3, 1.4] : [0, 2.5, -0.4], _r), 0x2e2b28, R.going ? 1.2 : 0.6); }
       R.mesh.visible = R.pos.distanceTo(cam.position) < 900;
     }
+  }
+
+  // ---------- the launcher: hold the sight on a car, a helicopter or the gunship to lock on; the rocket follows it; pilots drop flares ----------
+  G.rockets = []; G.flares = []; G.lock = { T: null, t: 0, ok: false, beep: 0 }; G.warn = '';
+  const ROCKET = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.75, 8).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x5a6048 })), FLARE = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+  ROCKET.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc46a })).translateZ(-0.42)); // the motor's flame
+  const _k1 = new V(), _k2 = new V(), _k3 = new V();
+  const aimOf = (T, o) => T === G.ship ? o.copy(T.pos) : o.set(T.pos.x, T.pos.y + 1.1, T.pos.z);
+  const alive = T => !!T && (T === G.ship ? T.wait <= 0 && T.hp > 0 : !T.dead);
+  const vehicleOf = a => a?.state === 'ride' ? a.ride : a?.state === 'ship' ? G.ship : null;
+  const crewTeam = T => T === G.ship ? (T.crew.some(Boolean) ? T.team : undefined) : T.crew.find(Boolean)?.team;
+  function lockOn(o, d, team) { // the vehicle nearest the middle of the sight, in range and in view
+    let best = null, bs = 0.07;
+    for (const T of [...G.rides, G.ship]) {
+      if (!alive(T) || crewTeam(T) === team) continue;
+      const p = aimOf(T, _k1), dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z, dist = Math.hypot(dx, dy, dz);
+      if (dist > 600 || dist < 8) continue;
+      const off = Math.acos(clamp((dx * d.x + dy * d.y + dz * d.z) / dist, -1, 1));
+      if (off < bs && world.ray(o, _k2.set(dx, dy, dz).divideScalar(dist), dist).t > dist - 3) { bs = off; best = T; }
+    }
+    return best;
+  }
+  function lockTick(dt, c) { // yours: 1.2 s on it locks; the beep quickens
+    const L = G.lock, T = gunOf(me) === 'launcher' && me.state === 'ground' && me.s.ads > 0.8 && me.mag.launcher > 0 ? lockOn(c.aimO, c.aimD, me.team) : null;
+    if (T !== L.T || (T && T.flareT > 0)) Object.assign(L, { T, t: 0, ok: false });
+    if (!T) return;
+    L.t += dt; L.ok = L.t >= 1.2;
+    if ((L.beep -= dt) <= 0) { L.beep = L.ok ? 0.08 : 0.28; fx.play('beep', null, 0.3, { rate: L.ok ? 1.3 : 1 }); }
+  }
+  function fireRocket(a, c) {
+    const s = a.s, o = a.vis ? s.muzzle.clone() : eyeOf(a, new V()), T = a === me ? (G.lock.ok ? G.lock.T : null) : vehicleOf(a.bot.target), d = new V();
+    if (T) aimOf(T, d).sub(o).normalize();
+    else if (a === me) d.copy(c.aimO).addScaledVector(c.aimD, world.ray(c.aimO, c.aimD, 600).t).sub(o).normalize(); // straight to what the sight is on
+    else d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch));
+    const mesh = ROCKET.clone(); mesh.position.copy(o); mesh.lookAt(_k1.copy(o).add(d)); scene.add(mesh);
+    G.rockets.push({ pos: mesh.position, vel: d.multiplyScalar(40), by: a, T, t: 0, mesh, puff: 0 });
+    if (a === me) Object.assign(G.lock, { T: null, t: 0, ok: false });
+  }
+  function popFlares(T) { // helicopters and the gunship: three each; for 2.5 s no lock holds and rockets lose them
+    if (!(T.flares > 0) || T.flareT > 0) return false;
+    T.flares--; T.flareT = 2.5;
+    for (let k = 0; k < 8; k++) { const m = FLARE.clone(), u = k / 8 * 6.283; m.position.copy(T.pos); scene.add(m); G.flares.push({ m, v: new V(Math.cos(u) * 9, 2 + rnd() * 4, Math.sin(u) * 9).add(T.vel), t: 0, puff: 0 }); }
+    fx.play('pop', T.pos, 0.9, { far: 80 });
+    return true;
+  }
+  function rocketsTick(dt) {
+    const mine = vehicleOf(me);
+    G.warn = '';
+    for (let i = G.rockets.length - 1; i >= 0; i--) {
+      const r = G.rockets[i], p = r.pos;
+      r.t += dt;
+      if (r.T && r.T.flareT > 0) r.decoy = G.flares.reduce((m, f) => !m || f.m.position.distanceToSquared(p) < m.m.position.distanceToSquared(p) ? f : m, null); // it goes for the nearest flare
+      if (r.T && (!alive(r.T) || r.decoy)) r.T = null;
+      if (r.decoy && !G.flares.includes(r.decoy)) r.decoy = null;
+      const aim = r.T ? aimOf(r.T, _k1) : r.decoy ? _k1.copy(r.decoy.m.position) : null;
+      const sp = Math.min(85, 40 + r.t * 70);
+      if (aim && r.t > 0.12) { const want = aim.sub(p).normalize(), cur = _k2.copy(r.vel).normalize(), ang = Math.acos(clamp(cur.dot(want), -1, 1)); r.vel.copy(cur.lerp(want, Math.min(1, 2.4 * dt / (ang || 1))).normalize()); }
+      else r.vel.normalize();
+      r.vel.multiplyScalar(sp);
+      if (r.T && r.T === mine) G.warn = 'Missile';
+      const P = r.T?.crew[0];
+      if (P?.bot && p.distanceTo(r.T.pos) < 240 && rnd() < dt * 4 * P.bot.skill) popFlares(r.T); // a bot pilot sees it coming
+      const L = sp * dt, d = _k3.copy(r.vel).divideScalar(sp);
+      let t = world.ray(p, d, L).t, hitR = null, hitS = false;
+      const rh = rideHit(p, d, t, null); if (rh) { t = rh.t; hitR = rh.R; }
+      const hh = hullHit(p, d, t); if (hh !== null && hh < t) { t = hh; hitS = true; hitR = null; }
+      for (const b of agents) if (b !== r.by && ALIVE.has(b.state) && b.state !== 'ship' && b.state !== 'ride') { const h = hitTest(b, p, d, t); if (h) { t = h.t; hitR = null; hitS = false; } }
+      const hit = t < L || (r.decoy && r.decoy.m.position.distanceToSquared(p) < 9); // a rocket on a flare bursts there
+      p.addScaledVector(d, Math.min(t, L)); r.mesh.lookAt(_k1.copy(p).add(d));
+      if ((r.puff -= dt) <= 0 && r.t > 0.1 && p.distanceTo(cam.position) < 500) { r.puff = 0.025; fx.trail(p); }
+      if (hit || r.t > 7) {
+        if (hitR) rideHurt(hitR, 420, r.by);
+        if (hitS) shipHurt(500, r.by);
+        explode(p.clone(), { r: 6, dmg: 130, by: r.by, kind: 'Launcher', size: 1.3 });
+        scene.remove(r.mesh); G.rockets.splice(i, 1);
+      }
+    }
+    if (!G.warn && mine) for (const a of agents) if (a.bot && a.bot.lockT > 0.4 && vehicleOf(a.bot.target) === mine && gunOf(a) === 'launcher') { G.warn = 'Locking'; break; }
+    for (let i = G.flares.length - 1; i >= 0; i--) { // the flares fall, burning
+      const f = G.flares[i]; f.t += dt; f.v.y -= 6 * dt; f.v.multiplyScalar(1 - dt * 0.8); f.m.position.addScaledVector(f.v, dt);
+      if ((f.puff -= dt) <= 0) { f.puff = 0.07; fx.smoke(f.m.position, 0xe8e4dc, 0.5); }
+      if (f.t > 3) { scene.remove(f.m); G.flares.splice(i, 1); }
+    }
+    for (const T of [...G.rides, G.ship]) if (T?.flareT > 0) T.flareT -= dt;
   }
 
   function blastsTick(dt) { // bombs falling, blasts that wait, and fires burning
@@ -789,6 +877,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
     const off = Math.abs(wrap(wy - a.yaw)) + Math.abs(wp - a.pitch);
     c.aim = dist > 12 && kind !== 'shotgun' && !b.cover;
+    if (g.rocket) { c.aim = true; b.lockT = off < 0.12 ? (b.lockT ?? 0) + dt : 0; if (b.lockT > 1.6 && b.react <= 0 && a.mag[kind] > 0 && alive(vehicleOf(t))) { c.fire = c.firePressed = true; b.lockT = 0; } if (!a.mag[kind]) c.reload = true; return dist; }
     if (b.react <= 0 && off < 0.06 + 0.5 / Math.max(dist, 1) && dist < g.range && a.mag[kind] > 0) {
       if (g.auto) { if (b.rest > 0) b.rest -= dt; else { c.fire = c.firePressed = true; if ((b.burst += dt) > (dist > 40 ? 0.25 : 0.6) + rnd() * 0.3) { b.burst = 0; b.rest = 0.15 + rnd() * 0.35 + dist / 150; } } }
       else if ((b.rest -= dt) <= 0) { c.fire = c.firePressed = true; b.rest = g.rate + 0.08 + rnd() * 0.25 + dist / 200; }
@@ -898,6 +987,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const best = a.guns[1] && GUNS[a.guns[1]].rank > GUNS[a.guns[0]].rank ? 1 : 0;
     if (a.slot !== best && (a.mag[a.guns[best]] > 0 || a.ammo > 0)) c.slot = best;
     else if (a.mag[kind] === 0 && a.ammo === 0 && kind !== 'pistol' && a.guns[1 - a.slot]) c.slot = 1 - a.slot;
+    const L = a.guns.indexOf('launcher'), V0 = t && b.vis ? vehicleOf(t) : null; // the launcher out for a car, a helicopter or the gunship
+    if (L >= 0 && alive(V0) && (a.mag.launcher > 0 || a.rockets > 0) && t.s.pos.distanceTo(p) < 500) c.slot = a.slot === L ? -1 : L;
   }
 
   // ---------- each person, each frame ----------
@@ -911,7 +1002,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (s.cycle !== null && (s.cycle += dt / (g.rate * 0.85)) >= 1) s.cycle = null; // working the bolt or the pump
     if (s.cycle !== null && s.cycle > 0.35 && !s.cycled) { s.cycled = true; if (a.near) fx.play('bolt', s.pos, 0.5, { far: 6 }); }
     s.slungKind = a.guns[1 - a.slot] ?? null;
-    if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const n = kind === 'pistol' ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a.ammo); a.mag[kind] += n; if (kind !== 'pistol') a.ammo -= n; }
+    if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const pool = g.rocket ? 'rockets' : 'ammo', n = kind === 'pistol' ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a[pool]); a.mag[kind] += n; if (kind !== 'pistol') a[pool] -= n; }
     if (s.act) {
       s.act.t += dt / s.act.dur;
       if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, c); }
@@ -921,7 +1012,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
     if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
-    if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && (a.ammo > 0 || kind === 'pistol')) s.reload = 0;
+    if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
+    if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
     if (c.plate && !s.act && a.plates > 0 && a.armor < 150) { s.reload = null; s.act = { kind: 'plate', t: 0, dur: 1.1 }; if (a.near) fx.play('plate', s.pos, 0.6, { far: 6 }); }
     if (c.med && !s.act && a.meds > 0 && a.hp < 100) { s.reload = null; s.act = { kind: 'heal', t: 0, dur: 2.2 }; if (a.near) fx.play('heal', s.pos, 0.6, { far: 6 }); }
     if (c.fire && (g.auto || c.firePressed)) fire(a, c);
@@ -1097,7 +1189,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.t += dt;
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
-    ridesTick(dt, pc);
+    ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc);
+    if (pc.flare) { const T = vehicleOf(me); if (T && me.seat === 0 && !popFlares(T)) ui.toast(T.flares ? 'Flares are out' : 'No flares'); }
     G.uav = Math.max(0, G.uav - dt);
     me.yaw = pc.yaw; me.pitch = pc.pitch;
     for (const a of agents) { if (a.bot) brain(a, dt); tickAgent(a, dt, a.bot ? a.c : pc); }
@@ -1109,7 +1202,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

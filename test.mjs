@@ -887,6 +887,40 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(bc.pos.distanceTo(bc0) > 60, `and goes: ${bc.pos.distanceTo(bc0).toFixed(0)} m`);
     D.dispose();
   }
+  { // the launcher: hold the sight on a car to lock on, the rocket follows it and blows it up; flares pull a rocket off a helicopter; bots fire at what you fly
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    const stand = (a, x, z) => { a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
+    for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    const F = w.field, heli = D.rides.find(R => R.kind === 'heli');
+    assert(D.items.filter(it => it.gun === 'launcher').length === 2, 'a launcher in each hangar');
+    const car = D.rides.find(R => R.kind === 'car' && w.height(R.pos.x, R.pos.z) > 1);
+    const ang = [0, 1, 2, 3, 4, 5].map(k => k * 1.05).find(u => { const x = car.pos.x + Math.cos(u) * 90, z = car.pos.z + Math.sin(u) * 90; return w.height(x, z) > 1 && w.ray(new THREE.Vector3(x, w.floor(x, z, w.height(x, z) + 1.5) + 1.6, z), new THREE.Vector3(car.pos.x - x, car.pos.y + 1.1 - w.floor(x, z, w.height(x, z) + 1.5) - 1.6, car.pos.z - z).normalize(), 95).t > 86; });
+    assert(ang !== undefined, 'a clear view of a car');
+    stand(me, car.pos.x + Math.cos(ang) * 90, car.pos.z + Math.sin(ang) * 90);
+    me.guns = ['launcher', 'rifle']; me.mag = { launcher: 1, rifle: 30 }; me.rockets = 2; me.slot = 0; me.s.setGun('launcher'); me.cool = 0;
+    const aimAt = p => { pc.aimO.copy(me.s.pos).setY(me.s.pos.y + 1.6); pc.aimD.copy(p).sub(pc.aimO).normalize(); pc.yaw = Math.atan2(pc.aimD.x, pc.aimD.z); pc.pitch = Math.asin(pc.aimD.y); };
+    pc.aim = true; for (let f = 0; f < 60; f++) { aimAt(new THREE.Vector3(car.pos.x, car.pos.y + 1.1, car.pos.z)); tick(); }
+    assert(D.lock.T === car && D.lock.ok, `locked on the car: ${D.lock.T?.kind} ${D.lock.t.toFixed(2)} ads ${me.s.ads.toFixed(2)}`);
+    pc.fire = pc.firePressed = true; tick(); pc.fire = pc.firePressed = false;
+    assert(D.rockets.length === 1 && D.rockets[0].T === car && me.mag.launcher === 0, 'a rocket follows the car');
+    for (let f = 0; f < 90 && !car.dead; f++) tick();
+    assert(car.dead, `one rocket wrecks a car: ${car.hp}`);
+    pc.aim = false; pc.reload = true; tick(); pc.reload = false; tick(110);
+    assert(me.mag.launcher === 1 && me.rockets === 1, `reloaded from the rockets you carry: ${me.mag.launcher} ${me.rockets}`);
+    // you fly; a bot with a launcher locks on and fires; you drop flares and the rocket misses
+    stand(me, heli.pos.x + 3, heli.pos.z); D.enter(me, heli); heli.pos.y += 70; heli.landed = false; heli.spin = 1;
+    const bot = D.agents[5]; stand(bot, heli.pos.x + 120, heli.pos.z + 20); bot.team = 77; bot.guns = ['launcher', 'pistol']; bot.mag = { launcher: 1, pistol: 12 }; bot.rockets = 3; bot.slot = 1; bot.s.setGun('pistol'); Object.assign(bot.bot, { skill: 0.9, target: me, vis: true, react: 0, think: 99 });
+    let warned = false, fired = null;
+    for (let f = 0; f < 30 * 8 && !fired; f++) { pc.up = heli.pos.y - w.height(heli.pos.x, heli.pos.z) < 60; bot.bot.target = me; bot.bot.vis = true; bot.bot.think = 99; tick(); warned ||= D.warn === 'Locking'; fired = D.rockets.find(r => r.by === bot); }
+    pc.up = false;
+    assert(fired && fired.T === heli && warned, `the bot locks on and fires at your helicopter: ${!!fired} warned ${warned} slot ${bot.slot}`);
+    tick(); assert.equal(D.warn, 'Missile', 'a missile warning');
+    const hp0 = heli.hp; pc.flare = true; tick(); pc.flare = false;
+    assert(heli.flares === 2 && D.flares.length === 8, 'flares out');
+    for (let f = 0; f < 120 && D.rockets.includes(fired); f++) tick();
+    assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
+    D.dispose();
+  }
   console.log(`deadzone match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

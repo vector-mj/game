@@ -105,6 +105,7 @@ export function makeRide(kind, x, y, z, yaw, k = 0) {
   return R;
 }
 export function reset(R) { // back home, as new
+  R.flares = R.kind === 'heli' ? 3 : 0; R.flareT = 0;
   const h = R.home;
   Object.assign(R, { yaw: h.yaw, speed: 0, steer: 0, vy: 0, hp: R.T.hp, dead: 0, wait: 0, landed: true, spin: 0, pitch: 0, roll: 0 });
   R.pos.set(h.x, h.y, h.z); R.vel.set(0, 0, 0); R.crew.fill(null);

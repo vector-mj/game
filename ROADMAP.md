@@ -15,6 +15,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: woods twice as thick, shrubs, flowers, fallen logs, and grass that sways near you.
 - Done: cars by the roads out of each town, helicopters at the airfield and one far town. F gets in or out, X changes seat. The first seat drives (WASD, Space brakes) or flies (Space up, C down, Shift fast); the others shoot. They take bullets and blasts, run people over, crash, burn and come back after 2.5 minutes.
 - Done: bots with far to go take a car (a helicopter for the good ones), drive town to town along the roads, and their friends ride along and shoot. Your bot teammates get in when you drive.
+- Done: the launcher. One in each hangar, $2500 at buy stations, and some War bots carry one. Hold the sight on an enemy car, helicopter or gunship for 1.2 s to lock on (the box turns red); the rocket follows it. One wrecks a car, two a helicopter, three the gunship. Helicopter and gunship pilots have 3 flares (E): for 2.5 s no lock holds and rockets go for the flares. Riders see MISSILE or LOCKED ON. Bots switch to the launcher when their target is in a vehicle; bot pilots drop flares.
 - Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
@@ -28,7 +29,6 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 
 ## Next for the Gunship
 - Open question for the owner: are 90 s of fuel and 3 minutes between gunships right?
-- A launcher from a box in the hangars, or $2500 at a buy station, that locks on; 3 flares per flight.
 - Bots: a bot team now and then takes the tower and flies; bot teammates get in the gunner seats when you fly; bots hide indoors from it.
 - In War, the side holding the tower gets a gunship every 2 minutes.
 - A heat view for the gunners (people and engines glow) and a zoom.

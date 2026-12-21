@@ -51,6 +51,9 @@ canvas { display: block; }
 #gun2, #nade { font-size: 12px; opacity: .6; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 24px/1.2 system-ui, sans-serif; pointer-events: none; }
+#lock { position: fixed; width: 46px; height: 46px; margin: -25px 0 0 -25px; border: 2px dashed #ffd84a; pointer-events: none; font: 700 10px system-ui; color: #ffd84a; text-align: center; line-height: 110px; } #lock.ok { border: 2px solid #ff4b3a; color: #ff4b3a; }
+#warn { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 20px system-ui; color: #ff4b3a; pointer-events: none; letter-spacing: 1px; }
+#flare { right: 178px; bottom: 172px; width: 50px; height: 50px; font-size: 10px; }
 #prompt { position: fixed; top: 60%; left: 0; right: 0; text-align: center; font-weight: 700; pointer-events: none; }
 #prompt kbd { display: inline-block; min-width: 20px; padding: 0 6px; margin-right: 6px; border: 1px solid #fff; border-radius: 4px; font: inherit; }
 #toast { position: fixed; top: 66%; left: 0; right: 0; text-align: center; font-size: 14px; pointer-events: none; transition: opacity .6s; }
@@ -110,11 +113,11 @@ body.touch #ammo { font-size: 24px; }
   <div id="vitals" class="shade"><div id="armor"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
   <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div></div>
-  <div id="banner" class="shade"></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
+  <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
-    <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="menu" class="screen"><div class="card">
   <h1>Deadzone</h1>
@@ -127,7 +130,7 @@ body.touch #ammo { font-size: 24px; }
   </div>
   <p class="keys">Bots take every place that no one else is in.</p>
   <p><button class="link" id="quality"></button><button class="link" id="blood"></button><a class="link" href="index.html">Back to Playfield</a></p>
-  <p class="keys pc">WASD move, Shift sprint, Space jump or parachute, C crouch, left mouse fire, right mouse aim, R reload, Q or 1 and 2 change gun, 4 armor plate, 5 med kit, G throw a grenade, 3 change grenade, F pick up, buy or revive, V first or third person, F get in or out of a car or helicopter, X change seat, M map, Esc pause.</p>
+  <p class="keys pc">WASD move, Shift sprint, Space jump or parachute, C crouch, left mouse fire, right mouse aim, R reload, Q or 1 and 2 change gun, 4 armor plate, 5 med kit, G throw a grenade, 3 change grenade, F pick up, buy or revive, V first or third person, F get in or out of a car or helicopter, X change seat, E flares when you fly, M map, Esc pause.</p>
   <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the gun to change it, tap the grenade name to change grenade, and tap the map to make it big.</p>
 </div></div>
 <div id="pausemenu" class="screen" hidden><div class="card"><h2>Paused</h2><button class="big" id="resume">Back to the game</button><p><button class="link" id="pquality"></button><button class="link" id="pblood"></button><button class="link" id="leave">Leave the match</button></p></div></div>

@@ -16,6 +16,7 @@ export const GUNS = {
   smg: { name: 'SMG', dmg: 21, rate: 0.068, mag: 32, reload: 1.9, spread: 0.04, ads: 0.009, kick: 0.009, side: 0.007, auto: true, range: 160, rank: 3 },
   shotgun: { name: 'Shotgun', dmg: 15, pellets: 8, rate: 0.8, mag: 6, reload: 2.8, spread: 0.07, ads: 0.05, kick: 0.05, side: 0.01, auto: false, range: 45, rank: 2 },
   sniper: { name: 'Sniper', dmg: 120, head: 2, rate: 1.25, mag: 5, reload: 3, spread: 0.08, ads: 0, kick: 0.07, side: 0.01, auto: false, range: 900, zoom: 4, rank: 5 },
+  launcher: { name: 'Launcher', dmg: 0, rate: 0.6, mag: 1, reload: 3.2, spread: 0.01, ads: 0.003, kick: 0.1, side: 0.012, auto: false, range: 600, rank: 0, rocket: true }, // locks on to vehicles; rockets are carried apart from bullets
   pistol: { name: 'Pistol', dmg: 24, rate: 0.17, mag: 12, reload: 1.5, spread: 0.03, ads: 0.006, kick: 0.02, side: 0.006, auto: false, range: 120, rank: 1 },
 };
 
@@ -119,6 +120,8 @@ const MODELS = {
   sniper: { parts: [B(0.055, 0.075, 0.32, 0, 0, 0, M), C(0.013, 0.6, 0, 0.005, 0.46, M), C(0.02, 0.07, 0, 0.005, 0.78, D), B(0.05, 0.1, 0.3, 0, -0.025, -0.28, 0x4b513c), B(0.055, 0.13, 0.025, 0, -0.03, -0.43, D), grip(-0.075, -0.06),
     C(0.02, 0.26, 0, 0.09, 0.02, D), C(0.027, 0.06, 0, 0.09, 0.16, D), C(0.025, 0.05, 0, 0.09, -0.11, D), B(0.02, 0.03, 0.02, 0, 0.055, 0.08, D), B(0.02, 0.03, 0.02, 0, 0.055, -0.05, D), B(0.04, 0.012, 0.012, -0.035, 0.02, -0.06, M)],
     sight: [0, 0.09, 0.02], butt: [0, -0.025, -0.44], muzzle: [0, 0.005, 0.8], wl: [0.04, -0.035, 0.22], wr: [-0.03, -0.025, -0.06], mag: [[0.03, 0.08, 0.07], [0, -0.035, 0.06], 0] },
+  launcher: { parts: [C(0.056, 1.1, 0, 0.02, 0.2, 0x4d5541), C(0.068, 0.1, 0, 0.02, -0.33, D), C(0.064, 0.07, 0, 0.02, 0.74, D), B(0.01, 0.06, 0.01, 0, 0.1, 0.62, D), B(0.026, 0.01, 0.01, 0, 0.128, 0.62, D), grip(-0.075, -0.02), grip(-0.075, 0.28)],
+    sight: [0, 0.16, 0.1], butt: [0, 0.02, -0.38], muzzle: [0, 0.02, 0.8], wl: [0.03, -0.1, 0.28], wr: [-0.03, -0.1, -0.02], mag: [[0.09, 0.09, 0.2], [0, 0.065, 0.86], 0] }, // the mag is the rocket's head, out of the front
   pistol: { parts: [B(0.03, 0.035, 0.19, 0, 0.03, 0.04, D), B(0.028, 0.025, 0.15, 0, 0.005, 0.03, M), [box(0.028, 0.11, 0.045).rotateX(0.25), [0, -0.05, -0.03], P], B(0.004, 0.01, 0.004, 0, 0.052, 0.12, D), B(0.02, 0.008, 0.006, 0, 0.052, -0.04, D)],
     sight: [0, 0.055, 0], butt: [0, 0, -0.4], muzzle: [0, 0.03, 0.14], wl: [0.03, -0.065, -0.04], wr: [-0.025, -0.04, -0.055], mag: [[0.022, 0.1, 0.035], [0, -0.03, -0.025], 0.25] },
 };
