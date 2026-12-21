@@ -2,7 +2,7 @@
 name: Apps
 on:
   push:
-    paths: [index.html, lan.json, 'js/**', 'vendor/**', 'assets/**', 'app/**', .github/workflows/apps.yml]
+    paths: ['*.html', lan.json, 'js/**', 'vendor/**', 'assets/**', 'app/**', .github/workflows/apps.yml]
   workflow_dispatch:
 permissions:
   contents: write

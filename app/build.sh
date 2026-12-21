@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/.."
 OUT=app/build N=$(git rev-list --count HEAD)
 rm -rf $OUT && mkdir -p $OUT/release $OUT/classes $OUT/site
-cp -r index.html lan.json js vendor assets $OUT/site/
+cp -r *.html lan.json js vendor assets $OUT/site/
 case "$1" in
 apk)
   SDK=${ANDROID_HOME:-$HOME/Android/Sdk}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Dropline</title>
+<meta name="description" content="Parachute onto an island, find gear and be the last squad standing. A light 3D shooter.">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #b9cdd8; font: 15px/1.45 system-ui, sans-serif; color: #f3efe4; touch-action: none; user-select: none; -webkit-user-select: none; }
+canvas { display: block; width: 100%; height: 100%; }
+#fps { position: fixed; top: 8px; left: 10px; font-size: 12px; opacity: .8; text-shadow: 0 1px 2px #000; }
+#cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -11px; border: 2px solid rgba(255, 255, 255, .8); border-radius: 50%; pointer-events: none; filter: drop-shadow(0 0 1px #000); }
+#cross::after { content: ''; position: absolute; left: 7px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+#cross[hidden] { display: none; }
+#menu { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 40%, rgba(12, 16, 13, .45), rgba(12, 16, 13, .85)); }
+#menu[hidden] { display: none; }
+.card { max-width: 440px; text-align: center; }
+h1 { margin: 0 0 6px; font: 800 46px/1 system-ui, sans-serif; letter-spacing: .05em; }
+.card p { margin: 10px 0; }
+button, .link { font: inherit; color: inherit; cursor: pointer; }
+#play { margin: 8px 0; padding: 12px 34px; border: 0; border-radius: 10px; background: #c9a24a; color: #1c1910; font-size: 18px; font-weight: 700; }
+.link { display: inline-block; margin: 4px; padding: 8px 14px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px; background: none; text-decoration: none; }
+.keys { font-size: 13px; opacity: .8; }
+body.touch .pc, body:not(.touch) .phone, body:not(.touch) .pad { display: none; }
+#stickzone { position: fixed; left: 0; bottom: 0; width: 45%; height: 65%; }
+#stick { display: none; position: fixed; width: 110px; height: 110px; margin: -57px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(0, 0, 0, .15); pointer-events: none; }
+#knob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+.btn { position: fixed; width: 66px; height: 66px; border: 2px solid rgba(255, 255, 255, .4); border-radius: 50%; background: rgba(0, 0, 0, .25); color: #fff; font-size: 12px; font-weight: 700; touch-action: none; }
+#turn { display: none; position: fixed; inset: auto 0 40% 0; text-align: center; font-weight: 700; text-shadow: 0 1px 3px #000; pointer-events: none; }
+@media (orientation: portrait) { body.touch #turn { display: block; } }
+#jump { right: 22px; bottom: 26px; } #crouch { right: 100px; bottom: 16px; } #aim { right: 28px; bottom: 106px; } #pause { top: 8px; right: 10px; width: 44px; height: 44px; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="fps"></div>
+<div id="cross" hidden></div>
+<div id="turn">Turn your phone sideways to play</div>
+<div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
+  <button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+<div id="menu"><div class="card">
+  <h1>Dropline</h1>
+  <p>First look: walk the island and try the moves. Fights, the parachute drop and playing with friends come next.</p>
+  <button id="play">Play</button>
+  <p><button class="link" id="quality"></button><a class="link" href="index.html">Back to Playfield</a></p>
+  <p class="keys pc">WASD to move, Shift to sprint, Space to jump, C to crouch, hold the right mouse button to aim, Esc to pause.</p>
+  <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around.</p>
+</div></div>
+<script type="module" src="js/drop/main.js"></script>
+</body>
+</html>

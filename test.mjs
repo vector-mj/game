@@ -18,6 +18,8 @@ import * as Gammon from './js/games/backgammon.js';
 import * as Dice from './js/games/backgammon-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
+import { makeWorld } from './js/drop/world.js';
+import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -680,5 +682,43 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(hands.length === 9 && hands.every((x, i) => !i || x < hands[i - 1])); // best first
   assert(wrong > 100);
   console.log(`lessons: ${taught} moves taught, every claim checked`);
+}
+// Dropline: the same island from one seed, you stand on what is drawn, walls stop you, feet stay put while walking
+{
+  const t0 = Date.now(), w = makeWorld(7), s = w.spawn;
+  assert(Date.now() - t0 < 10000 && w.towns.length >= 4, 'towns: ' + w.towns.length);
+  assert.equal(makeWorld(7).height(123.4, -55.5), w.height(123.4, -55.5));
+  for (const ch of w.group.children.slice(20, 24)) { // the middle of each drawn triangle is at the height we stand on
+    const p = ch.children[0].geometry.attributes.position.array;
+    for (let i = 0; i < p.length; i += 9 * 37) assert(Math.abs(w.height((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3) - (p[i + 1] + p[i + 4] + p[i + 7]) / 3) < 1e-3);
+  }
+  assert(Math.abs(w.ray({ x: 300, y: 500, z: 200 }, { x: 0, y: -1, z: 0 }, 1000).t - (500 - w.height(300, 200))) < 0.01);
+  let walls = 0;
+  for (let a = 0; a < 6.28; a += 0.2) { // just inside a wall, a body is pushed out, and stays out
+    const d = { x: Math.sin(a), y: 0, z: Math.cos(a) }, o = { x: s.x, y: s.y + 1, z: s.z }, hit = w.ray(o, d, 60);
+    if (hit.what !== 'wall') continue;
+    walls++;
+    const p = { x: o.x + d.x * (hit.t + 0.1), y: s.y, z: o.z + d.z * (hit.t + 0.1) }, q = { ...p };
+    w.push(p, 0.32, 1.8);
+    assert(Math.hypot(p.x - q.x, p.z - q.z) > 0.2);
+    const r = { ...p }; w.push(r, 0.32, 1.8);
+    assert(Math.hypot(r.x - p.x, r.z - p.z) < 1e-6);
+  }
+  assert(walls > 3, 'walls ' + walls);
+  const me = new Soldier(), go = (n, vx, vz, f) => { for (let i = 0; i < n; i++) { me.pos.x += vx / 60; me.pos.z += vz / 60; me.pos.y = w.floor(me.pos.x, me.pos.z, me.pos.y + 0.3); me.vel.set(vx, 0, vz); me.update(1 / 60, w); f?.(); } };
+  const ground = f => w.floor(f.at.x, f.at.z, me.pos.y + 0.3) + ANKLE;
+  me.pos.set(s.x, s.y, s.z); go(30, 0, 0);
+  for (const f of me.feet) assert(Math.abs(f.at.y - ground(f)) < 0.01);
+  for (const speed of [1.6, 4.6, 6.8]) {
+    let slide = 0, was = null, steps = 0;
+    me.onStep = () => steps++;
+    go(20, speed, 0);
+    go(150, speed, 0, () => { const f = me.feet[0], down = f.at.y - ground(f) < 0.002; if (down && was) slide = Math.max(slide, Math.hypot(f.at.x - was.x, f.at.z - was.z)); was = down ? f.at.clone() : null; });
+    assert(slide < 0.005 && steps > 3, `${speed} m/s: slide ${slide}, steps ${steps}`);
+  }
+  const a = me.pos.clone().set(0, 1, 0), t = a.clone().set(0.3, 0.4, 0.2), j = a.clone();
+  twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
+  assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
+  console.log(`dropline: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
 console.log('all ok');
