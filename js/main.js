@@ -103,7 +103,6 @@ const GAMES = {
   ] },
 };
 const BOARDS = { go: goBoard, othello: othelloBoard, tictactoe: paper, dots: paper, sketch: paper, chess: chessBoard, backgammon: backgammonBoard };
-const GROUPS = { cards: ['Card Games', 'Eight classics.'], holdem: [GAMES.holdem.title, 'Win every chip.'], chess: [GAMES.chess.title, GAMES.chess.about], backgammon: [GAMES.backgammon.title, GAMES.backgammon.about], go: [GAMES.go.title, 'Surround more space.'], othello: [GAMES.othello.title, GAMES.othello.about], paper: ['Paper Games', 'Draw, guess, Xs and Os.'], spy: [GAMES.spy.title, GAMES.spy.about] };
 const CARD_GAMES = Object.keys(GAMES).filter(id => !GAMES[id].group);
 const BOTS = ['Emma', 'Oscar', 'Nora', 'Leo', 'Ruby', 'Max', 'Alice'];
 
@@ -261,7 +260,7 @@ function layout(g, v, dealing) {
   table.setStage(!g.scene.board ? 'cards' : g.scene.board === true ? 'board' : g.scene.board);
   document.body.dataset.game = g.id;
   document.body.classList.toggle('board', !!g.scene.board);
-  $('back').hidden = true;
+  $('front').hidden = true;
   const s = g.scene.draw(v, g.me, place(g), namesOf(g)), teams = g.scene.teams?.(g.seats.length);
   if (g.order) s.mine.sort((a, b) => (g.order.indexOf(a) + 1 || 99) - (g.order.indexOf(b) + 1 || 99)); // your own order, new cards last
   g.mine = s.mine;
@@ -665,7 +664,7 @@ function leave() {
   g?.lobby?.close();
   if (location.hash) history.replaceState(null, '', location.pathname);
   closeSheet();
-  catalog(g && !GAMES[g.id].group ? 'cards' : null);
+  catalog();
 }
 addEventListener('beforeunload', e => { const g = game?.lesson?.paused ?? game; if (g?.host && g.seats.some(s => s.user && !s.bot)) e.preventDefault(); });
 
@@ -675,12 +674,18 @@ function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) s
 function closeSheet() { if (sheetEl.open) sheetEl.close(); }
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
-let group = null; // which part of the catalog is open: null is the front page
-function catalog(which = null) {
+// The front page: a shelf for each kind of game. A new kind is one more line here, and each game a cover in assets/covers.
+const SHELVES = [['Card games', [...CARD_GAMES, 'holdem']], ['Board games', ['chess', 'backgammon', 'go', 'othello']], ['Party games', ['spy', 'sketch']], ['Paper games', ['dots', 'tictactoe']]];
+$('shelves').replaceChildren(...SHELVES.map(([kind, ids]) => el('section', {}, el('h2', {}, kind), el('div', { className: 'row' }, ...ids.map(id => {
+  const b = button('', () => choose(id), 'tile');
+  b.append(el('img', { src: `assets/covers/${id}.webp`, alt: '', width: 320, height: 240, loading: 'lazy' }), el('b', {}, GAMES[id].title), el('small', {}, GAMES[id].about));
+  return b;
+})))));
+
+function catalog() {
   game = null;
   closeCoach();
-  group = which;
-  $('back').hidden = !which;
+  $('front').hidden = false;
   $('studio').hidden = true;
   delete document.body.dataset.game;
   table.setStage('cards');
@@ -691,53 +696,11 @@ function catalog(which = null) {
   table.coins({});
   table.hot([]);
   table.dimCards(() => false);
-  drawCatalog();
-}
-
-function drawFront() {
-  const tall = table.isPortrait(), size = tall ? .74 : 1, k = size / 1.6, scale = tall ? .25 : .32, cols = tall ? 2 : 4;
-  const spots = Object.fromEntries(Object.keys(GROUPS).map((id, i) => [id, [(i % cols - (cols - 1) / 2) * (tall ? innerWidth / innerHeight * 5.44 : 2.25), (i / cols | 0) * (tall ? 2.14 : 3.5) - (tall ? 3.1 : 1.8)]]));
-  const { cards: [cx, cz], holdem: [px, pz], go: [gx, gz], othello: [ox, oz], paper: [tx, tz], spy: [sx, sz], chess: [hx, hz], backgammon: [bx, bz] } = spots;
-  table.arrange([
-    { id: 'fan', cards: [10, 24, 38, 51, 26], pose: i => table.fan(cx, cz - .1, i, 5, size) },
-    { id: 'aces', cards: [0, 13], pose: i => table.fan(px - .3 * k, pz - .1, i, 2, size) },
-    { id: 'spies', cards: [null, 23, null], pose: i => (i === 1 ? table.faceUp : table.stack)(sx + (i - 1) * .7 * size, sz, 0, i === 1 ? 2 : size, size) },
-  ]);
-  setChips([['a', .55, .25, 1500], ['b', 1, -.2, 575], ['c', .95, .75, 180]].map(([id, x, z, n]) => ({ id, at: [px + x * k * 1.15, pz + z * k * 1.15], n })));
-  const cells = Array(81).fill(0);
-  [[2, 2], [6, 3], [4, 5], [3, 6], [5, 6], [2, 4]].forEach(([x, y]) => { cells[y * 9 + x] = 1; });
-  [[6, 2], [2, 6], [5, 5], [6, 5], [3, 2], [6, 7]].forEach(([x, y]) => { cells[y * 9 + x] = 2; });
-  goBoard.setBoard({ size: 9, cells, last: -1, at: [gx, gz + .05], scale });
-  const discs = Array(64).fill(0);
-  [[3, 2], [2, 3], [3, 3], [3, 4], [5, 4], [4, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 1; });
-  [[4, 2], [4, 3], [5, 3], [2, 4], [4, 4], [3, 5]].forEach(([x, y]) => { discs[y * 8 + x] = 2; });
-  othelloBoard.setBoard({ size: 8, cells: discs, last: -1, at: [ox, oz + .05], scale });
-  paper.setBoard({ size: 3, cells: [1, 0, 2, 0, 1, 2, 2, 0, 1], last: -1, line: [0, 4, 8], round: 1, at: [tx, tz + .05], scale });
-  backgammonBoard.setBoard({ men: [backgammon.lay([24, 2], [13, 4], [8, 3], [6, 4], [5, 2]), backgammon.START()], white: true, at: [bx, bz + .05], scale });
-  chessBoard.setBoard({ cells: chess.read('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R').cells, check: -1, mine: 1, at: [hx, hz + .05], scale });
-  Object.entries(GROUPS).forEach(([id, [title, about]]) => {
-    const b = pin(button('', () => id === 'cards' ? catalog('cards') : id === 'paper' ? paperGames() : choose(id), 'pick big'), [spots[id][0], 0, spots[id][1] + (tall ? .42 : .3)]);
-    b.append(el('span', {}, title, el('small', {}, about)));
-  });
-}
-
-function drawCatalog() {
   clearPins();
   table.forget();
   setChips([]);
   setBoard(null);
   for (const b of Object.values(BOARDS)) b.aim(null);
-  if (!group) return drawFront();
-  const narrow = table.isPortrait(), ids = CARD_GAMES, size = narrow ? 1.4 : 1.75, cols = narrow ? 2 : 4, rows = Math.ceil(ids.length / cols);
-  const spots = ids.map((_, i) => [(i % cols - (cols - 1) / 2) * (narrow ? 2.45 : 2.15), ((i / cols | 0) - (rows - 1) / 2) * (narrow ? 2.4 : 3.05) + (narrow ? -.1 : .1)]);
-  table.arrange(spots.flatMap(([x, z], i) => [
-    { id: 'deck' + i, cards: Array(14).fill(null), pose: k => table.stack(x, z, k, size) },
-    { id: 'top' + i, cards: [GAMES[ids[i]].face], pose: () => table.faceUp(x + .19 * size, z + .06, 16, i * 7 + 2, size) },
-  ]));
-  ids.forEach((id, i) => {
-    const b = pin(button('', () => choose(id), 'pick'), [spots[i][0] + .17, 0, spots[i][1] + .2]);
-    b.append(el('span', {}, GAMES[id].title, el('small', {}, GAMES[id].about)));
-  });
 }
 
 const nameField = () => el('label', {}, 'Your name', el('input', {
@@ -754,7 +717,7 @@ function learn(id, rules, back, more = false) { // back: where to go afterwards.
   clearPins();
   game = g;
   g.lesson = { ...lesson, more, at: -1, run: 0, paused, back };
-  $('menu').hidden = $('back').hidden = true;
+  $('menu').hidden = $('front').hidden = true;
   coach.hidden = false;
   makeRoom();
   teach(g, 0);
@@ -846,7 +809,7 @@ function endLesson(g, show = true) {
   closeSheet();
   closeCoach();
   if (!paused) {
-    catalog(GAMES[g.id].group ? null : 'cards');
+    catalog();
     return show && back();
   }
   game = paused; // carry on where it stopped, or where the others have got to
@@ -859,10 +822,6 @@ function endLesson(g, show = true) {
 }
 
 const way = (name, about, onclick, className) => { const b = button(name, onclick, className); b.append(el('small', {}, about)); return b; };
-function paperGames() {
-  sheet(el('h2', {}, 'Paper Games'), ...Object.keys(GAMES).filter(id => GAMES[id].group === 'paper').map(id => way(GAMES[id].title, GAMES[id].about, () => choose(id))), button('Back', closeSheet));
-}
-
 function choose(id) {
   const rules = myRules(id), { title, about, style } = { ...GAMES[id], ...GAMES[id].style?.(myRules(id)) };
   const fields = settingsFor(id, rules).map(([k, setting]) => {
@@ -909,12 +868,11 @@ $('menu').onclick = () => {
     button('Keep playing', closeSheet, 'main'), ...(game.order ? [button('Sort my cards for me', () => { closeSheet(); game.order = null; table.on.resize(); })] : []), button('How to play', () => learn(game.id, game.rules)), ...(hasMore(game.id) ? [button('Advanced techniques', () => learn(game.id, game.rules, undefined, true))] : []), ...(game.options.menu ?? []).map(m => button(m.label, () => { closeSheet(); play(m.move); })), button('Leave the table', leave),
   );
 };
-$('back').onclick = () => catalog();
 $('full').hidden = !document.documentElement.requestFullscreen;
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 
 table.on.resize = () => {
-  if (!game) return drawCatalog();
+  if (!game) return;
   if (game.lesson) {
     makeRoom();
     const { lay } = game.lesson.steps[game.lesson.at] ?? {};

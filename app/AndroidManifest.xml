@@ -2,7 +2,7 @@
 <!-- Target 34 keeps Android 15's edge-to-edge layout away. Going higher needs room for the system bars. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.vectormj.game">
   <uses-permission android:name="android.permission.INTERNET" />
-  <application android:label="Game Table" android:icon="@drawable/icon" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+  <application android:label="Playfield" android:icon="@drawable/icon" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

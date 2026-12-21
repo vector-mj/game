@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0705">
-<meta name="description" content="Card games, Texas Hold’em and Go, online with friends or against the computer.">
-<title>Game Table</title>
+<meta name="description" content="Card, board and party games. Play with friends online or on one Wi-Fi, or against the computer.">
+<title>Playfield</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236a1018'/><text x='16' y='24' font-size='24' text-anchor='middle' fill='%23f4ead3'>♠</text></svg>">
 <style>
   :root { --left: 0px; --top: 0px; --high: calc(100dvh - var(--top)); --ink: #2b1a10; --paper: #f4ead3; --brass: #d8ad5f; font: 17px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
@@ -36,16 +36,6 @@
   .score.corner { margin: 12px; }
   @media (min-aspect-ratio: 4/5) { .board #pins .score { top: auto; bottom: 0; } }
   @media (max-aspect-ratio: 4/5) { .score { padding: 5px 10px 6px; font-size: 14px; line-height: 1.3; } .score.corner { margin: 7px; } .teams.hangs { translate: 0 calc(50% + 21px); } }
-  .pick { pointer-events: auto; width: 23.6vh; height: 26.4vh; padding: 0; border: 0; border-radius: 14px; background: none; font-size: max(12px, 2.5vh); text-shadow: 0 1px 3px #000, 0 0 14px #000; }
-  .pick span { position: absolute; top: 22vh; left: -2.6vh; right: -2.6vh; line-height: 1.2; }
-  .pick small { display: block; font-size: 1.85vh; opacity: .8; }
-  @media (max-height: 560px) { .pick small { display: none; } }
-  @media (max-aspect-ratio: 4/5) { .pick { width: 176px; height: 140px; font-size: 15.5px; } .pick span { top: 116px; left: 0; right: 0; } .pick small { font-size: 12px; } }
-  .pick.big { width: 23.5vh; height: 36vh; font-size: max(14px, 2.9vh); }
-  .pick.big span { top: 29vh; left: -5vh; right: -5vh; }
-  .pick.big small { display: block; font-size: max(11px, 1.95vh); }
-  @media (max-height: 420px) { .pick.big small { display: none; } }
-  @media (max-aspect-ratio: 4/5) { .pick.big { width: 44vw; height: 16vh; font-size: 17px; } .pick.big span { top: 10.2vh; left: 0; right: 0; } .pick.big small { font-size: 13px; } }
   .coin { pointer-events: auto; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: none; }
   .clock { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000, 0 0 14px #000; }
   #tray { position: fixed; left: var(--left); right: 0; bottom: calc(var(--high) * .3); display: grid; justify-items: center; gap: 10px; pointer-events: none; }
@@ -61,7 +51,23 @@
   @media (max-aspect-ratio: 4/5) { [data-game=holdem] #tray { bottom: calc(var(--high) * .185); } }
   .board #tray { left: auto; right: 12px; top: calc(var(--top) + var(--high) * .18); bottom: auto; width: min(21vw, 300px); }
   @media (max-aspect-ratio: 4/5) { .board #tray { left: 0; right: 0; top: auto; bottom: calc(var(--high) * .05); width: auto; } }
-  #back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; background: #0b070599; font-size: 15px; }
+  #front { position: fixed; inset: 0; overflow-y: auto; padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: radial-gradient(120% 70% at 50% 0, #1b3324, #0b0705 72%); }
+  #front[hidden] { display: none; }
+  #front header, #shelves section { box-sizing: border-box; max-width: 1180px; margin: 0 auto; }
+  #front header { padding-right: 52px; }
+  #front h1 { margin: 0; font-size: clamp(32px, 6vw, 48px); font-weight: normal; line-height: 1.1; color: var(--brass); }
+  #front header p { margin: 4px 0 0; max-width: 34em; opacity: .8; }
+  #shelves h2 { margin: 24px 0 10px; font-size: 20px; font-weight: normal; }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 14px; }
+  .tile { display: flex; flex-direction: column; padding: 0; border: 1px solid #f4ead322; border-radius: 10px; background: #17110c; overflow: hidden; text-align: left; transition: border-color .15s; }
+  .tile:hover { border-color: var(--brass); }
+  .tile img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .tile b { padding: 8px 10px 0; font-weight: normal; line-height: 1.25; }
+  .tile small { padding: 2px 10px 10px; font-size: 13px; line-height: 1.35; opacity: .72; }
+  @media (max-width: 640px), (max-height: 500px) { /* phones: each shelf scrolls sideways, so every kind shows on the first screen */
+    .row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: clamp(150px, 42vw, 196px); overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 6px; scroll-padding: 0 16px; }
+    .tile { scroll-snap-align: start; }
+  }
   #bar { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
   #bar:hover, #bar:focus-within { opacity: 1; }
   #bar button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #0b070599; font-size: 19px; }
@@ -172,6 +178,10 @@
 <canvas id="c" aria-hidden="true"></canvas>
 <section id="coach" aria-label="Lesson" aria-live="polite" hidden></section>
 <main id="pins" aria-label="Game table"></main>
+<div id="front">
+  <header><h1>Playfield</h1><p>Card, board and party games. Play with friends online or on one Wi-Fi, or against the computer.</p></header>
+  <div id="shelves"></div>
+</div>
 <section id="studio" aria-label="Drawing" hidden>
   <div id="task" role="status"></div>
   <form id="guess" hidden><input maxlength="40" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Your guess"><button>Guess</button></form>
@@ -182,7 +192,6 @@
 </section>
 <div id="tray"><p id="say" role="status"></p><div id="acts"></div></div>
 <div id="moves" role="group" aria-label="Cards you can play"></div>
-<button id="back" hidden>‹ All games</button>
 <nav id="bar" aria-label="Table">
   <button id="menu" aria-label="Menu" hidden>☰</button>
   <button id="full" aria-label="Full screen">⛶</button>

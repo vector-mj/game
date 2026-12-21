@@ -31,7 +31,7 @@ public final class Lan {
       if (root == null) browse();
       return;
     }
-    System.out.println("Game Table is open in your browser at http://127.0.0.1:" + PORT + "/\nKeep this window open while you play. Close it to stop.");
+    System.out.println("Playfield is open in your browser at http://127.0.0.1:" + PORT + "/\nKeep this window open while you play. Close it to stop.");
     if (root == null) browse();
   }
 

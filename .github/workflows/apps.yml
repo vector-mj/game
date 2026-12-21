@@ -46,10 +46,10 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           N=$(git rev-list --count HEAD)
-          gh release create "v1.$N" out/* --target "$GITHUB_SHA" --title "Game Table 1.$N" --notes "Play with friends on one Wi-Fi or a phone's hotspot, with no internet, or online.
+          gh release create "v1.$N" out/* --target "$GITHUB_SHA" --title "Playfield 1.$N" --notes "Play with friends on one Wi-Fi or a phone's hotspot, with no internet, or online.
 
-          - Android: GameTable.apk. One file for every phone. Allow installing from your browser or files app when asked.
-          - Windows: unzip GameTable-windows.zip and run GameTable.exe. Allow it on private networks so friends can join.
-          - Linux: sudo apt install ./GameTable-linux.deb
+          - Android: Playfield.apk. One file for every phone. Allow installing from your browser or files app when asked.
+          - Windows: unzip Playfield-windows.zip and run Playfield.exe. Allow it on private networks so friends can join.
+          - Linux: sudo apt install ./Playfield-linux.deb
 
           The phone or computer that opens a table on Wi-Fi shows a code. Friends scan it with their camera and play in their browser. They need nothing installed."
