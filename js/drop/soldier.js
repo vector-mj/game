@@ -133,6 +133,7 @@ const RELOAD = [[0, 'guard'], [0.15, 'well'], [0.3, 'out'], [0.48, 'pouch'], [0.
 const SOUNDS = [[0.2, 'magOut'], [0.78, 'magIn'], [0.9, 'bolt']];
 const CANOPY = (() => { const g = new THREE.SphereGeometry(3.4, 9, 3, 0, Math.PI * 2, 0, 1.1).scale(1, 0.5, 0.7).toNonIndexed(), n = g.attributes.position.count, c = [], a = new THREE.Color(0x56603f), b = new THREE.Color(0x6d7a52); for (let i = 0; i < n; i++) { const k = Math.floor(i / 6) % 2 ? a : b; c.push(k.r, k.g, k.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
 const CHUTEMAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), MARK = new THREE.MeshBasicMaterial({ color: 0x5ab0ff, depthTest: false, transparent: true, opacity: 0.9 });
+const _n1 = new V(), _n2 = new V(), _n3 = new V(), _n4 = new V(), NADE = new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.25, 1), NADEMAT = new THREE.MeshLambertMaterial({ color: 0x4b5a30 });
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _l = new V(), _p = new V(), _g = new V(), _q = new Q(), _r = new Q(), _s = new Q(), _t = new Q(), _u = new Q();
 
 export class Soldier {
@@ -166,6 +167,14 @@ export class Soldier {
     this.hitX.v += f * (head ? 9 : 5); this.hitZ.v -= s * 5;
   }
   die(dir) { this.mode = 'dead'; this.deadT = 0; this.reload = this.act = null; if (dir) this.fallDir.set(dir.x, 0, dir.z).normalize(); }
+  throwHand(t, grip, sh, chest, fwd, left) { // pull the pin at the chest, wind back over the shoulder, throw
+    const P1 = _n1.copy(chest).addScaledVector(fwd, 0.3), P2 = _n2.copy(sh).addScaledVector(fwd, -0.2).addScaledVector(left, -0.1), P3 = _n3.copy(sh).addScaledVector(fwd, 0.6);
+    P1.y += 0.02; P2.y += 0.32; P3.y += 0.18;
+    if (t < 0.3) return _n4.copy(grip).lerp(P1, ease(t / 0.3));
+    if (t < 0.55) return P1.lerp(P2, ease((t - 0.3) / 0.25));
+    if (t < 0.7) return P2.lerp(P3, ease((t - 0.55) / 0.15));
+    return P3.lerp(grip, ease((t - 0.7) / 0.3));
+  }
   get chute() {
     if (!this._chute) {
       const c = this._chute = new THREE.Group(), lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(24).fill(0), 3)), new THREE.LineBasicMaterial({ color: 0x2a2a24 }));
@@ -317,13 +326,17 @@ export class Soldier {
         else { at.copy(Wp[b]).addScaledVector(fwd, 0.12); at.y -= 0.52; }
         pole.set(0, -1, -0.3);
       } else if (!s && r !== null) at.copy(this.reloadHand(r, gq, gp, Wq[3], Wp[3]));
-      else if (!s && this.act) { const w = Math.sin(Math.PI * this.act.t); _g.set(0.06, -0.08 - (this.act.kind === 'heal' ? 0.25 : 0), 0.2).applyQuaternion(Wq[3]).add(Wp[3]); at.lerp(_g, w); }
+      else if (s && this.act?.kind === 'throw') at.copy(this.throwHand(this.act.t, at, Wp[b], Wp[3], fwd, left));
+      else if (!s && this.act && this.act.kind !== 'throw') { const w = Math.sin(Math.PI * this.act.t); _g.set(0.06, -0.08 - (this.act.kind === 'heal' ? 0.25 : 0), 0.2).applyQuaternion(Wq[3]).add(Wp[3]); at.lerp(_g, w); }
       twoBone(Wp[b], at, UPPER, FORE, pole, Wp[b + 1]);
       point(Wq[b], _c.subVectors(Wp[b + 1], Wp[b]), pole);
       point(Wq[b + 1], _c.subVectors(at, Wp[b + 1]), pole);
       Wp[b + 2].copy(Wp[b + 1]).addScaledVector(_c.normalize(), FORE);
       if (free) point(Wq[b + 2], _c, fwd); else Wq[b + 2].multiplyQuaternions(gq, GRIP[s]);
     }
+    const held = this.act?.kind === 'throw' && this.act.t < 0.62;
+    if (held && !this._held) { this._held = new THREE.Mesh(NADE, NADEMAT); this.obj.add(this._held); }
+    if (this._held) { this._held.visible = held; if (held) this._held.position.copy(Wp[11]).sub(pos); }
     if (r !== null) { // the magazine leaves with the hand, and comes back with it
       const inHand = r > 0.2 && r < 0.8, gone = r > 0.3 && r < 0.5;
       G.mag.visible = !gone;

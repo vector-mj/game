@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { GUNS } from './soldier.js';
 import { makeFx } from './fx.js';
-import { makeGame, MODES } from './game.js';
+import { makeGame, MODES, NADES } from './game.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -34,16 +34,16 @@ scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
 
-let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, debt = 0, shake = 0, bigMap = false;
+let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
-const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false };
+const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false };
 let aimHeld = false, aimTap = false, crouch = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
 function turn(dx, dy) { const z = G && GUNS[G.gunOf(G.me)].zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
-const KEYS = { Space: 'jump', KeyR: 'reload', KeyQ: 'swap', Digit4: 'plate', Digit5: 'med', KeyH: 'med', KeyF: 'use' };
+const KEYS = { Space: 'jump', KeyR: 'reload', KeyQ: 'swap', Digit4: 'plate', Digit5: 'med', KeyH: 'med', KeyF: 'use', KeyG: 'nade', Digit3: 'nadeNext' };
 addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
@@ -89,16 +89,16 @@ for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e 
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
 tap('jump', () => { edge.jump = true; }); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('crouch', () => { crouch = !crouch; }); tap('aim', () => { aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
-tap('use', () => { edge.use = true; useHeld = true; });
+tap('use', () => { edge.use = true; useHeld = true; }); tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 $('use').addEventListener('pointerup', () => { useHeld = false; });
 $('pause').onclick = () => pause();
 
-const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt);
-    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap;
+    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
@@ -111,9 +111,9 @@ function controls(dt) {
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   Object.assign(pc, {
     mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, run: k('ShiftLeft') || k('ShiftRight') || stick.run || padRun, aim: on && (aimHeld || aimTap || b(6)), crouch,
-    fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, yaw, pitch,
+    fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, nade: on && edge.nade, nadeNext: edge.nadeNext, yaw, pitch,
   });
-  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false });
+  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false });
   return pc;
 }
 
@@ -158,7 +158,7 @@ function view(dt) {
     camera.getWorldDirection(pc.aimD);
     G.eyeOf(me, eye);
     pc.aimO.copy(camera.position).addScaledVector(pc.aimD, Math.max(0, tp.subVectors(eye, camera.position).dot(pc.aimD)));
-    if (shake > 0.001) { camera.rotateX((Math.random() - 0.5) * shake * 0.02); camera.rotateY((Math.random() - 0.5) * shake * 0.02); shake *= Math.exp(-dt * 12); }
+    if (shake > 0.001) { camera.rotateX((Math.random() - 0.5) * shake * 0.02); camera.rotateY((Math.random() - 0.5) * shake * 0.02); shake *= Math.exp(-dt * (shake > 1 ? 4 : 12)); }
   }
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
   camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
@@ -228,6 +228,8 @@ const show = (el, html) => { if (el._v !== html) { el._v = html; el.innerHTML = 
 const dirs = [...$('dirs').children], armorBars = [...$('armor').children].map(i => i.firstChild);
 let hurtA = 0, dirNext = 0, markT = 0, bannerT = 0, toastT = 0, hudT = 0, mapT = 0;
 const ui = {
+  shake(k) { shake = Math.min(3, shake + k); },
+  flash(t) { flashT = Math.max(flashT, t); },
   recoil(k, side) { pitch = clamp(pitch + k, -1.35, 1.35); yaw += side; debt += k * 0.65; shake = Math.min(1, shake + k * 10); },
   hurt(ang, n) { hurtA = Math.min(1, hurtA + n / 45); shake = Math.min(1, shake + n / 80); if (ang !== null) { const el = dirs[dirNext++ % dirs.length]; el._ang = ang; el._t = 1.3; } },
   marker(head, kill, armor) { const m = $('marker'); m.style.color = kill ? '#ff4b3a' : armor ? '#8fd0ff' : head ? '#ffd56a' : '#fff'; m.classList.add('on'); markT = kill ? 0.35 : 0.12; },
@@ -265,6 +267,7 @@ function hud(dt) {
   $('gas').hidden = !w.outside;
   const act = me.s.act?.t ?? (me.s.reload !== null && st === 'ground' ? me.s.reload : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
   $('bar').hidden = act === null; if (act !== null) $('bar').firstChild.style.width = act * 100 + '%';
+  flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT / 1.2);
   if ((hudT -= dt) > 0) return;
   hudT = 0.1;
   const hp = w.state === 'down' ? w.downHp : Math.max(0, w.hp);
@@ -273,6 +276,7 @@ function hud(dt) {
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${gun === 'pistol' ? '∞' : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? ' (tap)' : ' (Q)') : '');
+  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? ' (tap)' : ' (G, 3 to change)') : ''); $('throw').hidden = !any || w !== me;
   const M = G.M, z = G.zone;
   show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);

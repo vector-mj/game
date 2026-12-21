@@ -37,7 +37,23 @@ export function makeFx(scene) {
   let mNext = 0;
   for (let i = 0; i < MK; i++) { marks.setMatrixAt(i, zero); marks.setColorAt(i, c.set(0)); mk.push(null); }
   scene.add(bits, trails, marks);
-  const up = new V(0, 0, 1);
+  const up = new V(0, 0, 1), sky = new V(0, 1, 0);
+  // blasts: a fireball, smoke that rises and spreads; smoke grenades and fire use the same puffs
+  const ballGeo = new THREE.IcosahedronGeometry(1, 2), puffGeo = new THREE.IcosahedronGeometry(1, 1), HOT = [new THREE.Color(0xfff2c0), new THREE.Color(0xff8a2a), new THREE.Color(0x3a1000)];
+  const pool = (n, geo, mat) => Array.from({ length: n }, () => { const b = new THREE.Mesh(geo, mat()); b.visible = false; b.frustumCulled = false; scene.add(b); return b; });
+  const balls = pool(24, ballGeo, () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  const puffs = pool(160, puffGeo, () => new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, flatShading: true }));
+  let bNext = 0, pNext = 0;
+  function puff(at, { size = 1, grow = 2, life = 4, rise = 1, color = 0x56524a, opacity = 0.75, spread = 0, glow = 0, delay = 0 } = {}) {
+    const b = puffs[pNext++ % puffs.length];
+    b.position.copy(at); b.visible = true; b.rotation.set(Math.random() * 6, Math.random() * 6, 0); b.scale.setScalar(size);
+    b.material.color.set(color); b.material.emissive.set(glow); b.material.opacity = opacity;
+    b.userData = { t: -delay, life: life * (0.7 + Math.random() * 0.6), size, grow, op: opacity, v: new V((Math.random() - 0.5) * spread, rise * (0.6 + Math.random() * 0.8), (Math.random() - 0.5) * spread) };
+  }
+  function ball(at, size, life) {
+    const b = balls[bNext++ % balls.length];
+    b.position.copy(at); b.visible = true; b.scale.setScalar(0.01); b.userData = { t: 0, life, size };
+  }
   function mark(at, n, color, size, grow = 0) {
     const i = mNext++ % MK;
     mk[i] = { p: at.clone().addScaledVector(n, 0.02), q: new THREE.Quaternion().setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, Math.random() * 6)), size, grow, t: 0 };
@@ -50,7 +66,7 @@ export function makeFx(scene) {
     flash(at, quat, near) {
       const f = flashes[fNext++ % flashes.length];
       f.position.copy(at); f.quaternion.copy(quat).multiply(q.setFromEuler(e.set(0, 0, Math.random() * 3))); f.scale.setScalar(0.8 + Math.random() * 0.6); f.visible = true; f.userData.t = 0.045;
-      if (near) { light.position.copy(at); light.intensity = 6; }
+      if (near) { light.position.copy(at); light.distance = 9; light.intensity = 6; }
     },
     shell(at, quat) { burst(at, 1, 0xc8a24a, { dir: new V(-1, 0.6, -0.2).applyQuaternion(quat), speed: 3, spread: 0.3, size: 0.012, life: 0.9, floor: at.y - 1.6, shade: 0.1 }); },
     impact(at, n, what) {
@@ -66,6 +82,17 @@ export function makeFx(scene) {
     },
     drip(at, floorY) { if (!this.blood) return; burst(at, 1, 0x7a0c0c, { speed: 0.3, size: 0.018, life: 1, floor: floorY }); if (Math.random() < 0.3) mark(new V(at.x, floorY, at.z), new V(0, 1, 0), 0x5c0a0a, 0.05 + Math.random() * 0.05); },
     pool(at) { if (this.blood) mark(at, new V(0, 1, 0), 0x560909, 0.3, 0.9); },
+    blast(at, size = 1, floorY = at.y) { // size 1 is a grenade
+      for (let k = 0; k < 4; k++) ball(s.set(at.x + (Math.random() - 0.5) * size, at.y + Math.random() * size * 0.7, at.z + (Math.random() - 0.5) * size), size * (1.4 + Math.random()), 0.4 + Math.random() * 0.3);
+      for (let k = 0; k < 7; k++) puff(s.set(at.x + (Math.random() - 0.5) * size * 2, at.y + Math.random() * size, at.z + (Math.random() - 0.5) * size * 2), { size: size * 0.9, grow: 2.5, life: 5, rise: 1.6, color: 0x857c70, opacity: 0.6, spread: 2 * size, delay: 0.25 });
+      burst(at, Math.round(36 * size), 0x6b5a42, { dir: sky, speed: 13 * Math.sqrt(size), spread: 0.9, size: 0.08, life: 1.8, floor: floorY, shade: 0.4 });
+      burst(at, Math.round(14 * size), 0xffb050, { dir: sky, speed: 10, spread: 1.2, size: 0.025, life: 0.7, g: 5 });
+      if (at.y - floorY < 1.5) mark(s.set(at.x, floorY, at.z), sky, 0x14110e, 1.5 * size);
+      light.position.copy(at); light.position.y += 1; light.distance = 40 * size; light.intensity = 60;
+    },
+    bang(at) { burst(at, 24, 0xffffff, { speed: 8, spread: 1, size: 0.02, life: 0.4, g: 2 }); puff(at, { size: 0.5, grow: 3, life: 2.5, rise: 0.4, color: 0xdedede, opacity: 0.55 }); light.position.copy(at); light.distance = 30; light.intensity = 50; },
+    smoke(at, color, size = 1.5) { puff(at, { size, grow: 1.6, life: 7, rise: 0.35, color, opacity: 0.92, spread: 2.5 }); },
+    fire(at) { puff(at, { size: 0.5, grow: 1.5, life: 0.8, rise: 2.5, color: 0xff7a20, opacity: 0.85, glow: 0xff5a10, spread: 0.6 }); if (Math.random() < 0.4) puff(s.copy(at).setY(at.y + 1), { size: 0.7, grow: 2, life: 3, rise: 1.8, color: 0x2e2a26, opacity: 0.5, spread: 1 }); },
     update(dt) {
       for (let k = live.length - 1; k >= 0; k--) {
         const b = live[k]; b.t += dt;
@@ -84,6 +111,19 @@ export function makeFx(scene) {
       });
       trails.instanceMatrix.needsUpdate = true;
       for (const f of flashes) if (f.visible && (f.userData.t -= dt) <= 0) f.visible = false;
+      for (const b of balls) if (b.visible) {
+        const u = b.userData, k = (u.t += dt) / u.life;
+        if (k >= 1) { b.visible = false; continue; }
+        b.scale.setScalar(u.size * (k < 0.2 ? 0.2 + 4 * k : 1 + (k - 0.2) * 0.5)); b.position.y += dt * 2;
+        b.material.color.lerpColors(k < 0.3 ? HOT[0] : HOT[1], k < 0.3 ? HOT[1] : HOT[2], k < 0.3 ? k / 0.3 : (k - 0.3) / 0.7); b.material.opacity = 1 - k * k;
+      }
+      for (const b of puffs) if (b.visible) {
+        const u = b.userData, k = Math.max(0, u.t += dt) / u.life;
+        if (k >= 1) { b.visible = false; continue; }
+        if (u.t < 0) { b.material.opacity = 0; continue; }
+        b.position.addScaledVector(u.v, dt); u.v.x *= Math.exp(-dt); u.v.z *= Math.exp(-dt);
+        b.scale.setScalar(u.size * (1 + u.grow * Math.sqrt(k))); b.material.opacity = u.op * Math.min(1, u.t * 5) * (1 - k);
+      }
       light.intensity = Math.max(0, light.intensity - dt * 160);
       mk.forEach((k, i) => { if (!k) return; k.t += dt; const g = k.grow ? Math.min(1, k.t / (k.grow * 4)) : 1, r = k.size * (0.3 + 0.7 * g); marks.setMatrixAt(i, m.compose(k.p, k.q, sc.set(r, r, 1))); if (g >= 1) { if (k.grow) k.grow = 0; else mk[i] = null; } });
       marks.instanceMatrix.needsUpdate = true;
@@ -93,7 +133,8 @@ export function makeFx(scene) {
       if (this.sound) return this.sound.ac.resume();
       const ac = new AudioContext(), master = ac.createGain(), comp = ac.createDynamicsCompressor(), verb = ac.createConvolver(), wet = ac.createGain();
       this.sound = { ac, master, verb, buf: {}, loops: {} };
-      master.gain.value = 0.9; master.connect(comp).connect(ac.destination); wet.gain.value = 0.4; verb.connect(wet).connect(master);
+      const muffle = this.sound.muffle = ac.createBiquadFilter(); muffle.frequency.value = 20000;
+      master.gain.value = 0.9; master.connect(muffle).connect(comp).connect(ac.destination); wet.gain.value = 0.4; verb.connect(wet).connect(master);
       const ir = ac.createBuffer(2, ac.sampleRate * 2, ac.sampleRate); // open air: a soft wash and one late echo off the hills
       for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * (Math.exp(-t * 3.5) * Math.min(1, t / 0.05) + 0.7 * Math.exp(-((t - 0.38 - ch * 0.03) ** 2) / 0.003)); } }
       verb.buffer = ir;
@@ -113,6 +154,13 @@ export function makeFx(scene) {
       src.connect(lp).connect(g).connect(pan).connect(S.master);
       if (opt.echo) { const send = ac.createGain(); send.gain.value = Math.min(1.5, 0.3 + d / 120) * opt.echo; pan.connect(send).connect(S.verb); }
       src.start(ac.currentTime + (at && opt.delay ? Math.min(2, d / 343) : 0));
+    },
+    deafen(t) { // a blast close by: everything goes dull, and the ears ring
+      const S = this.sound;
+      if (!S) return;
+      const f = S.muffle.frequency, now = S.ac.currentTime;
+      f.cancelScheduledValues(now); f.setValueAtTime(350, now); f.exponentialRampToValueAtTime(20000, now + t);
+      this.play('ring', null, 0.5, { rate: 1 });
     },
     loop(name, vol) { // plane, wind, engines: vol 0 quiets it
       const S = this.sound;
@@ -177,5 +225,26 @@ async function makeSounds(rate) {
     one(4, o => play(noise(o, 4), filt(o, 'bandpass', 520, 0.5), lfo(o, 0.5, 0.6), hold(o, 0.6), o.destination)),
     one(0.3, o => { const s = o.createOscillator(); s.type = 'square'; s.frequency.value = 220; play(s, filt(o, 'lowpass', 900), env(o, 0, 0.12, 0.1), o.destination); }),
   ]);
-  return { rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
+  // blasts: a crack, a roar of noise that darkens, a deep drop in pitch, and a long low tail
+  const boom = (k, len) => render(len + 0.6, (o, out) => {
+    const sum = o.createGain(); sum.gain.value = 0.6; sum.connect(drive(o, 3)).connect(out);
+    play(noise(o, 0.05), filt(o, 'highpass', 1500), env(o, 0, 0.9 * k, 0.01), sum);
+    const lp = filt(o, 'lowpass', 2600 * k); lp.frequency.setValueAtTime(2600 * k, 0); lp.frequency.exponentialRampToValueAtTime(90, len * 0.6);
+    play(noise(o, len + 0.5), lp, env(o, 0, 2, len * 0.15, 0.004), sum);
+    play(tone(o, 'sine', 90 * k, 24, len * 0.5), env(o, 0, 1.6, len * 0.12, 0.003), sum);
+    play(noise(o, len + 0.5), filt(o, 'lowpass', 220), env(o, 0.06, 0.9, len * 0.3, 0.08), sum);
+  });
+  const [blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang] = await Promise.all([
+    many(2, () => boom(1, 2.6)),
+    many(3, () => boom(1.5, 0.9)),
+    one(3.2, o => { play(noise(o, 3.2), filt(o, 'lowpass', 150), env(o, 0, 1.5, 0.8, 0.12), o.destination); play(tone(o, 'sine', 48, 26, 2), env(o, 0, 0.6, 0.6, 0.08), o.destination); }),
+    one(2.6, o => { for (const f of [3700, 3765]) play(tone(o, 'sine', f, f * 0.97, 2.6), env(o, 0, 0.12, 0.9, 0.06), o.destination); }),
+    one(2, o => { play(noise(o, 2), filt(o, 'lowpass', 420), hold(o, 0.45), o.destination); for (let k = 0; k < 45; k++) click(o, Math.random() * 1.95, 1200 + Math.random() * 3500, 0.15 + Math.random() * 0.45, 0.004); }),
+    one(0.3, o => { click(o, 0, 4200, 0.5, 0.004); click(o, 0.09, 2400, 0.45); play(tone(o, 'triangle', 2300, 2100, 0.1), env(o, 0.09, 0.1, 0.03), o.destination); }),
+    many(2, () => one(0.4, o => { for (const f of [1700 + Math.random() * 300, 2900, 4300]) play(tone(o, 'sine', f, f * 0.99, 0.4), env(o, 0, 0.12, 0.05), o.destination); click(o, 0, 3000, 0.4, 0.003); })),
+    one(0.4, o => { const b = filt(o, 'bandpass', 900, 1.5); b.frequency.setValueAtTime(900, 0); b.frequency.exponentialRampToValueAtTime(300, 0.3); play(noise(o, 0.35), b, env(o, 0, 0.5, 0.08, 0.04), o.destination); }),
+    one(2.4, o => play(noise(o, 2.4), filt(o, 'bandpass', 4200, 0.5), env(o, 0, 0.35, 1.4, 0.12), o.destination)),
+    one(1.6, o => { const sum = o.createGain(); sum.connect(drive(o, 4)).connect(o.destination); play(noise(o, 0.6), filt(o, 'highpass', 900), env(o, 0, 2, 0.07), sum); play(tone(o, 'square', 1900, 1300, 1.2), filt(o, 'lowpass', 5000), env(o, 0, 0.25, 0.3), sum); }),
+  ]);
+  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
 }

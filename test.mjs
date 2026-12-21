@@ -756,6 +756,30 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     Object.assign(foe, { guns: ['rifle', null], mag: { rifle: 30 }, ammo: 999, slot: 0 }); foe.s.setGun('rifle');
     let lost = 0; for (let f = 0; f < 180; f++) { me.hp = 100; tick(false); lost += 100 - me.hp; }
     assert(lost < 90, `bot at 50 m took ${lost} hp in 6 s`);
+    const near = C.agents[10], far = C.agents[11], at = new THREE.Vector3(s.x, w.height(s.x, s.z + 5) + 0.3, s.z + 5); // a blast: plates break, bodies fly, far off is safe
+    put(near, s.z + 5.5); put(far, s.z + 30); near.armor = 50; me.hp = 100;
+    C.explode(at, { by: me });
+    assert(near.state === 'dead' && near.armor === 0 && near.fling && far.hp === 100 && me.hp < 100 && me.hp > 40 && me.kills === 1, `blast: ${near.state} ${near.armor} ${far.hp} ${me.hp}`);
+    for (let f = 0; f < 60; f++) tick(false);
+    assert(!near.fling && near.s.pos.distanceTo(at) > 1, 'the body lands');
+    // grenades: a frag rests on the ground, then blows up; a stun blinds those facing it; smoke hides what is behind it
+    const throwOne = (nk, dy) => { put(me, s.z); me.hp = 100; Object.assign(me, { nades: { frag: 1, smoke: 1, stun: 1 }, nk }); pc.aimD.set(0, dy, 1).normalize(); pc.nade = true; tick(false); pc.nade = false; for (let f = 0; f < 15; f++) tick(false); return C.nades.at(-1); };
+    const foe2 = C.agents[12]; put(foe2, s.z + 60); foe2.bot.skill = 0.3;
+    let n = throwOne('frag', -0.3);
+    assert(n && me.nades.frag === 0, 'a frag is thrown');
+    for (let f = 0; f < 40 && !n.rest; f++) tick(false);
+    assert(n.rest && Math.abs(n.pos.y - w.floor(n.pos.x, n.pos.z, n.pos.y + 0.3)) < 0.2 && n.pos.z - s.z > 3, `the frag lies on the ground: ${n.rest} ${n.pos.z - s.z}`);
+    put(foe2, n.pos.z + 1.5); foe2.s.pos.x = n.pos.x;
+    for (let f = 0; f < 60 && C.nades.length; f++) tick(false);
+    assert(!C.nades.length && (foe2.state === 'dead' || foe2.hp < 60), `the frag hurts: ${foe2.state} ${foe2.hp}`);
+    const foe3 = C.agents[13]; put(foe3, s.z + 9); foe3.yaw = Math.PI;
+    n = throwOne('stun', -0.3);
+    for (let f = 0; f < 50 && C.nades.length; f++) tick(false);
+    assert(foe3.bot.stun > 0.5, `stunned for ${foe3.bot.stun}`);
+    n = throwOne('smoke', 0);
+    for (let f = 0; f < 150; f++) tick(false);
+    const back = C.agents[14], front = C.agents[15]; put(back, s.z - 20); put(front, n.pos.z + 20); front.s.pos.x = back.s.pos.x = me.s.pos.x;
+    assert(C.smokes.length === 1 && C.smokes[0].r > 5 && C.los(me, back) && !C.los(me, front), `smoke: ${C.smokes[0]?.r} back ${C.los(me, back)} front ${C.los(me, front)}`);
     C.dispose();
   }
   console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
