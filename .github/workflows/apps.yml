@@ -1,0 +1,54 @@
+# Builds the Android, Windows and Linux apps from the site. A push to main also puts them in a new release.
+name: Apps
+on:
+  push:
+    paths: [index.html, lan.json, 'js/**', 'vendor/**', 'assets/**', 'app/**', .github/workflows/apps.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, app: apk }
+          - { os: ubuntu-latest, app: desktop }
+          - { os: windows-latest, app: desktop }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the version number is the number of commits
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Signing key
+        if: matrix.app == 'apk'
+        env: { KS: '${{ secrets.ANDROID_KEYSTORE }}' }
+        run: |
+          [ -n "$KS" ] || { echo "Add the ANDROID_KEYSTORE and ANDROID_KEY_PASSWORD secrets to the repository"; exit 1; }
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Build
+        shell: bash
+        env: { KEYSTORE: '${{ runner.temp }}/release.jks', KEY_PASS: '${{ secrets.ANDROID_KEY_PASSWORD }}' }
+        run: sh app/build.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.os }}-${{ matrix.app }}', path: app/build/release/* }
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          N=$(git rev-list --count HEAD)
+          gh release create "v1.$N" out/* --target "$GITHUB_SHA" --title "Game Table 1.$N" --notes "Play with friends on one Wi-Fi or a phone's hotspot, with no internet, or online.
+
+          - Android: GameTable.apk. One file for every phone. Allow installing from your browser or files app when asked.
+          - Windows: unzip GameTable-windows.zip and run GameTable.exe. Allow it on private networks so friends can join.
+          - Linux: sudo apt install ./GameTable-linux.deb
+
+          The phone or computer that opens a table on Wi-Fi shows a code. Friends scan it with their camera and play in their browser. They need nothing installed."

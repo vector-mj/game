@@ -494,11 +494,18 @@ function drawResult(g) {
 }
 
 // ---------- playing online ----------
-async function hostTable(id, anyone = false) {
+// The phone app serves this page to the phones around it and passes their messages on, with no internet. Its lan.json says so.
+let nearby = null;
+fetch('lan.json').then(r => r.json()).then(j => { if (j.port) nearby = j; }, () => {});
+const inApp = () => !!nearby && ['127.0.0.1', 'localhost'].includes(location.hostname);
+const onWifi = () => !!nearby && !inApp(); // this page came from a friend's phone, so tables go through it
+
+async function hostTable(id, anyone = false, wifi = onWifi()) {
   const g = game = newGame(id, myRules(id), true), size = g.seats.length;
+  g.wifi = wifi;
   stayAwake();
   sheet(el('h2', {}, 'Setting up your table'), el('p', {}, 'One moment.'), button('Cancel', leave));
-  const { newCode, openTable } = await import('./net.js');
+  const { newCode } = await import('./net.js'), { openTable } = await import(wifi ? './wifi.js' : './net.js');
   g.code = newCode();
   const changed = () => { publish(g); if (!g.state) drawRoom(g); };
   const net = await openTable(g.code, size, {
@@ -533,9 +540,12 @@ async function hostTable(id, anyone = false) {
 
 async function drawRoom(g, warning = '') {
   if (!g.net) return;
-  const link = `${location.origin}${location.pathname}#${g.id}.${g.code}.${g.net.me}`;
+  const lan = g.wifi && inApp() && await fetch('lan.json').then(r => r.json()).catch(() => ({})); // the hotspot may have come on since
+  const site = !inApp() ? location.origin + location.pathname : g.wifi ? `http://${lan.ips?.[0]}:${lan.port}/` : 'https://vector-mj.github.io/game/';
+  const link = `${site}#${g.id}.${g.code}.${g.net.me}`;
   const { default: qrcode } = await import('../vendor/qr.js');
   if (g !== game || g.state) return;
+  if (lan && !lan.ips?.length) return sheet(el('h2', {}, g.title), el('p', {}, 'Turn on Wi-Fi or your hotspot, so the phones around you can reach yours.'), button('Try again', () => drawRoom(g), 'main'), button('Leave the table', leave));
   const qr = qrcode(0, 'M');
   qr.addData(link);
   qr.make();
@@ -557,10 +567,10 @@ async function drawRoom(g, warning = '') {
   advertise(g);
   sheet(
     el('h2', {}, g.title),
-    el('p', {}, warning || `Send friends the link, or let them scan this code. They join you here, then you start. ${g.people ? 'Everyone needs their own phone.' : 'The computer plays any empty seat.'}`),
+    el('p', {}, warning || `${g.wifi ? 'Friends on this Wi-Fi or your hotspot scan this code with their camera. No internet needed.' : 'Send friends the link, or let them scan this code.'} They join you here, then you start. ${g.people ? 'Everyone needs their own phone.' : 'The computer plays any empty seat.'}`),
     el('img', { src: qr.createDataURL(5, 10), alt: 'QR code for the invite link', className: 'qr' }),
     seatList(g),
-    ...(g.people ? [] : [el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.')))]), // strangers couldn't talk to each other
+    ...(g.people || g.wifi ? [] : [el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.')))]), // strangers couldn't talk to each other
     el('p', { className: 'fine' }, describe(g.id, g.rules)),
     go, share, button('Leave the table', leave),
   );
@@ -582,7 +592,7 @@ async function joinTable(id, code, hostUser) {
   const slow = setTimeout(() => status('Still looking', 'Ask your friend to keep the game open on their screen.'), 20000);
   let asked = 0;
   const hello = () => g.net?.send({ k: 'hello', name: myName() }, hostUser);
-  const { openTable } = await import('./net.js');
+  const { openTable } = await import(onWifi() ? './wifi.js' : './net.js');
   const net = await openTable(code, 12, { // the host keeps to the real number of seats
     join(user) { if (user === hostUser) hello(); },
     leave(user) { if (user === hostUser) status('The host left', 'Wait here in case they come back, or leave the table.'); },
@@ -872,8 +882,9 @@ function choose(id) {
     ...(GAMES[id].people ? [way('Invite friends', 'Get a link to send them', () => hostTable(id), 'main')] : [
       way('Play with the computer', 'Starts right away', () => { closeSheet(); start(newGame(id, myRules(id), true)); }, 'main'),
       way('Invite friends', 'Get a link to send them', () => hostTable(id)),
-      way('Join an open table', 'Play with someone who is waiting online', () => findTables(id)),
+      ...(onWifi() ? [] : [way('Join an open table', 'Play with someone who is waiting online', () => findTables(id))]),
     ]),
+    ...(inApp() ? [way('Play on this Wi-Fi', 'Friends nearby join with no internet', () => hostTable(id, false, true))] : []),
     button('Back', closeSheet),
   );
 }
