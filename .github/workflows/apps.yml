@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false # one platform failing still builds the others
       matrix:
         include:
           - { os: ubuntu-latest, app: apk }
