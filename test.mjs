@@ -20,6 +20,9 @@ import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
 import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
+import { makeGame } from './js/drop/game.js';
+import { makeFx } from './js/drop/fx.js';
+import * as THREE from './vendor/three.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -720,5 +723,28 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
   console.log(`dropline: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
+}
+// Dropline matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: (_, k) => k === 'feed' ? e => feed.push(e) : () => {} });
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const t0 = Date.now(), G = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui });
+  for (let f = 0; f < 30 * 150; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
+  const kills = feed.filter(e => !e.down).length, downs = feed.length - kills;
+  assert(kills > 20 && downs > 5 && G.zone.stage >= 1 && G.agents.some(a => a.jailed), `squad: ${kills} kills, ${downs} downs, stage ${G.zone.stage}`);
+  assert(G.agents.every(a => Number.isFinite(a.s.pos.x + a.s.pos.y + a.s.pos.z)));
+  G.dispose();
+  const H = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H.me, foe = H.agents[9], s = w.spawn; // everyone else is still in the plane
+  const put = (a, z) => { a.s.pos.set(s.x, w.floor(s.x, z, w.height(s.x, z) + 1.5), z); Object.assign(a, { state: 'ground', armor: 0 }); a.s.mode = 'stand'; a.p.grounded = true; };
+  put(me, s.z); put(foe, s.z + 10); Object.assign(foe.bot, { react: 99, think: 99 }); foe.bot.goal.copy(foe.s.pos);
+  Object.assign(me, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0 }); me.s.setGun('rifle');
+  const aim = () => { H.eyeOf(me, pc.aimO); pc.aimD.set(foe.s.pos.x, foe.s.pos.y + 1.25, foe.s.pos.z).sub(pc.aimO).normalize(); pc.yaw = Math.atan2(pc.aimD.x, pc.aimD.z); };
+  pc.aim = true; for (let f = 0; f < 30; f++) { aim(); H.tick(1 / 30, pc); }
+  pc.fire = true; for (let f = 0; f < 20; f++) { aim(); H.tick(1 / 30, pc); }
+  Object.assign(pc, { aim: false, fire: false });
+  assert(foe.state === 'dead' && me.kills === 1 && me.mag.rifle < 30, `shot: foe ${foe.state} hp ${foe.hp}`);
+  H.dispose();
+  console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

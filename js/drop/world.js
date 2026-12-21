@@ -133,7 +133,7 @@ export function makeWorld(seed = 7) {
     for (let x = x0 + gap / 2; x < x1 - 1; x += gap) { block(x - w, y0, z0 - 0.05, x + w, y1, z0, GLASS, false); block(x - w, y0, z1, x + w, y1, z1 + 0.05, GLASS, false); }
     for (let z = z0 + gap / 2; z < z1 - 1; z += gap) { block(x0 - 0.05, y0, z - w, x0, y1, z + w, GLASS, false); block(x1, y0, z - w, x1 + 0.05, y1, z + w, GLASS, false); }
   };
-  const pick = (r, list) => list[Math.floor(r() * list.length)];
+  const pick = (r, list) => list[Math.floor(r() * list.length)], spots = []; // spots: where loot lies
   function house(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, wall = pick(r, WALLS);
     block(x0 - 0.15, y - 0.8, z0 - 0.15, x1 + 0.15, y, z1 + 0.15, 0x8f897d);
@@ -142,6 +142,7 @@ export function makeWorld(seed = 7) {
     block(x0, y + 2.9, z0, x1, y + 3.02, z1, wall);
     roof(x0 - 0.4, z0 - 0.4, x1 + 0.4, z1 + 0.4, y + 3.02, 1.6, pick(r, ROOFS));
     block(x0 + 0.5, y, z1 - 1.5, x0 + 1.5, y + 0.9, z1 - 0.5, 0x7b5a3a);
+    spots.push({ x: cx + (r() - 0.5) * 3, y, z: cz + (r() - 0.5) * 3 });
   }
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
@@ -149,6 +150,7 @@ export function makeWorld(seed = 7) {
     walls(x0, z0, x1, z1, y, 5.6, 0.3, pick(r, [0x8a8f8b, 0x7d6f5e, 0x6f7a72]), [[side, 4.2, 4.2], [side ^ 1, 1.3, 2.2]]);
     block(x0 - 0.3, y + 5.6, z0 - 0.3, x1 + 0.3, y + 5.9, z1 + 0.3, 0x5e605d);
     for (let k = 0; k < 3; k++) { const x = x0 + 1.5 + r() * (w - 3), z = z0 + 1.5 + r() * (d - 3); block(x - 0.6, y, z - 0.6, x + 0.6, y + 1.1, z + 0.6, 0x7b5a3a); }
+    spots.push({ x: cx - w / 4, y, z: cz }, { x: cx + w / 4, y, z: cz + 1 });
   }
   function tower(r, cx, cz, w, d, y, h) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, wall = pick(r, WALLS);
@@ -162,6 +164,7 @@ export function makeWorld(seed = 7) {
       const y0 = k && r() < 0.4 ? floor(x, z, y + 3) : y;
       block(x - hx, y0, z - hz, x + hx, y0 + 2.6, z + hz, pick(r, BOXES));
     }
+    spots.push({ x: cx + 7, y: height(cx + 7, cz), z: cz });
   }
   for (const t of towns) {
     const r = random(seed + Math.round(t.x * 7 + t.z * 13)), n = Math.floor(t.r / 26), y = t.y + 0.3;
@@ -175,6 +178,15 @@ export function makeWorld(seed = 7) {
       else containers(r, x, z, t.y);
     }
   }
+
+  // a buy station in each town, by the crossing
+  const stations = towns.map(t => { const x = t.x + 5, z = t.z + 5, y = floor(x, z, t.y + 2); block(x - 0.45, y, z - 0.3, x + 0.45, y + 1.9, z + 0.3, 0x2f3a33); block(x - 0.32, y + 1.05, z + 0.3, x + 0.32, y + 1.7, z + 0.36, 0x5fd38a, false); return { x, y, z }; });
+  // the jail: a walled yard on a platform out at sea, where the fallen fight for a second chance
+  const jail = { x: HALF - 140, y: 1.5, z: -(HALF - 140) };
+  jail.a = { x: jail.x - 15, z: jail.z }; jail.b = { x: jail.x + 15, z: jail.z };
+  block(jail.x - 18, -18, jail.z - 12, jail.x + 18, jail.y, jail.z + 12, 0x8a8a84);
+  walls(jail.x - 18, jail.z - 12, jail.x + 18, jail.z + 12, jail.y, 3.2, 0.4, 0x6e6e68, []);
+  for (const [dx, dz, w, d, h] of [[-8, -4, 3, 1, 1.2], [8, 4, 3, 1, 1.2], [0, 0, 1.2, 4, 1.6], [-4, 6, 1, 3, 1.2], [4, -6, 1, 3, 1.2]]) block(jail.x + dx - w / 2, jail.y, jail.z + dz - d / 2, jail.x + dx + w / 2, jail.y + h, jail.z + dz + d / 2, 0x7b5a3a);
 
   // trees, plants and rocks, thick in the forests
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
@@ -285,7 +297,7 @@ export function makeWorld(seed = 7) {
 
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
-    height, floor, push, ray, towns, roads, group, water,
+    height, floor, push, ray, towns, roads, group, water, spots, stations, jail,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist) { for (const ch of group.children) ch.visible = Math.hypot(ch.userData.x - x, ch.userData.z - z) < dist + 182; },
     tick(dt) { time.value += dt; },
