@@ -820,7 +820,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dx = b.dest.x - p.x, dz = b.dest.z - p.z, d = Math.hypot(dx, dz);
     if (!heli) {
       if (d < 25 || (t && t.s.pos.distanceTo(p) < 60) || R.hp < R.T.hp * 0.3 || b.stuckN > 3) { c.up = true; if (still) out(); return; }
-      if ((b.wait -= dt) > 0) return; // the others get in
+      if ((b.wait -= dt) > 0) { c.up = true; return; } // brakes on while the others get in
       if (b.leg === null || (b.leg && Math.hypot(b.leg[0] - p.x, b.leg[1] - p.z) < 20)) b.leg = leg(b, p) ?? false;
       const wx = b.leg ? b.leg[0] - p.x : dx, wz = b.leg ? b.leg[1] - p.z : dz, wd = Math.hypot(wx, wz);
       const dry = y => world.height(p.x + Math.sin(y) * 14, p.z + Math.cos(y) * 14) > 0.6;
