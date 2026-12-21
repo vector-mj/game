@@ -17,8 +17,8 @@ function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, 
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
 const STAGES = [[80, 60, 0.55, 2], [50, 45, 0.55, 4], [45, 40, 0.5, 6], [40, 35, 0.45, 9], [30, 30, 0.4, 12], [20, 30, 0, 16]];
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, sniper: 80 }, LOOT = { pistol: 12, smg: 26, shotgun: 18, rifle: 26, sniper: 10 };
-export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, ax: 0, az: 0, up: false, down: false };
+export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
+const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
@@ -32,7 +32,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
     s.obj.visible = false; scene.add(s.obj);
-    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
+    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
@@ -724,6 +724,54 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const T of [...G.rides, G.ship]) if (T?.flareT > 0) T.flareT -= dt;
   }
 
+  // ---------- supply drops: a crate on a parachute every few minutes, red smoke where it lands, the best gear inside ----------
+  G.drops = []; G.strikes = []; let dropT = 150;
+  const CRATEMAT = [new THREE.MeshLambertMaterial({ color: 0x5f5532 }), new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xe4ddc8, side: THREE.DoubleSide })];
+  function dropMesh() {
+    const g = new THREE.Group(), box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1, 1.3).translate(0, 0.5, 0), CRATEMAT[0]), band = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.14, 1.34).translate(0, 0.62, 0), CRATEMAT[1]);
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 6, 0, 6.29, 0, 1.1).translate(0, 5.2, 0), CRATEMAT[2]);
+    box.castShadow = canopy.castShadow = true; g.add(box, band, canopy); g.userData.canopy = canopy; scene.add(g);
+    return g;
+  }
+  function dropsTick(dt) {
+    if (!G.over && me.state !== 'plane' && (dropT -= dt) <= 0) {
+      dropT = 150 + rnd() * 60;
+      const z = G.zone, s = M.br ? spotIn(z && z.t > z.wait - 20 ? z.to ?? z : z) : { x: G.front.x + (rnd() - 0.5) * 120, z: G.front.z + (rnd() - 0.5) * 120 };
+      if (world.height(s.x, s.z) > 0.5) { G.drops.push({ x: s.x, z: s.z, y: ground(s.x, s.z) + 240, mesh: dropMesh(), landed: false, t: 0, smoke: 0 }); ui.toast('A supply drop is coming down: see the map'); fx.play('alarm', null, 0.25); }
+    }
+    for (let i = G.drops.length - 1; i >= 0; i--) {
+      const d = G.drops[i];
+      if (!d.landed) {
+        d.y -= 8 * dt; const h = world.floor(d.x, d.z, d.y + 1);
+        if (d.y <= h) { // down: the best guns, plates, meds and cash
+          d.y = h; d.landed = true; d.mesh.userData.canopy.visible = false;
+          addItem('crate', d.x, h, d.z, { cash: 500, ammo: 120, plates: 3, meds: 2, nades: { frag: 2, smoke: 1, stun: 1 } });
+          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'rifle', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['sniper', 'rifle', 'smg']) });
+          fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
+        }
+      } else if ((d.t += dt) > 120) { scene.remove(d.mesh); G.drops.splice(i, 1); continue; }
+      d.mesh.position.set(d.x, d.y, d.z); d.mesh.rotation.y += dt * 0.3 * !d.landed;
+      if (d.t < 45 && (d.smoke -= dt) <= 0 && Math.hypot(d.x - cam.position.x, d.z - cam.position.z) < 700) { d.smoke = 0.3; fx.smoke(new V(d.x, d.y + (d.landed ? 0.8 : -1), d.z), 0xd8402e, d.landed ? 1.4 : 0.8); } // red smoke
+    }
+    for (let i = G.strikes.length - 1; i >= 0; i--) { // the air strike: red smoke on the spot, then a cluster bomb out of the sky
+      const s = G.strikes[i];
+      if ((s.smoke -= dt) <= 0) { s.smoke = 0.25; fx.smoke(s.at, 0xd8402e, 0.9); }
+      if ((s.t -= dt) <= 0) { const mesh = new THREE.Mesh(BOMB, TANKMAT[2]); mesh.position.set(s.at.x, s.at.y + 140, s.at.z); scene.add(mesh); G.bombs.push({ kind: 'cluster', by: s.by, pos: mesh.position, vel: new V(0, -45, 0), mesh }); fx.play('rumble', s.at, 1, { far: 400 }); G.strikes.splice(i, 1); }
+    }
+  }
+  function callStrike(a, at) { a.strikes--; G.strikes.push({ at, t: 5, by: a, smoke: 0 }); if (a === me) ui.toast('Air strike in 5 s'); fx.play('pin', at, 0.6, { far: 20 }); }
+  // ---------- most wanted: now and then the one with the most kills shows on every map for 20 s ----------
+  G.wanted = null; let wantT = 240;
+  function wantedTick(dt) {
+    if (G.wanted && (G.wanted.t -= dt) <= 0) G.wanted = null;
+    if (G.over || (wantT -= dt) > 0) return;
+    wantT = 240;
+    const top = agents.filter(a => ALIVE.has(a.state) && a.state !== 'plane').sort((x, y) => y.kills - x.kills)[0];
+    if (!top || top.kills < 3) return;
+    G.wanted = { a: top, t: 20 };
+    ui.toast(top === me ? 'You are most wanted: everyone sees you on the map for 20 s' : `${top.name} is most wanted: on your map for 20 s`); fx.play('alarm', null, 0.3);
+  }
+
   function blastsTick(dt) { // bombs falling, blasts that wait, and fires burning
     for (let k = G.bombs.length - 1; k >= 0; k--) {
       const b = G.bombs[k], p = b.pos, h = ground(p.x, p.z);
@@ -852,6 +900,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (Math.hypot(b.goal.x - ring.x, b.goal.z - ring.z) > ring.r * 0.7) { const s = spotIn(ring); b.goal.set(s.x, 0, s.z); }
       return;
     }
+    const dr = G.drops.find(d => d.landed && d.t < 60 && Math.hypot(d.x - p.x, d.z - p.z) < 200 && b.skill > 0.45); // a supply drop near by
+    if (dr && Math.hypot(dr.x - p.x, dr.z - p.z) > 20) { b.goal.set(dr.x, 0, dr.z); return; }
+    const W = G.wanted?.a; if (W && W.team !== a.team && ALIVE.has(W.state) && W.s.pos.distanceTo(p) < 350 && b.skill > 0.35) { b.goal.copy(W.s.pos); return; } // the most wanted
     let it = null, bd = (M.br ? 45 : 20) ** 2;
     const rank = rankOf(a);
     for (const x of items) { const d2 = (x.pos.x - p.x) ** 2 + (x.pos.z - p.z) ** 2; if (d2 < bd && Math.abs(x.base - p.y) < 3.5 && !b.bad.has(x) && useful(a, x, rank)) { bd = d2; it = x; } }
@@ -1048,7 +1099,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (c.jump && P.grounded && !down && !swim) { P.vy = 5.4; P.grounded = false; }
     P.vy -= 17 * dt; p.y += P.vy * dt;
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
-    if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) { p.y = f; P.vy = 0; P.grounded = true; } else P.grounded = false;
+    if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) {
+      if (!P.grounded && P.vy < -13 && !swim) { hurt(a, null, (-P.vy - 13) * 9, _d.set(0, -1, 0), chestOf(a, new V()), false, 'Fall'); if (a === me || a.near) fx.play('land', a === me ? null : p, 1, { far: 10 }); } // a long drop hurts: about 6 m and up
+      p.y = f; P.vy = 0; P.grounded = true;
+    } else P.grounded = false;
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);
     Object.assign(s, { vy: P.vy, grounded: P.grounded, aimYaw: a.yaw, aimPitch: a.pitch });
     const e = 1 - Math.exp(-dt * 9);
@@ -1126,6 +1180,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (id === 'med') { if (me.meds >= MAX.meds) return 'You carry all the med kits you can'; me.meds++; }
     else if (id === 'ammo') { if (me.ammo >= MAX.ammo) return 'You carry all the ammo you can'; me.ammo = Math.min(MAX.ammo, me.ammo + 120); }
     else if (id === 'uav') G.uav = 40;
+    else if (id === 'strike') me.strikes = (me.strikes ?? 0) + 1;
     else if (NADES[id]) { if (me.nades[id] >= MAX.nades) return 'You carry all of these you can'; me.nades[id]++; if (!me.nades[me.nk]) me.nk = id; }
     else if (id === 'rejoin') { const m = agents.find(a => a.team === me.team && a.state === 'out'); if (!m) return ''; m.jailed = true; redeploy(m); }
     else giveGun(me, id);
@@ -1189,7 +1244,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.t += dt;
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
-    ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc);
+    ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt);
+    if (pc.strike && me.strikes > 0 && me.state === 'ground') { const w = world.ray(pc.aimO, pc.aimD, 500); if (w.t > 499) ui.toast('Aim at the ground, nearer'); else callStrike(me, pc.aimO.clone().addScaledVector(pc.aimD, w.t)); }
     if (pc.flare) { const T = vehicleOf(me); if (T && me.seat === 0 && !popFlares(T)) ui.toast(T.flares ? 'Flares are out' : 'No flares'); }
     G.uav = Math.max(0, G.uav - dt);
     me.yaw = pc.yaw; me.pitch = pc.pitch;
@@ -1202,7 +1258,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

@@ -921,6 +921,31 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
     D.dispose();
   }
+  { // a long drop hurts; a supply drop comes down with the best gear; the air strike you buy lands where you aim; the most wanted shows
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    const t0 = w.towns[0]; me.s.pos.set(t0.x, w.floor(t0.x, t0.z, w.height(t0.x, t0.z) + 1.5) + 12, t0.z); Object.assign(me, { state: 'ground', hp: 100, armor: 0 }); me.s.mode = 'stand'; me.p.grounded = false; me.p.vy = 0;
+    { const ft = w.towns.reduce((x, y) => Math.hypot(y.x - t0.x, y.z - t0.z) > Math.hypot(x.x - t0.x, x.z - t0.z) ? y : x); for (const a of [D.agents[5], D.agents[6]]) { a.s.pos.set(ft.x, w.floor(ft.x, ft.z, w.height(ft.x, ft.z) + 1.5), ft.z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; } } // two far off, so the match goes on
+    tick(40); assert(me.hp < 85 && me.hp > 30 && me.state === 'ground', `a 12 m drop hurts: ${me.hp}`);
+    me.hp = 100; me.p.vy = 5.4; me.p.grounded = false; tick(30); assert.equal(me.hp, 100, 'a jump does not');
+    const hold = () => { Object.assign(D.zone, { x: 0, z: 0, r: 1250, t: 0, stage: -1 }); me.hp = 100; }; // the circle stays open
+    for (let f = 0; f < 170 * 30 && !D.drops.length; f += 30) { hold(); tick(30); }
+    assert(D.drops.length === 1, 'a supply drop comes');
+    const d0 = D.drops[0]; for (let f = 0; f < 40 * 30 && !d0.landed; f += 30) { hold(); tick(30); }
+    const near = D.items.map(it => [it, Math.hypot(it.pos.x - d0.x, it.pos.z - d0.z)]);
+    assert(d0.landed && near.some(([it, d]) => it.kind === 'crate' && d < 0.01) && near.filter(([it, d]) => it.kind === 'gun' && Math.abs(d - 1.2) < 0.01).length === 2, 'it lands with a crate and two guns');
+    me.cash = 5000; me.s.pos.set(t0.x, w.floor(t0.x, t0.z, w.height(t0.x, t0.z) + 1.5), t0.z); me.p.grounded = true;
+    assert.equal(D.buy('strike'), 'ok'); assert.equal(me.strikes, 1);
+    const at = new THREE.Vector3(t0.x + 40, 0, t0.z); at.y = w.floor(at.x, at.z, w.height(at.x, at.z) + 1.5);
+    const bot = D.agents[3]; bot.s.pos.set(at.x + 3, at.y, at.z); Object.assign(bot, { state: 'ground', hp: 100, armor: 0, team: 99 }); bot.s.mode = 'stand'; bot.p.grounded = true;
+    pc.aimO.set(t0.x, at.y + 30, t0.z); pc.aimD.copy(at).sub(pc.aimO).normalize(); pc.strike = true; tick(); pc.strike = false;
+    assert(me.strikes === 0 && D.strikes.length === 1, 'the strike is called');
+    for (let f = 0; f < 10 * 30 && bot.hp === 100 && bot.state === 'ground'; f++) { bot.s.pos.set(at.x + 3, at.y, at.z); tick(); }
+    assert(bot.hp < 100 || bot.state !== 'ground', `it lands on the spot: ${bot.hp} ${bot.state}`);
+    me.kills = 5; bot.kills = 1; for (let f = 0; f < 245 * 30 && !D.wanted; f += 30) { hold(); tick(30); }
+    assert(D.wanted?.a === me, 'you are the most wanted');
+    D.dispose();
+  }
   console.log(`deadzone match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

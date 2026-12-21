@@ -16,6 +16,10 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: cars by the roads out of each town, helicopters at the airfield and one far town. F gets in or out, X changes seat. The first seat drives (WASD, Space brakes) or flies (Space up, C down, Shift fast); the others shoot. They take bullets and blasts, run people over, crash, burn and come back after 2.5 minutes.
 - Done: bots with far to go take a car (a helicopter for the good ones), drive town to town along the roads, and their friends ride along and shoot. Your bot teammates get in when you drive.
 - Done: the launcher. One in each hangar, $2500 at buy stations, and some War bots carry one. Hold the sight on an enemy car, helicopter or gunship for 1.2 s to lock on (the box turns red); the rocket follows it. One wrecks a car, two a helicopter, three the gunship. Helicopter and gunship pilots have 3 flares (E): for 2.5 s no lock holds and rockets go for the flares. Riders see MISSILE or LOCKED ON. Bots switch to the launcher when their target is in a vehicle; bot pilots drop flares.
+- Done: supply drops every 2.5 to 3.5 minutes: a crate on a parachute with red smoke, shown on the map, with a crate of gear and two top guns. Bots near by go for it.
+- Done: an air strike for $3500 at buy stations: B calls it where you aim, red smoke marks the spot, and a cluster bomb lands 5 s later.
+- Done: most wanted: every 4 minutes the one with the most kills (3 or more) shows on every map for 20 s, and bots near by hunt them.
+- Done: falls of about 6 m and more hurt. Names over your teammates. A mouse speed setting in the menus.
 - Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
@@ -34,13 +38,10 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - A heat view for the gunners (people and engines glow) and a zoom.
 
 ## Other ideas for more action
-- Supply drops: a crate parachutes down every few minutes, with coloured smoke and the best guns inside.
 - Jobs: hunt a marked enemy, open 3 crates, or hold a spot for 30 s, for cash and a short UAV.
-- Most wanted: whoever has the most kills shows on every map for 20 s every few minutes.
 - Gas stations in the towns that blow up when shot, like the airfield's fuel tanks.
-- Movement: slide out of a sprint, climb over low walls and onto boxes, and take fall damage.
+- Movement: climb over low walls and onto boxes.
 - Weather and night: dusk, fog or rain, with night vision.
-- An air strike sold at buy stations: mark a spot, and a cluster bomb lands there after 5 s (the cluster bomb is built).
 
 ## Vehicles
 - Fast boats on the lakes and the sea.
@@ -64,7 +65,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Spectating follows a teammate or your killer. You can't switch who you watch yet.
 - The jail pairs you with any waiting enemy. A bot's jail duel is settled by chance.
 - In War, bots only push toward the middle and the enemy town. No goals beyond kills.
-- No mouse sensitivity setting, no key changes, and no name tags over teammates.
+- No key changes.
 - A gamepad is supported in code but untested on a real one.
 
 - The gunship flies through buildings and trees, and you can walk through it when it is parked.
