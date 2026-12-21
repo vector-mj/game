@@ -2,44 +2,40 @@
 
 Work still to do on Playfield, mostly for Dropline, the 3D shooter (`drop.html`, `js/drop/`). Each part is checked with `node test.mjs`.
 
-## Where Dropline stands (v1.21)
+## Where Dropline stands
 - Done: the island, a soldier who moves well, five guns, shooting with recoil, reload and hit effects, bots that loot and fight.
 - Done: Solo, Duo and Squad battle royale (100 players), and War (50 blue against 50 red, first side to 100 kills).
-- Done: the plane, freefall and parachute, the zone, cash, armor plates, med kits, buy stations with a UAV, the jail duel, downed and revive, and sounds made in code.
-- Files: `world.js` island, `soldier.js` body, guns and poses, `fx.js` effects and sounds, `game.js` match and bots, `main.js` controls, camera, screen and menus.
+- Done: the plane, freefall and parachute (cut it away with Space and open it again; it opens by itself at 30 m), the zone, cash, armor plates, med kits, buy stations with a UAV, the jail duel, downed and revive, and sounds made in code.
+- Done: bots miss more, most of all at range, when you move, and when they aim at you.
+- Done: explosions: a fireball, smoke, flying dirt, a burnt mark, a shake, ringing ears, a boom and a far rumble. Blasts throw bodies, break plates and hide behind walls.
+- Done: frag, smoke and stun grenades (G throws, 3 changes). Found as loot, bought at buy stations, carried 2 of each. Smoke hides you from bots. Bots throw them, and run from frags and fire.
+- Done: the airfield (runway, two hangars, a control tower, parked planes, three fuel tanks that blow up one after another) and the Gunship, below.
+- Files: `world.js` island and airfield, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
-## Next: the airfield and the Gunship
-- A new place on the island: a runway, two hangars, a control tower, fuel tanks, fences and parked planes as cover.
-- The Gunship is a four-engine grey transport with guns out of its left side. To take it, hold the desk in the tower for 8 s.
-- Everyone hears an alarm, and the tower shows on every map.
-- Your body stays at the desk while you fly. If it is killed, the flight ends.
-- A flight lasts 75 s. Then the plane lands, and no one can take it for 3 minutes.
-- Heat camera: the plane circles a point you pick on the map, and you look and zoom from above. People, engines and fire glow, and roofs hide people.
-- Weapons:
-  - Cannon: fast shots with small blasts.
-  - Napalm: a line of fire that burns for 8 s.
-  - Cluster bomb: about 20 small blasts over a wide circle.
-- Fighting back: the plane takes about 1500 damage. A launcher from the airfield armory, or $2500 at a buy station, locks on. The plane has 3 flares per flight.
-- Bots hide indoors and shoot at the plane, and now and then a bot team takes it.
-- In War, the airfield sits between the sides, and the side holding the tower gets a flight every 2 minutes.
-- Open questions:
-  - How you get the plane: by taking the tower, by buying it, or as a reward for kills?
-  - Is 75 s of flying and 3 minutes between flights right?
+## The Gunship, as built
+- Hold F at the desk in the control tower for 8 s. Everyone hears an alarm, and the tower shows on every map while the gunship can be taken.
+- Then your side has 60 s to get in on the apron (F by the plane). It holds four: Pilot, Left guns, Right guns, Bombs. 1 to 4 (or Q, or a tap on the gun name) moves you to a free seat.
+- The pilot flies it like a helicopter: the mouse turns it, WASD moves, Space climbs, C drops, Shift is fast. It can land anywhere to pick up teammates. Without a pilot it hangs where it is.
+- The pilot and both gunners fire a cannon with small blasts. The bomb seat drops napalm (4: a line of fire for 8 s) or cluster bombs (2: 18 small blasts over a wide circle); R changes the bomb.
+- F jumps out with a parachute, or steps out when it is landed.
+- 90 s of fuel in the air, then it comes down by itself. 1500 damage; bullets do a third against its armor, blasts do it all. Shot down, everyone aboard dies. A new one waits on the apron 3 minutes later.
+- Checked: five rifle bots 60 m away take about 380 of its 1500 in 5 s.
 
-## Explosions (needed by the Gunship, grenades and fuel tanks)
-- A fireball, flying dirt, smoke and a burnt mark on the ground.
-- The screen shakes near a blast and ears ring when one is close. Blasts throw bodies and break armor.
-- Sounds: a deep boom, a far-off rumble, cluster pops, napalm and fire crackle.
+## Next for the Gunship
+- Open question for the owner: are 90 s of fuel and 3 minutes between gunships right?
+- A launcher from a box in the hangars, or $2500 at a buy station, that locks on; 3 flares per flight.
+- Bots: a bot team now and then takes the tower and flies; bot teammates get in the gunner seats when you fly; bots hide indoors from it.
+- In War, the side holding the tower gets a gunship every 2 minutes.
+- A heat view for the gunners (people and engines glow) and a zoom.
 
 ## Other ideas for more action
-- Grenades: frag, smoke and a stun grenade, with a throw animation.
 - Supply drops: a crate parachutes down every few minutes, with coloured smoke and the best guns inside.
 - Jobs: hunt a marked enemy, open 3 crates, or hold a spot for 30 s, for cash and a short UAV.
 - Most wanted: whoever has the most kills shows on every map for 20 s every few minutes.
-- Fuel tanks and gas stations that blow up when shot.
+- Gas stations in the towns that blow up when shot, like the airfield's fuel tanks.
 - Movement: slide out of a sprint, climb over low walls and onto boxes, and take fall damage.
 - Weather and night: dusk, fog or rain, with night vision.
-- An air strike sold at buy stations: mark a spot, and a cluster bomb lands there after 5 s.
+- An air strike sold at buy stations: mark a spot, and a cluster bomb lands there after 5 s (the cluster bomb is built).
 
 ## Vehicles
 - A car and a helicopter (from the first plan), and fast boats on the lakes and the sea.
@@ -65,6 +61,10 @@ Work still to do on Playfield, mostly for Dropline, the 3D shooter (`drop.html`,
 - No mouse sensitivity setting, no key changes, and no name tags over teammates.
 - A gamepad is supported in code but untested on a real one.
 
+- The gunship flies through buildings and trees, and you can walk through it when it is parked.
+- Napalm and cluster bombs fall without a sight: the bomb seat looks straight down, so aim by eye.
+
 ## How to check a change
 - `node test.mjs` runs everything, including a 150 s Squad match with no screen.
 - In the browser console, `drop.start('solo')` starts a match, and `drop.run(n, { fire, aim, keys, edge })` steps n frames.
+- `drop.run` presses the `edge` keys again on every frame it steps: press once with `drop.run(1, { edge })`, then step on.
