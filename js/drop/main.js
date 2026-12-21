@@ -151,7 +151,7 @@ function view(dt) {
       orbit += dt * 0.4;
       camera.position.set(p.x + Math.sin(orbit) * 4, p.y + 2.6, p.z + Math.cos(orbit) * 4); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else {
-      const h = st === 'down' ? 0.9 : lerp(1.62, 1.22, w.s.crouch);
+      const h = st === 'down' ? 0.9 : lerp(1.62, 1.07, w.s.crouch) - 0.15 * w.s.slide;
       camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
       piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35);
       dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);

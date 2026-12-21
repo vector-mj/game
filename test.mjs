@@ -759,9 +759,10 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const near = C.agents[10], far = C.agents[11], at = new THREE.Vector3(s.x, w.height(s.x, s.z + 5) + 0.3, s.z + 5); // a blast: plates break, bodies fly, far off is safe
     put(near, s.z + 5.5); put(far, s.z + 30); near.armor = 50; me.hp = 100;
     C.explode(at, { by: me });
-    assert(near.state === 'dead' && near.armor === 0 && near.fling && far.hp === 100 && me.hp < 100 && me.hp > 40 && me.kills === 1, `blast: ${near.state} ${near.armor} ${far.hp} ${me.hp}`);
+    assert(near.state === 'dead' && near.armor === 0 && far.hp === 100 && me.hp < 100 && me.hp > 40 && me.kills === 1, `blast: ${near.state} ${near.armor} ${far.hp} ${me.hp}`);
     for (let f = 0; f < 60; f++) tick(false);
-    assert(!near.fling && near.s.pos.distanceTo(at) > 1, 'the body lands');
+    const hips = near.s.Wp[1], low = hips.y - w.floor(hips.x, hips.z, hips.y + 1);
+    assert(near.s.pos.distanceTo(at) > 3 && low < 0.35, `the body flies and lands: ${near.s.pos.distanceTo(at).toFixed(1)} m away, hips ${low.toFixed(2)} m up`);
     // grenades: a frag rests on the ground, then blows up; a stun blinds those facing it; smoke hides what is behind it
     const throwOne = (nk, dy) => { put(me, s.z); me.hp = 100; Object.assign(me, { nades: { frag: 1, smoke: 1, stun: 1 }, nk }); pc.aimD.set(0, dy, 1).normalize(); pc.nade = true; tick(false); pc.nade = false; for (let f = 0; f < 15; f++) tick(false); return C.nades.at(-1); };
     const foe2 = C.agents[12]; put(foe2, s.z + 60); foe2.bot.skill = 0.3;

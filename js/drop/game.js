@@ -24,8 +24,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
   const G = { mode, M, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
-  const eyeOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : lerp(1.62, 1.2, a.s.crouch)), a.s.pos.z);
-  const chestOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : lerp(1.3, 0.95, a.s.crouch)), a.s.pos.z);
+  const eyeOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z);
+  const chestOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z);
   const ground = (x, z) => Math.max(world.floor(x, z, world.height(x, z) + 1.5), -1.3);
 
   function makeAgent(i, team, look) {
@@ -50,7 +50,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, hurtT: 9, revive: 0, timer: 0, fling: null }); Object.assign(a.s, { reload: null, act: null, crouch: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
@@ -223,7 +223,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const p = b.s.pos, st = b.state, ex = p.x - o.x, ey = p.y + 1 - o.y, ez = p.z - o.z, al = ex * d.x + ey * d.y + ez * d.z;
     if (al < -1 || al > max + 1.5 || ex * ex + ey * ey + ez * ez - al * al > 6) return null;
     if (st !== 'ground') { const t = sphere(o, d, p.x, p.y + (st === 'down' ? 0.3 : 1), p.z, st === 'down' ? 0.45 : 0.55); return t !== null && t < max ? { t, head: false } : null; }
-    const c = b.s.crouch, top = lerp(1.47, 1.07, c), th = sphere(o, d, p.x, p.y + lerp(1.74, 1.34, c), p.z, 0.15);
+    const c = b.s.crouch, top = lerp(1.47, 0.93, c), th = sphere(o, d, p.x, p.y + lerp(1.74, 1.18, c), p.z, 0.15);
     let tb = null;
     const hh = d.x * d.x + d.z * d.z;
     if (hh > 1e-6) {
@@ -320,7 +320,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       v.armor = Math.max(0, v.armor - dmg * k); // blasts break plates
       if (v.state === 'ground') { v.p.vx += dir.x * 10 * k; v.p.vz += dir.z * 10 * k; v.p.vy = Math.max(v.p.vy, 6 * k); v.p.grounded = false; }
       hurt(v, by, dmg * k, dir, c, false, kind);
-      if (v.state === 'dead') v.fling = new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k);
+      if (v.state === 'dead') v.s.fling(new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k));
     }
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
@@ -749,7 +749,18 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), swim = world.height(p.x, p.z) < -1.4;
     const sprint = c.run && fwd > 0.5 && !a.crouch && !c.aim && !c.fire && P.grounded && s.reload === null && !s.act && !down && !swim, ads = c.aim && !sprint && !down && !s.act;
     const base = down ? 0.8 : swim ? 2.2 : a.crouch ? 2.1 : ads ? 2.4 : s.act ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
-    P.vx += (c.mx * base - P.vx) * k; P.vz += (c.mz * base - P.vz) * k;
+    if (c.crouch && !a.crouchWas && a.sprinting && P.grounded && !a.slide) { // crouch while sprinting: slide
+      const v = Math.hypot(P.vx, P.vz) || 1; a.slide = { t: 0, x: P.vx / v, z: P.vz / v, v: 9.5 };
+      if (a === me || a.near) fx.play('slide', a === me ? null : p, 0.8, { far: 15 });
+    }
+    a.crouchWas = c.crouch;
+    const sl = a.slide;
+    if (sl) { // fast at first, slowing on the ground; it bends a little toward where you push
+      sl.t += dt; sl.v -= 7 * dt;
+      const tx = c.mx || sl.x, tz = c.mz || sl.z, e = Math.min(1, dt * 1.2), x = sl.x + (tx - sl.x) * e, z = sl.z + (tz - sl.z) * e, n = Math.hypot(x, z) || 1;
+      sl.x = x / n; sl.z = z / n; P.vx = sl.x * sl.v; P.vz = sl.z * sl.v; a.crouch = true;
+      if (sl.v < 3.5 || c.jump || !P.grounded || down || swim) a.slide = null;
+    } else { P.vx += (c.mx * base - P.vx) * k; P.vz += (c.mz * base - P.vz) * k; }
     p.x += P.vx * dt; p.z += P.vz * dt;
     world.push(p, 0.32, a.crouch || down ? 1.25 : 1.8);
     const g0 = world.height(ox, oz), g1 = world.height(p.x, p.z);
@@ -762,7 +773,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);
     Object.assign(s, { vy: P.vy, grounded: P.grounded, aimYaw: a.yaw, aimPitch: a.pitch });
     const e = 1 - Math.exp(-dt * 9);
-    s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
+    s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
     a.sprinting = sprint;
   }
   function air(a, dt, c) {
@@ -785,7 +796,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.using = c.use;
     if (st === 'ship') return crewTick(a, dt, c);
     if (st === 'jail') { if ((a.timer -= dt) <= 0 || !G.jailOpen) { if (G.jailOpen && rnd() < 0.5) redeploy(a); else a.state = 'out'; } return; }
-    if (st === 'dead' && a.fling) { const f = a.fling, p = s.pos; p.addScaledVector(f, dt); f.y -= 17 * dt; world.push(p, 0.3, 1); const fl = ground(p.x, p.z); if (p.y <= fl) { p.y = fl; a.fling = null; } }
     if (st === 'dead') { s.vel.set(0, 0, 0); if ((a.timer += dt) > (M.br ? 3 : 5) && !a.inJail) afterDeath(a); return; }
     if (st === 'down' && (a.timer -= dt) <= 0) return kill(a, a.downBy, null, null);
     if (a.inJail && G.duel && G.duel.t > 0) c = IDLE;
@@ -867,6 +877,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const a of agents) {
       const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && st !== 'jail' && st !== 'ship' && d < Q.vis;
       if (vis && !a.vis) s.placed = false;
+      if (st === 'dead' && !s.rag?.sleep) { a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim; s.update(dt, world); continue; } // bodies fall and settle even when not drawn
       a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim;
       if (!vis || ((st === 'out' || st === 'dead') && s.deadT > 2 && s.placed)) continue;
       s.mesh.castShadow = d < 45;
