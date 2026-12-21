@@ -85,7 +85,7 @@ body.touch .pc, body:not(.touch) .phone, body:not(.touch) .pad { display: none !
 #aim { right: 116px; bottom: 150px; } #jump { right: 18px; bottom: 18px; } #crouch { right: 88px; bottom: 14px; } #reload { right: 160px; bottom: 56px; width: 50px; height: 50px; }
 #use { right: 34%; bottom: 46%; width: auto; min-width: 90px; height: 44px; border-radius: 22px; padding: 0 14px; background: rgba(60, 120, 70, .6); }
 #plate { left: calc(50% - 60px); bottom: 10px; width: 50px; height: 50px; } #med { left: calc(50% + 10px); bottom: 10px; width: 50px; height: 50px; }
-#pause { top: 8px; right: 10px; width: 40px; height: 40px; } #throw { right: 178px; bottom: 112px; width: 50px; height: 50px; }
+#pause { top: 8px; right: 10px; width: 40px; height: 40px; } #pov { top: 8px; right: 58px; width: 40px; height: 40px; font-size: 9px; } #throw { right: 178px; bottom: 112px; width: 50px; height: 50px; }
 body.touch #map { width: 104px; height: 104px; top: 6px; left: 6px; }
 body.touch #map.big { width: 80vmin; height: 80vmin; top: 50%; left: 50%; }
 body.touch #info { top: 114px; left: 8px; font-size: 12px; }
@@ -114,7 +114,7 @@ body.touch #ammo { font-size: 24px; }
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
-    <button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="menu" class="screen"><div class="card">
   <h1>Dropline</h1>
@@ -127,7 +127,7 @@ body.touch #ammo { font-size: 24px; }
   </div>
   <p class="keys">Bots take every place that no one else is in.</p>
   <p><button class="link" id="quality"></button><button class="link" id="blood"></button><a class="link" href="index.html">Back to Playfield</a></p>
-  <p class="keys pc">WASD move, Shift sprint, Space jump or parachute, C crouch, left mouse fire, right mouse aim, R reload, Q or 1 and 2 change gun, 4 armor plate, 5 med kit, G throw a grenade, 3 change grenade, F pick up, buy or revive, M map, Esc pause.</p>
+  <p class="keys pc">WASD move, Shift sprint, Space jump or parachute, C crouch, left mouse fire, right mouse aim, R reload, Q or 1 and 2 change gun, 4 armor plate, 5 med kit, G throw a grenade, 3 change grenade, F pick up, buy or revive, V first or third person, M map, Esc pause.</p>
   <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the gun to change it, tap the grenade name to change grenade, and tap the map to make it big.</p>
 </div></div>
 <div id="pausemenu" class="screen" hidden><div class="card"><h2>Paused</h2><button class="big" id="resume">Back to the game</button><p><button class="link" id="pquality"></button><button class="link" id="pblood"></button><button class="link" id="leave">Leave the match</button></p></div></div>

@@ -875,10 +875,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     frame++;
     const cp = cam.position;
     for (const a of agents) {
-      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && st !== 'jail' && st !== 'ship' && d < Q.vis;
+      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && st !== 'jail' && st !== 'ship' && (d < Q.vis || a === me);
       if (vis && !a.vis) s.placed = false;
       if (st === 'dead' && !s.rag?.sleep) { a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim; s.update(dt, world); continue; } // bodies fall and settle even when not drawn
-      a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim;
+      a.vis = s.obj.visible = vis; a.near = vis && (d < Q.anim || a === me); // you are always drawn: the first-person camera sits at your eyes
       if (!vis || ((st === 'out' || st === 'dead') && s.deadT > 2 && s.placed)) continue;
       s.mesh.castShadow = d < 45;
       if (a.near) s.update(dt, world);

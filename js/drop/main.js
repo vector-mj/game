@@ -40,6 +40,8 @@ let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false,
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
 const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false };
+let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
+const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
 let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
@@ -53,6 +55,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit1' || e.code === 'Digit2') edge.slot = +e.code.slice(5) - 1;
   if (e.code === 'KeyC' || e.code === 'ControlLeft') crouch = !crouch;
   if (e.code === 'KeyM') bigMap = !bigMap;
+  if (e.code === 'KeyV') switchView();
   if (e.code === 'Escape' && buying) closeBuy();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyF') useHeld = false; });
@@ -89,7 +92,7 @@ fireBtn.addEventListener('pointermove', lookMove);
 for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e => { fireHeld = false; if (e.pointerId === look.id) look.id = null; });
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
 tap('jump', () => { edge.jump = true; }); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
-tap('crouch', () => { crouch = !crouch; }); tap('aim', () => { aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
+tap('crouch', () => { crouch = !crouch; }); tap('pov', switchView); tap('aim', () => { aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 $('use').addEventListener('pointerup', () => { useHeld = false; });
@@ -101,7 +104,7 @@ function controls(dt) {
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt);
-    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
+    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
@@ -131,7 +134,7 @@ function view(dt) {
     camera.position.set(t.x + Math.sin(orbit) * 170, t.y + 75, t.z + Math.cos(orbit) * 170); camera.lookAt(t.x, t.y + 5, t.z);
     air = false;
   } else {
-    G.me.s.fp = G.me.s.scoped = false;
+    G.me.s.fp = G.me.s.scoped = G.me.s.first = false;
     const me = G.me, w = G.watch(), mine = w === me, st = w.state, yw = mine ? yaw : w.yaw, pt = mine ? pitch : w.pitch * 0.5, p = w.s.pos;
     cf.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); cr.set(-Math.cos(yw), 0, Math.sin(yw));
     air = st === 'plane' || st === 'ship' || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
@@ -151,17 +154,24 @@ function view(dt) {
       orbit += dt * 0.4;
       camera.position.set(p.x + Math.sin(orbit) * 4, p.y + 2.6, p.z + Math.cos(orbit) * 4); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else {
-      const h = st === 'down' ? 0.9 : lerp(1.62, 1.07, w.s.crouch) - 0.15 * w.s.slide;
-      camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
-      piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35);
-      dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
-      const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t;
-      tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.3, len));
-      const ads = mine ? w.s.ads : 0, k = clamp((ads - 0.15) / 0.7, 0, 1), zoom = GUNS[G.gunOf(w)].zoom;
-      camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
+      const ads = mine ? w.s.ads : 0, zoom = GUNS[G.gunOf(w)].zoom, first = mine && pov === 'first';
+      if (first) { // at the eyes, the steps' bounce smoothed
+        const e = w.s.eye;
+        camY = camY === null ? e.y : camY + (e.y - camY) * Math.min(1, dt * 18);
+        camera.position.set(e.x, camY, e.z);
+        fov = lerp(74, zoom ? 74 / zoom : 56, ads);
+      } else {
+        const h = st === 'down' ? 0.9 : lerp(1.62, 1.07, w.s.crouch) - 0.15 * w.s.slide;
+        camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
+        piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35);
+        dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
+        const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t, k = clamp((ads - 0.15) / 0.7, 0, 1);
+        tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.3, len));
+        camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
+        fov = lerp(70, zoom ? 70 / zoom : 52, ads);
+      }
       camera.lookAt(dir.copy(camera.position).add(cf));
-      fov = lerp(70, zoom ? 70 / zoom : 52, ads);
-      w.s.fp = mine && ads > 0.55; w.s.scoped = mine && !!zoom && ads > 0.85;
+      w.s.fp = first || (mine && ads > 0.55); w.s.first = first; w.s.scoped = mine && !!zoom && ads > 0.85;
     }
     camera.getWorldDirection(pc.aimD);
     G.eyeOf(me, eye);
