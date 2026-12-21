@@ -782,6 +782,33 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(C.smokes.length === 1 && C.smokes[0].r > 5 && C.los(me, back) && !C.los(me, front), `smoke: ${C.smokes[0]?.r} back ${C.los(me, back)} front ${C.los(me, front)}`);
     C.dispose();
   }
+  { // the airfield: hold the tower, board the gunship, fly, shoot, bomb, jump out; it can be shot down; fuel tanks blow up
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, S = D.ship, F = w.field, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    const stand = (a, x, z, y) => { a.s.pos.set(x, y ?? w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground' }); a.s.mode = 'stand'; a.p.grounded = true; };
+    assert(F && S && S.landed && S.team === -1 && D.tanks.length === 3, 'the airfield and its gunship');
+    stand(me, F.desk.x, F.desk.z, F.desk.y); pc.use = true; tick(5);
+    assert.equal(D.prompt?.kind, 'tower'); tick(250); pc.use = false;
+    assert.equal(S.team, me.team, 'held the tower');
+    stand(me, S.pos.x + 3, S.pos.z + 3); tick(4); assert.equal(D.prompt?.kind, 'ship');
+    pc.usePressed = true; tick(); pc.usePressed = false;
+    assert(me.state === 'ship' && me.seat === 0 && S.crew[0] === me, 'in the pilot seat');
+    pc.up = true; tick(90); pc.up = false; tick(10);
+    const g0 = w.height(S.pos.x, S.pos.z);
+    assert(!S.landed && S.pos.y - g0 > 20 && S.fuel < 88, `flying: ${S.pos.y - g0}`);
+    const foe = D.agents[9]; stand(foe, S.pos.x + 25, S.pos.z); foe.bot.skill = 0.3;
+    D.eyeOf(me, pc.aimO); pc.aimD.set(foe.s.pos.x, foe.s.pos.y + 1, foe.s.pos.z).sub(pc.aimO).normalize();
+    pc.fire = true; tick(); pc.fire = false;
+    assert(foe.state === 'dead' && me.kills === 1, `the cannon: ${foe.state} ${foe.hp}`);
+    pc.plate = true; tick(); pc.plate = false; assert(me.seat === 3 && S.crew[0] === null, 'to the bombs');
+    pc.fire = true; tick(); pc.fire = false; assert(D.bombs.length === 1 && S.ammo.napalm === 3, 'a bomb falls');
+    tick(150); assert(!D.bombs.length && D.fires.length === 8, `fire on the ground: ${D.fires.length}`);
+    pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state === 'fall' && !S.crew.some(Boolean), 'jumped out');
+    S.hp = 50; D.explode(S.pos.clone().setY(S.pos.y - 3), { by: D.agents[10] });
+    assert(S.wait > 170 && !S.mesh.visible && S.team === -1, 'shot down');
+    D.explode(new THREE.Vector3(D.tanks[0].x + 2, D.tanks[0].y + 1, D.tanks[0].z), { dmg: 400, by: me }); tick(10);
+    assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
+    D.dispose();
+  }
   console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

@@ -92,7 +92,7 @@ export function makeFx(scene) {
     },
     bang(at) { burst(at, 24, 0xffffff, { speed: 8, spread: 1, size: 0.02, life: 0.4, g: 2 }); puff(at, { size: 0.5, grow: 3, life: 2.5, rise: 0.4, color: 0xdedede, opacity: 0.55 }); light.position.copy(at); light.distance = 30; light.intensity = 50; },
     smoke(at, color, size = 1.5) { puff(at, { size, grow: 1.6, life: 7, rise: 0.35, color, opacity: 0.92, spread: 2.5 }); },
-    fire(at) { puff(at, { size: 0.5, grow: 1.5, life: 0.8, rise: 2.5, color: 0xff7a20, opacity: 0.85, glow: 0xff5a10, spread: 0.6 }); if (Math.random() < 0.4) puff(s.copy(at).setY(at.y + 1), { size: 0.7, grow: 2, life: 3, rise: 1.8, color: 0x2e2a26, opacity: 0.5, spread: 1 }); },
+    fire(at) { puff(at, { size: 0.8, grow: 1.8, life: 0.9, rise: 2.5, color: 0xff7a20, opacity: 0.85, glow: 0xff5a10, spread: 0.6 }); if (Math.random() < 0.4) puff(s.copy(at).setY(at.y + 1), { size: 0.7, grow: 2, life: 3, rise: 1.8, color: 0x2e2a26, opacity: 0.5, spread: 1 }); },
     update(dt) {
       for (let k = live.length - 1; k >= 0; k--) {
         const b = live[k]; b.t += dt;
@@ -234,7 +234,7 @@ async function makeSounds(rate) {
     play(tone(o, 'sine', 90 * k, 24, len * 0.5), env(o, 0, 1.6, len * 0.12, 0.003), sum);
     play(noise(o, len + 0.5), filt(o, 'lowpass', 220), env(o, 0.06, 0.9, len * 0.3, 0.08), sum);
   });
-  const [blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang] = await Promise.all([
+  const [blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm] = await Promise.all([
     many(2, () => boom(1, 2.6)),
     many(3, () => boom(1.5, 0.9)),
     one(3.2, o => { play(noise(o, 3.2), filt(o, 'lowpass', 150), env(o, 0, 1.5, 0.8, 0.12), o.destination); play(tone(o, 'sine', 48, 26, 2), env(o, 0, 0.6, 0.6, 0.08), o.destination); }),
@@ -245,6 +245,7 @@ async function makeSounds(rate) {
     one(0.4, o => { const b = filt(o, 'bandpass', 900, 1.5); b.frequency.setValueAtTime(900, 0); b.frequency.exponentialRampToValueAtTime(300, 0.3); play(noise(o, 0.35), b, env(o, 0, 0.5, 0.08, 0.04), o.destination); }),
     one(2.4, o => play(noise(o, 2.4), filt(o, 'bandpass', 4200, 0.5), env(o, 0, 0.35, 1.4, 0.12), o.destination)),
     one(1.6, o => { const sum = o.createGain(); sum.connect(drive(o, 4)).connect(o.destination); play(noise(o, 0.6), filt(o, 'highpass', 900), env(o, 0, 2, 0.07), sum); play(tone(o, 'square', 1900, 1300, 1.2), filt(o, 'lowpass', 5000), env(o, 0, 0.25, 0.3), sum); }),
+    one(2, o => { const s = o.createOscillator(); s.type = 'square'; for (let k = 0; k < 4; k++) s.frequency.setValueAtTime(k % 2 ? 520 : 660, k * 0.5); play(s, filt(o, 'lowpass', 1800), hold(o, 0.22), o.destination); }),
   ]);
-  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
+  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
 }

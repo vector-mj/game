@@ -46,6 +46,19 @@ export function makeWorld(seed = 7) {
     const w = 1 - smooth(t.r, t.r + 40, Math.hypot(i * CELL - HALF - t.x, j * CELL - HALF - t.z));
     if (w > 0) H[j * W + i] += (t.y - H[j * W + i]) * w;
   }
+  // the airfield: a long flat strip away from the towns
+  let field = null;
+  for (let k = 0, ra = random(seed + 555), least = 45; k < 900; k++) { // the flattest place
+    const x = (ra() - 0.5) * SIZE * 0.6, z = (ra() - 0.5) * SIZE * 0.6, h = raw(x, z);
+    if (h < 4 || h > 80 || towns.some(t => Math.hypot(t.x - x, t.z - z) < t.r + 180)) continue;
+    let rough = 0;
+    for (let a = -1; a <= 1; a += 0.25) for (const b of [-1, 0, 1]) rough = Math.max(rough, Math.abs(raw(x + a * 230, z + b * 60) - h));
+    if (rough < least) { least = rough; field = { x, z, y: h }; }
+  }
+  if (field) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const dx = Math.abs(i * CELL - HALF - field.x) - 230, dz = Math.abs(j * CELL - HALF - field.z) - 60, w = 1 - smooth(0, 45, Math.hypot(Math.max(dx, 0), Math.max(dz, 0)));
+    if (w > 0) H[j * W + i] += (field.y - H[j * W + i]) * w;
+  }
   const roads = [];
   for (const [k, t] of towns.entries()) if (k) { // each town to the nearest one before it
     const o = towns.slice(0, k).reduce((a, b) => Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? b : a);
@@ -55,7 +68,10 @@ export function makeWorld(seed = 7) {
     const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }, Infinity);
-  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad);
+  if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
+  const inField = (x, z, pad = 0) => !!field && Math.abs(x - field.x) < 230 + pad && Math.abs(z - field.z) < 60 + pad;
+  const runway = (x, z) => !!field && Math.abs(x - field.x) < 210 && Math.abs(z - field.z) < 12;
+  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || inField(x, z, pad);
 
   // ground height under any point, on the same triangles that are drawn
   function height(x, z) {
@@ -179,6 +195,39 @@ export function makeWorld(seed = 7) {
     }
   }
 
+  // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
+  if (field) {
+    const { x: fx, z: fz } = field, y = field.y, r = random(seed + 556);
+    for (let x = -190; x <= 190; x += 20) block(fx + x - 5, y + 0.01, fz - 0.35, fx + x + 5, y + 0.04, fz + 0.35, 0xe8e6dc, false);
+    for (const hx of [fx - 125, fx - 80]) {
+      const x0 = hx - 17, x1 = hx + 17, z0 = fz + 30, z1 = fz + 56;
+      walls(x0, z0, x1, z1, y, 11, 0.4, 0x7f8784, [[0, 22, 9], [1, 1.3, 2.2]]);
+      block(x0 - 0.4, y + 11, z0 - 0.4, x1 + 0.4, y + 11.5, z1 + 0.4, 0x5b605e);
+      for (let k = 0; k < 3; k++) block(hx - 12 + k * 9, y, z1 - 5, hx - 10 + k * 9, y + 1.2, z1 - 2, 0x7b5a3a);
+      spots.push({ x: hx - 6, y, z: z1 - 8 }, { x: hx + 7, y, z: z0 + 9 });
+    }
+    const tx = fx + 45, tz = fz + 46, tw = 0xc9c3b4;
+    block(tx - 4, y - 0.5, tz - 4, tx + 4, y + 6, tz + 4, tw);
+    glass(tx - 4, tz - 4, tx + 4, tz + 4, y + 2, y + 4, 3, 0.6);
+    for (let i = 1; i <= 14; i++) block(tx - 6, y, tz + 4 - i * 0.55, tx - 4, y + i * 0.4, tz + 4 - (i - 1) * 0.55, 0x8f897d); // the stair up the west side
+    block(tx - 6, y, tz - 6, tx + 1, y + 6, tz - 3.7, 0x8f897d); // the walkway to the door
+    walls(tx - 4, tz - 4, tx + 4, tz + 4, y + 6, 1.1, 0.25, tw, [[0, 1.6, 1.1]]);
+    for (const [a, b] of [[tx - 4, tz - 4], [tx + 3.7, tz - 4], [tx - 4, tz + 3.7], [tx + 3.7, tz + 3.7]]) block(a, y + 7.1, b, a + 0.3, y + 8.8, b + 0.3, tw);
+    block(tx - 4.3, y + 8.8, tz - 4.3, tx + 4.3, y + 9.1, tz + 4.3, 0x5b5b5b);
+    block(tx + 0.3, y + 9.1, tz + 0.3, tx + 0.45, y + 13, tz + 0.45, 0x9a9a9a, false);
+    block(tx + 1.6, y + 6, tz - 1.2, tx + 3.2, y + 6.9, tz + 1.2, 0x4a4f55); // the desk
+    block(tx + 2.4, y + 6.9, tz - 0.9, tx + 2.5, y + 7.4, tz + 0.9, 0x5fd38a, false);
+    field.desk = { x: tx + 1, y: y + 6, z: tz };
+    field.tower = { x: tx, z: tz };
+    for (const [px, pz] of [[fx - 20, fz + 32], [fx - 45, fz + 48]]) { // small parked planes, for cover
+      block(px - 5, y + 0.6, pz - 1, px + 5, y + 2.4, pz + 1, 0xb9bcbc); block(px + 0.5, y + 1.7, pz - 6, px + 2.5, y + 2, pz + 6, 0xa7aaaa); block(px - 5, y + 2.4, pz - 0.15, px - 3.5, y + 4.2, pz + 0.15, 0xa7aaaa);
+    }
+    containers(r, fx + 75, fz + 40, y); containers(r, fx - 160, fz + 22, y);
+    field.tanks = [0, 1, 2].map(k => ({ x: fx + 110 + k * 11, z: fz + 48, y, r: 3.8, h: 7 }));
+    for (const t of field.tanks) post({ x: t.x, z: t.z, r: t.r, y, top: y + t.h });
+    field.park = { x: fx + 10, y, z: fz + 24 };
+  }
+
   // a buy station in each town, by the crossing
   const stations = towns.map(t => { const x = t.x + 5, z = t.z + 5, y = floor(x, z, t.y + 2); block(x - 0.45, y, z - 0.3, x + 0.45, y + 1.9, z + 0.3, 0x2f3a33); block(x - 0.32, y + 1.05, z + 0.3, x + 0.32, y + 1.7, z + 0.36, 0x5fd38a, false); return { x, y, z }; });
   // the jail: a walled yard on a platform out at sea, where the fallen fight for a second chance
@@ -220,7 +269,7 @@ export function makeWorld(seed = 7) {
         else if (h < 2.3) c.copy(COL.sand);
         else if (ny < 0.74) c.copy(COL.rock).lerp(COL.rock2, hash(i, j, 5));
         else if (h > 150 && ny > 0.82) c.copy(COL.snow);
-        else if (road(x, z) < 3.5) c.copy(COL.road);
+        else if (runway(x, z) || road(x, z) < 3.5) c.copy(COL.road);
         else if (town(x, z)) c.copy(COL.town);
         else c.copy(COL.grass).lerp(COL.grass2, smooth(0.4, 0.6, fbm(x / 90, z / 90, seed + 13))).lerp(COL.dry, smooth(60, 130, h) * 0.8);
         c.multiplyScalar(0.94 + hash(i * 2 + k, j, 3) * 0.12);
@@ -297,7 +346,7 @@ export function makeWorld(seed = 7) {
 
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
-    height, floor, push, ray, towns, roads, group, water, spots, stations, jail,
+    height, floor, push, ray, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist) { for (const ch of group.children) ch.visible = Math.hypot(ch.userData.x - x, ch.userData.z - z) < dist + 182; },
     tick(dt) { time.value += dt; },

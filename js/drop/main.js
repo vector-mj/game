@@ -4,6 +4,7 @@ import { makeWorld, HALF, SIZE } from './world.js';
 import { GUNS } from './soldier.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
+import { SEATS } from './ship.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -39,7 +40,7 @@ let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false,
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
 const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false };
-let aimHeld = false, aimTap = false, crouch = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
+let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
 function turn(dx, dy) { const z = G && GUNS[G.gunOf(G.me)].zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
@@ -89,12 +90,14 @@ for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e 
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
 tap('jump', () => { edge.jump = true; }); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('crouch', () => { crouch = !crouch; }); tap('aim', () => { aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
-tap('use', () => { edge.use = true; useHeld = true; }); tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
+tap('use', () => { edge.use = true; useHeld = true; });
+for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 $('use').addEventListener('pointerup', () => { useHeld = false; });
 $('pause').onclick = () => pause();
 
-const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
+  if (G?.me.state === 'ship') crouch = false;
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt);
@@ -111,7 +114,7 @@ function controls(dt) {
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   Object.assign(pc, {
     mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, run: k('ShiftLeft') || k('ShiftRight') || stick.run || padRun, aim: on && (aimHeld || aimTap || b(6)), crouch,
-    fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, nade: on && edge.nade, nadeNext: edge.nadeNext, yaw, pitch,
+    fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, nade: on && edge.nade, nadeNext: edge.nadeNext, up: on && (keys.has('Space') || jumpHeld || b(0)), down: on && (keys.has('KeyC') || keys.has('ControlLeft') || downHeld || b(1)), yaw, pitch,
   });
   Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false });
   return pc;
@@ -131,9 +134,14 @@ function view(dt) {
     G.me.s.fp = false;
     const me = G.me, w = G.watch(), mine = w === me, st = w.state, yw = mine ? yaw : w.yaw, pt = mine ? pitch : w.pitch * 0.5, p = w.s.pos;
     cf.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); cr.set(-Math.cos(yw), 0, Math.sin(yw));
-    air = st === 'plane' || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
+    air = st === 'plane' || st === 'ship' || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
     if (st === 'plane' && G.plane) { camera.position.copy(G.plane.pos).addScaledVector(cf, -55); camera.position.y += 8; camera.lookAt(G.plane.pos); camY = null; }
-    else if (st === 'fall' || st === 'chute') {
+    else if (st === 'ship' && G.ship) {
+      const S = G.ship, k = w.seat, sd = k === 1 ? 3.5 : -3.5;
+      if (k === 0) { piv.copy(S.pos); piv.y += 3; camera.position.copy(piv).addScaledVector(cf, -32); camera.position.y += 7; camera.lookAt(dir.copy(piv).addScaledVector(cf, 14)); }
+      else { piv.copy(p); piv.y += k === 3 ? -1.5 : 1.5; if (k < 3) { piv.x += Math.cos(S.yaw) * sd; piv.z -= Math.sin(S.yaw) * sd; } camera.position.copy(piv); camera.lookAt(dir.copy(piv).add(cf)); fov = mine && pc.aim ? 30 : 62; }
+      camY = null;
+    } else if (st === 'fall' || st === 'chute') {
       piv.copy(p); piv.y += st === 'fall' ? 1 : 2.6;
       camera.position.copy(piv).addScaledVector(cf, st === 'fall' ? -6 : -10);
       camera.position.y = Math.max(camera.position.y, world.height(camera.position.x, camera.position.z) + 1);
@@ -189,6 +197,8 @@ mapImg.width = mapImg.height = MAPN;
   for (const [ax, az, bx, bz] of world.roads) { g.beginPath(); g.moveTo(toMap(ax), toMap(az)); g.lineTo(toMap(bx), toMap(bz)); g.stroke(); }
   g.fillStyle = 'rgba(205,200,190,.8)';
   for (const t of world.towns) { g.beginPath(); g.arc(toMap(t.x), toMap(t.z), t.r / SIZE * MAPN, 0, 7); g.fill(); }
+  const Fd = world.field;
+  if (Fd) { g.fillRect(toMap(Fd.x - 230), toMap(Fd.z - 60), 460 / SIZE * MAPN, 120 / SIZE * MAPN); g.fillStyle = 'rgba(70,70,70,.9)'; g.fillRect(toMap(Fd.x - 210), toMap(Fd.z - 12), 420 / SIZE * MAPN, Math.max(1, 24 / SIZE * MAPN)); }
 }
 const mapC = $('map'), mg = mapC.getContext('2d');
 function drawMap() {
@@ -202,6 +212,13 @@ function drawMap() {
   const f = devicePixelRatio;
   if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); }
   for (const s of world.stations) { mg.fillStyle = '#5fd38a'; mg.fillRect(X(s.x) - 3 * f, Z(s.z) - 3 * f, 6 * f, 6 * f); }
+  const S = G.ship, Fd = world.field;
+  if (Fd && bigMap) mg.fillStyle = '#fff', mg.fillText('Airfield', X(Fd.x), Z(Fd.z) - 64 * k - 4 * f);
+  if (S && S.wait <= 0 && S.landed && !S.crew.some(Boolean)) { // the tower, on every map, while the gunship can be taken
+    const tx = X(Fd.tower.x), tz = Z(Fd.tower.z), r = 6 * f; mg.fillStyle = S.taking && Math.floor(G.t * 4) % 2 ? '#ff4b3a' : '#ffd84a';
+    mg.beginPath(); mg.moveTo(tx, tz - r); mg.lineTo(tx + r, tz); mg.lineTo(tx, tz + r); mg.lineTo(tx - r, tz); mg.fill();
+  }
+  if (S && S.wait <= 0 && !S.landed) dot(S.pos.x, S.pos.z, 5 * f, S.team === me.team ? '#6cb8ff' : '#ff4b3a');
   const z = G.zone;
   if (z) {
     mg.fillStyle = 'rgba(255,110,60,.28)'; mg.beginPath(); mg.rect(0, 0, W, W); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7, true); mg.fill();
@@ -229,6 +246,7 @@ const dirs = [...$('dirs').children], armorBars = [...$('armor').children].map(i
 let hurtA = 0, dirNext = 0, markT = 0, bannerT = 0, toastT = 0, hudT = 0, mapT = 0;
 const ui = {
   shake(k) { shake = Math.min(3, shake + k); },
+  seat(k) { const S = G.ship; if (k === 0) { yaw = S.yaw; pitch = -0.15; } else if (k === 3) pitch = -1.25; else { yaw = S.yaw + (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
   flash(t) { flashT = Math.max(flashT, t); },
   recoil(k, side) { pitch = clamp(pitch + k, -1.35, 1.35); yaw += side; debt += k * 0.65; shake = Math.min(1, shake + k * 10); },
   hurt(ang, n) { hurtA = Math.min(1, hurtA + n / 45); shake = Math.min(1, shake + n / 80); if (ang !== null) { const el = dirs[dirNext++ % dirs.length]; el._ang = ang; el._t = 1.3; } },
@@ -277,12 +295,14 @@ function hud(dt) {
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${gun === 'pistol' ? '∞' : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? ' (tap)' : ' (Q)') : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? ' (tap)' : ' (G, 3 to change)') : ''); $('throw').hidden = !any || w !== me;
+  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? ' (tap to move)' : ' (1 to 4 to move)')); show($('nade'), k === 3 ? (touch ? 'RELOAD changes bomb' : 'R changes bomb') : ''); $('throw').hidden = true; }
   const M = G.M, z = G.zone;
   show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : 'Press Space to jump') : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : 'Space opens the parachute') : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : 'Space cuts the parachute') : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
-  show($('prompt'), pr ? (touch ? '' : `<kbd>F</kbd>${pr}`) : hint);
+  const S = G.ship, line = st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold JUMP to climb, CROUCH to drop' : ' · Space climb, C drop, Shift fast') : '') : '';
+  show($('prompt'), line ? line + (pr && !touch ? ` · <kbd>F</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>F</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch);
 }
@@ -342,7 +362,8 @@ function frame(dt) {
     hud(dt);
     if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); }
     const st = G.me.state, P = G.plane;
-    fx.loop('plane', st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) : 0);
+    const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150)) : 0;
+    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) : 0));
     fx.loop('wind', st === 'fall' ? 0.55 : st === 'chute' ? 0.15 : 0);
   }
 }
