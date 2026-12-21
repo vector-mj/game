@@ -131,7 +131,7 @@ function view(dt) {
     camera.position.set(t.x + Math.sin(orbit) * 170, t.y + 75, t.z + Math.cos(orbit) * 170); camera.lookAt(t.x, t.y + 5, t.z);
     air = false;
   } else {
-    G.me.s.fp = false;
+    G.me.s.fp = G.me.s.scoped = false;
     const me = G.me, w = G.watch(), mine = w === me, st = w.state, yw = mine ? yaw : w.yaw, pt = mine ? pitch : w.pitch * 0.5, p = w.s.pos;
     cf.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); cr.set(-Math.cos(yw), 0, Math.sin(yw));
     air = st === 'plane' || st === 'ship' || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
@@ -161,7 +161,7 @@ function view(dt) {
       camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
       camera.lookAt(dir.copy(camera.position).add(cf));
       fov = lerp(70, zoom ? 70 / zoom : 52, ads);
-      w.s.fp = mine && ads > 0.55;
+      w.s.fp = mine && ads > 0.55; w.s.scoped = mine && !!zoom && ads > 0.85;
     }
     camera.getWorldDirection(pc.aimD);
     G.eyeOf(me, eye);

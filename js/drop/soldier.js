@@ -294,7 +294,7 @@ export class Soldier {
 
     // the gun: at the hip, at the eye when aiming, across the chest when sprinting or busy; then sway, bob and recoil
     const G = this.gun, holding = !air && !dead;
-    G.obj.visible = holding;
+    G.obj.visible = holding && !this.scoped; // through a scope the gun would fill the view
     this.eye.set(0, 0.1, 0.08).applyQuaternion(Wq[5]).add(Wp[5]);
     const aimQ = rot(_q, aim, -pitch), gq = rot(_r, aim + 0.03, -pitch + 0.05), gp = _d.copy(G.butt).applyQuaternion(gq).negate().add(_c.set(-0.13, 0.17, 0.1).applyQuaternion(Wq[3]).add(Wp[3]));
     gp.lerp(_e.copy(G.sight).applyQuaternion(aimQ).negate().add(_c.set(0, 0, 0.3).applyQuaternion(aimQ).add(this.eye)), this.ads); gq.slerp(aimQ, this.ads);

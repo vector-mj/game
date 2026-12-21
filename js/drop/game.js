@@ -265,7 +265,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (!victim && w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg);
     if (victim) hurt(victim, a, g.dmg * (head ? g.head ?? 1.5 : 1) * (t > g.range ? Math.max(0.5, 1 - (t - g.range) / g.range) : 1), d, end, head, kind);
     else if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
-    if ((a === me || rnd() < 0.5) && (far < 250 || a.vis)) fx.tracer(a.vis ? a.s.muzzle : o, end);
     if (a !== me && victim !== me && me.state === 'ground') { // a bullet going past your head
       const e = eyeOf(me, _e), k = _f.subVectors(e, o).dot(d);
       if (k > 3 && k < t && _f.copy(o).addScaledVector(d, k).distanceTo(e) < 2.5) fx.play('whiz', _f, 0.8, { far: 3 });
