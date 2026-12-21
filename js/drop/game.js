@@ -3,12 +3,13 @@ import * as THREE from '../../vendor/three.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
+import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
 export const MODES = { solo: { name: 'Solo', size: 1, br: true }, duo: { name: 'Duo', size: 2, br: true }, squad: { name: 'Squad', size: 4, br: true }, war: { name: 'War', size: 50, br: false } };
 const CALLS = ['Fox', 'Raven', 'Bear', 'Wolf', 'Hawk', 'Viper', 'Moose', 'Otter', 'Lynx', 'Bison', 'Falcon', 'Badger', 'Rook', 'Ghost', 'Ash', 'Flint', 'Echo', 'Dusty', 'Tank', 'Sparrow', 'Pike', 'Jackal', 'Coyote', 'Heron', 'Gator', 'Mantis', 'Nomad', 'Ember', 'Frost', 'Moss'];
-const CAMO = ['wood', 'sand', 'urban', 'night'], ALIVE = new Set(['ground', 'down', 'fall', 'chute', 'ship']);
+const CAMO = ['wood', 'sand', 'urban', 'night'], ALIVE = new Set(['ground', 'down', 'fall', 'chute', 'ship', 'ride']);
 export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, meds: 3, ammo: 300, nades: 2 };
 export const NADES = { frag: { name: 'Frag', fuse: 2.6, col: 0x4b5a30 }, smoke: { name: 'Smoke', fuse: 1.8, col: 0xc9c9c0 }, stun: { name: 'Stun', fuse: 1.6, col: 0x2f3338 } };
 const NV = 17, NGEO = new THREE.SphereGeometry(0.055, 8, 6).scale(1, 1.25, 1), NTOP = new THREE.BoxGeometry(0.03, 0.05, 0.06).translate(0, 0.075, 0.01), NMAT = {}, none = () => ({ frag: 0, smoke: 0, stun: 0 });
@@ -17,7 +18,7 @@ function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, 
 const STAGES = [[80, 60, 0.55, 2], [50, 45, 0.55, 4], [45, 40, 0.5, 6], [40, 35, 0.45, 9], [30, 30, 0.4, 12], [20, 30, 0, 16]];
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, sniper: 80 }, LOOT = { pistol: 12, smg: 26, shotgun: 18, rifle: 26, sniper: 10 };
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, up: false, down: false };
+const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
@@ -262,8 +263,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     const hull = a.state !== 'ship' ? hullHit(o, d, t) : null;
     if (hull !== null) { t = hull; victim = null; }
+    const ride = rideHit(o, d, t, a.ride);
+    if (ride) { t = ride.t; victim = null; }
     const end = _w.copy(o).addScaledVector(d, t), far = end.distanceTo(cam.position);
     if (hull !== null) { shipHurt(g.dmg * 0.35, a); if (far < 300) fx.impact(end, _n.copy(d).negate(), 'wall'); }
+    if (ride) { rideHurt(ride.R, g.dmg * 0.5, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
     if (!victim && w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg);
     if (victim) hurt(victim, a, g.dmg * (head ? g.head ?? 1.5 : 1) * (t > g.range ? Math.max(0.5, 1 - (t - g.range) / g.range) : 1), d, end, head, kind);
     else if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
@@ -327,6 +331,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
     if (S && S.wait <= 0) { const d = at.distanceTo(S.pos) - 6; if (d < r) shipHurt(dmg * (1 - Math.max(0, d) / r), by); }
+    for (const R of G.rides) if (!R.dead) { const d = at.distanceTo(R.pos) - 2; if (d < r) rideHurt(R, dmg * 2.2 * (1 - Math.max(0, d) / r), by); }
   }
 
   // ---------- grenades: thrown, they bounce, then blow up, smoke or stun ----------
@@ -519,6 +524,118 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const p of S.mesh.userData.props) p.rotation.z += dt * spin;
     if (S.hp < 600 && (S.smoke -= dt) <= 0 && S.pos.distanceTo(cam.position) < 500) { S.smoke = 0.08; fx.smoke(shipPoint([6.5, 1.9, 1], _r), 0x2e2b28, 0.8); }
   }
+  // ---------- cars and helicopters: anyone can get in; the first seat drives, the others can shoot ----------
+  G.rides = [];
+  {
+    const spot = (kind, x, z, yaw) => {
+      const h = world.height(x, z);
+      if (h < 1 || Math.abs(world.height(x + 3, z) - h) + Math.abs(world.height(x, z + 3) - h) > 1.6) return false;
+      if (kind === 'car' && [10, 20, 30, 40].some(d => world.height(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d) < 0.5)) yaw += Math.PI; // facing land, not the sea
+      const R = makeRide(kind, x, world.floor(x, z, h + 3), z, yaw, G.rides.length); G.rides.push(R); scene.add(R.mesh); return true;
+    };
+    for (const [ax, az, bx, bz] of world.roads) for (const [x0, z0, x1, z1] of [[ax, az, bx, bz], [bx, bz, ax, az]]) { // a car by the road out of each town
+      const l = Math.hypot(x1 - x0, z1 - z0), t = world.towns.find(t => Math.hypot(t.x - x0, t.z - z0) < 1), k = Math.min(0.4, ((t?.r ?? 25) + 12) / l), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
+      spot('car', x0 + ux * l * k + uz * 2.4, z0 + uz * l * k - ux * 2.4, Math.atan2(ux, uz)); // in the lane: the trees start 6 m from the middle of the road
+    }
+    if (F) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
+    const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
+    if (far) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
+  }
+  const RIDE_KILL = { car: 'Car', heli: 'Helicopter' };
+  function rideHit(o, d, max, own) { // the nearest body a bullet meets, below the windows
+    let best = null;
+    for (const R of G.rides) {
+      if (R.dead || R === own) continue;
+      const ex = R.pos.x - o.x, ey = R.pos.y - o.y, ez = R.pos.z - o.z, al = ex * d.x + ey * d.y + ez * d.z;
+      if (al < -8 || al > max + 8 || ex * ex + ey * ey + ez * ez - al * al > 64) continue;
+      R.T.hull.forEach((h, i) => { const c = R.hull[i], t = sphere(o, d, c.x, c.y, c.z, h[3]); if (t !== null && t < (best?.t ?? max)) best = { R, t }; });
+    }
+    return best;
+  }
+  function rideHurt(R, n, by) {
+    if (R.dead || R.going || n <= 0) return;
+    const team = R.crew.find(Boolean)?.team;
+    if (by && team !== undefined && by.team === team) return; // friends do no harm
+    R.hp -= n;
+    if (by === me) { ui.marker(false, R.hp <= 0, false); fx.play(R.hp <= 0 ? 'kill' : 'marker', null, 0.4, { rate: 1 }); }
+    if (R.crew.includes(me)) ui.shake(Math.min(1, n / 80));
+    if (R.hp <= 0) { if (R.kind === 'heli' && !R.landed) R.going = { by }; else wreckRide(R, by); } // a helicopter falls first
+  }
+  function wreckRide(R, by) { // it blows up, and no one aboard lives; the wreck burns, then a new one comes
+    const kind = RIDE_KILL[R.kind];
+    Object.assign(R, { dead: true, going: null, wait: 150, speed: 0 });
+    for (const a of R.crew) if (a) { R.crew[a.seat] = null; a.ride = null; a.s.wheel = null; a.s.vel.copy(R.vel); a.state = 'ground'; a.s.mode = 'stand'; kill(a, by, null, kind); }
+    R.vel.set(0, 0, 0);
+    R.mesh.traverse(m => { if (m.isMesh) m.material = BURNT; });
+    G.fires.push({ x: R.pos.x, z: R.pos.z, y: R.pos.y, r: 3, t: 14, by, emit: 0, loud: true });
+    explode(new V(R.pos.x, R.pos.y + 1, R.pos.z), { r: 9, dmg: 110, by, kind, size: 2 });
+  }
+  function enter(a, R) {
+    const k = R.crew.indexOf(null);
+    if (k < 0 || R.dead) return;
+    R.crew[k] = a; Object.assign(a, { state: 'ride', ride: R, seat: k }); Object.assign(a.s, { reload: null, act: null, mode: 'sit' });
+    if (a === me) { ui.toast(R.T.seats[k]); if (!k) ui.face(R.yaw); }
+    if (a.near) fx.play('pickup', a.s.pos, 0.4, { far: 6 });
+  }
+  function leaveRide(a) { // out of the door on your side; from a flying helicopter, a fall
+    const R = a.ride, k = a.seat, s = a.s, side = R.T.seatAt[k][0] > 0 ? 1 : -1;
+    R.crew[k] = null; a.ride = null; s.wheel = null; s.placed = false;
+    const p = s.pos.copy(R.pos).add(_r.set(Math.cos(R.yaw) * side * 2.3, 0, -Math.sin(R.yaw) * side * 2.3));
+    if (R.kind === 'heli' && R.pos.y - ground(R.pos.x, R.pos.z) > 4) { p.y = R.pos.y; Object.assign(a, { state: 'fall', cut: false }); s.mode = 'fall'; Object.assign(a.p, { vx: R.vel.x * 0.6, vz: R.vel.z * 0.6, vy: 0, grounded: false }); }
+    else { place(a, p.x, p.z); a.state = 'ground'; s.mode = 'stand'; Object.assign(a.p, { vx: R.vel.x * 0.3, vz: R.vel.z * 0.3, vy: 0, grounded: true }); }
+  }
+  function rideTick(a, dt, c) { // in a seat: it carries you; drivers drive, the others shoot, reload and plate up
+    const R = a.ride, k = a.seat, s = a.s, T = R.T;
+    ridePoint(R, T.seatAt[k], s.pos); s.pos.y -= 0.35; s.vel.set(0, 0, 0);
+    Object.assign(s, { mode: 'sit', seatYaw: R.yaw + T.seatYaw[k], grounded: true, vy: 0, sprint: 0, slide: 0, crouch: 1 });
+    s.wheel = k ? null : ridePoint(R, T.hands, s.wheel ?? new V());
+    Object.assign(a, { sprinting: false, crouch: true }); a.p.grounded = true;
+    if (c.usePressed) return leaveRide(a);
+    if (c.seat) { // to the next free seat
+      const j = [1, 2, 3].map(n => (k + n) % 4).find(n => !R.crew[n]);
+      if (j !== undefined) { R.crew[k] = null; R.crew[j] = a; a.seat = j; s.wheel = null; if (a === me) { ui.toast(T.seats[j]); if (!j) ui.face(R.yaw); } }
+      return;
+    }
+    Object.assign(s, { aimYaw: k ? a.yaw : R.yaw + clamp(wrap(a.yaw - R.yaw), -1.3, 1.3), aimPitch: k ? a.pitch : clamp(a.pitch, -0.5, 0.4) });
+    s.ads += (+(c.aim && k > 0) - s.ads) * (1 - Math.exp(-dt * 8));
+    if (k) actions(a, dt, c);
+  }
+  function bumpRides(p) { // people walk around them, not through
+    for (const R of G.rides) {
+      if (R.dead || Math.abs(R.pos.x - p.x) > 8 || Math.abs(R.pos.z - p.z) > 8 || Math.abs(p.y - R.pos.y) > 2) continue;
+      for (const [x, z, r] of R.T.rings) {
+        const cx = R.pos.x + Math.sin(R.yaw) * z + Math.cos(R.yaw) * x, cz = R.pos.z + Math.cos(R.yaw) * z - Math.sin(R.yaw) * x, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz), m = r + 0.32;
+        if (d < m && d > 1e-4) { p.x = cx + dx / d * m; p.z = cz + dz / d * m; }
+      }
+    }
+  }
+  function ridesTick(dt, pc) {
+    for (const R of G.rides) {
+      if (R.dead) {
+        if ((R.wait -= dt) <= 0) { if (agents.some(a => ALIVE.has(a.state) && a.s.pos.distanceTo(R.home) < 8)) R.wait = 5; else resetRide(R); }
+        else if (R.wait < 125) R.mesh.visible = false;
+        continue;
+      }
+      const D = R.going ? null : R.crew[0], c = D ? (D === me ? pc : D.c) : null;
+      if (R.going) { R.spin = Math.min(R.spin, 0.3); R.yaw += dt * 2.6; }
+      const hit = R.kind === 'car' ? drive(R, dt, c, world) : fly(R, dt, c, D, world);
+      if (R.going && R.landed) { wreckRide(R, R.going.by); continue; }
+      if (hit) rideHurt(R, (hit - (R.kind === 'car' ? 6 : 8)) * 16, null);
+      if (R.dead) continue;
+      if (R.kind === 'car' && D && Math.abs(R.speed) > 6) for (const b of agents) { // run over
+        if ((b.state !== 'ground' && b.state !== 'down') || b.team === D.team) continue;
+        const dx = b.s.pos.x - R.pos.x, dz = b.s.pos.z - R.pos.z, f = Math.sin(R.yaw) * dx + Math.cos(R.yaw) * dz, l = Math.cos(R.yaw) * dx - Math.sin(R.yaw) * dz;
+        if (Math.abs(l) > 1.25 || f * Math.sign(R.speed) < 0 || Math.abs(f) > 2.6 || Math.abs(b.s.pos.y - R.pos.y) > 1.5) continue;
+        hurt(b, D, Math.abs(R.speed) * 9, _d.set(Math.sin(R.yaw), 0, Math.cos(R.yaw)).multiplyScalar(Math.sign(R.speed)), b.s.pos, false, 'Car');
+        if (b.state === 'ground') { b.p.vx += R.vel.x * 0.8; b.p.vz += R.vel.z * 0.8; b.p.vy = 5; b.p.grounded = false; }
+        else if (b.state === 'dead') b.s.fling(_e.copy(R.vel).setY(4));
+        R.speed *= 0.85;
+      }
+      if (R.hp < R.T.hp * 0.35 && (R.smoke -= dt) <= 0 && R.pos.distanceTo(cam.position) < 400) { R.smoke = R.going ? 0.03 : 0.1; fx.smoke(ridePoint(R, R.kind === 'car' ? [0, 1.3, 1.4] : [0, 2.5, -0.4], _r), 0x2e2b28, R.going ? 1.2 : 0.6); }
+      R.mesh.visible = R.pos.distanceTo(cam.position) < 900;
+    }
+  }
+
   function blastsTick(dt) { // bombs falling, blasts that wait, and fires burning
     for (let k = G.bombs.length - 1; k >= 0; k--) {
       const b = G.bombs[k], p = b.pos, h = ground(p.x, p.z);
@@ -773,7 +890,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (sl.v < 3.5 || c.jump || !P.grounded || down || swim) a.slide = null;
     } else { P.vx += (c.mx * base - P.vx) * k; P.vz += (c.mz * base - P.vz) * k; }
     p.x += P.vx * dt; p.z += P.vz * dt;
-    world.push(p, 0.32, a.crouch || down ? 1.25 : 1.8);
+    world.push(p, 0.32, a.crouch || down ? 1.25 : 1.8); bumpRides(p);
     const g0 = world.height(ox, oz), g1 = world.height(p.x, p.z);
     if (P.grounded && g1 > -1.4 && g1 - g0 > 0.02 && g1 - g0 > Math.hypot(p.x - ox, p.z - oz) * 1.3) { p.x = ox; p.z = oz; } // too steep
     p.x = clamp(p.x, -HALF + 40, HALF - 40); p.z = clamp(p.z, -HALF + 40, HALF - 40);
@@ -811,7 +928,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'down' && (a.timer -= dt) <= 0) return kill(a, a.downBy, null, null);
     if (a.inJail && G.duel && G.duel.t > 0) c = IDLE;
     if (st === 'ground') actions(a, dt, c);
-    if (st === 'fall' || st === 'chute') air(a, dt, c); else walk(a, dt, c);
+    if (st === 'ride') rideTick(a, dt, c); else if (st === 'fall' || st === 'chute') air(a, dt, c); else walk(a, dt, c);
     const z = G.zone;
     a.outside = !!z && !a.inJail && Math.hypot(s.pos.x - z.x, s.pos.z - z.z) > z.r;
     if (a.outside && ALIVE.has(a.state) && a.state !== 'ship' && (a.gas = (a.gas ?? 0) + dt) > 1) {
@@ -827,6 +944,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function promptFor(a) {
     const S = G.ship;
     if (a.state === 'ship') return { kind: 'leave', text: S.landed ? 'Get out' : 'Jump out' };
+    if (a.state === 'ride') return { kind: 'leave', text: a.ride.kind === 'heli' && !a.ride.landed ? 'Jump out' : 'Get out' };
+    if (a.state === 'ground') for (const R of G.rides) if (!R.dead && R.crew.includes(null) && R.pos.distanceTo(a.s.pos) < (R.kind === 'heli' ? 4.5 : 3.6)) return { kind: 'ride', R, text: 'Get in the ' + R.T.name };
     if (S && a.state === 'ground') {
       const p = a.s.pos, k = F.desk;
       if (Math.hypot(p.x - k.x, p.z - k.z) < 1.8 && Math.abs(p.y - k.y) < 1.2) {
@@ -919,17 +1038,19 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.t += dt;
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
+    ridesTick(dt, pc);
     G.uav = Math.max(0, G.uav - dt);
     me.yaw = pc.yaw; me.pitch = pc.pitch;
     for (const a of agents) { if (a.bot) brain(a, dt); tickAgent(a, dt, a.bot ? a.c : pc); }
     if ((G.promptT -= dt) <= 0) { G.promptT = 0.1; G.prompt = promptFor(me); }
     if (pc.usePressed && G.prompt?.kind === 'ship') board(me);
+    if (pc.usePressed && G.prompt?.kind === 'ride') enter(me, G.prompt.R);
     if (pc.usePressed && G.prompt) { if (G.prompt.kind === 'gun') { take(me, G.prompt.item); G.prompt = null; } else if (G.prompt.kind === 'buy') ui.openBuy(); }
     itemsTick(dt);
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
-  G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board;
+  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

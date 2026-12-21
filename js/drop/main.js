@@ -56,6 +56,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC' || e.code === 'ControlLeft') crouch = !crouch;
   if (e.code === 'KeyM') bigMap = !bigMap;
   if (e.code === 'KeyV') switchView();
+  if (e.code === 'KeyX') edge.seat = true;
   if (e.code === 'Escape' && buying) closeBuy();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyF') useHeld = false; });
@@ -100,11 +101,11 @@ $('pause').onclick = () => pause();
 
 const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
-  if (G?.me.state === 'ship') crouch = false;
+  if (G?.me.state === 'ship' || G?.me.state === 'ride') crouch = false;
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt);
-    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
+    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
@@ -116,10 +117,10 @@ function controls(dt) {
   if (m < 0.3) padRun = false;
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   Object.assign(pc, {
-    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, run: k('ShiftLeft') || k('ShiftRight') || stick.run || padRun, aim: on && (aimHeld || aimTap || b(6)), crouch,
+    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, run: k('ShiftLeft') || k('ShiftRight') || stick.run || padRun, aim: on && (aimHeld || aimTap || b(6)), crouch,
     fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, nade: on && edge.nade, nadeNext: edge.nadeNext, up: on && (keys.has('Space') || jumpHeld || b(0)), down: on && (keys.has('KeyC') || keys.has('ControlLeft') || downHeld || b(1)), yaw, pitch,
   });
-  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false });
+  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false });
   return pc;
 }
 
@@ -137,13 +138,20 @@ function view(dt) {
     G.me.s.fp = G.me.s.scoped = G.me.s.first = false;
     const me = G.me, w = G.watch(), mine = w === me, st = w.state, yw = mine ? yaw : w.yaw, pt = mine ? pitch : w.pitch * 0.5, p = w.s.pos;
     cf.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); cr.set(-Math.cos(yw), 0, Math.sin(yw));
-    air = st === 'plane' || st === 'ship' || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
+    air = st === 'plane' || st === 'ship' || (st === 'ride' && w.ride.kind === 'heli' && p.y - world.height(p.x, p.z) > 40) || ((st === 'fall' || st === 'chute') && p.y - world.height(p.x, p.z) > 40);
     if (st === 'plane' && G.plane) { camera.position.copy(G.plane.pos).addScaledVector(cf, -55); camera.position.y += 8; camera.lookAt(G.plane.pos); camY = null; }
     else if (st === 'ship' && G.ship) {
       const S = G.ship, k = w.seat, sd = k === 1 ? 3.5 : -3.5;
       if (k === 0) { piv.copy(S.pos); piv.y += 3; camera.position.copy(piv).addScaledVector(cf, -32); camera.position.y += 7; camera.lookAt(dir.copy(piv).addScaledVector(cf, 14)); }
       else { piv.copy(p); piv.y += k === 3 ? -1.5 : 1.5; if (k < 3) { piv.x += Math.cos(S.yaw) * sd; piv.z -= Math.sin(S.yaw) * sd; } camera.position.copy(piv); camera.lookAt(dir.copy(piv).add(cf)); fov = mine && pc.aim ? 30 : 62; }
       camY = null;
+    } else if (st === 'ride' && mine && w.seat === 0 && pov === 'third') { // behind the car or the helicopter you drive
+      const R = w.ride, heli = R.kind === 'heli';
+      piv.copy(R.pos); piv.y += heli ? 2.4 : 1.7;
+      camera.position.copy(piv).addScaledVector(cf, heli ? -13 : -7.5); camera.position.y += heli ? 2.5 : 1.4;
+      camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5);
+      camera.lookAt(dir.copy(piv).addScaledVector(cf, 6));
+      fov = 70 + Math.min(14, Math.abs(R.speed) * 0.35); camY = null;
     } else if (st === 'fall' || st === 'chute') {
       piv.copy(p); piv.y += st === 'fall' ? 1 : 2.6;
       camera.position.copy(piv).addScaledVector(cf, st === 'fall' ? -6 : -10);
@@ -229,6 +237,7 @@ function drawMap() {
     mg.beginPath(); mg.moveTo(tx, tz - r); mg.lineTo(tx + r, tz); mg.lineTo(tx, tz + r); mg.lineTo(tx - r, tz); mg.fill();
   }
   if (S && S.wait <= 0 && !S.landed) dot(S.pos.x, S.pos.z, 5 * f, S.team === me.team ? '#6cb8ff' : '#ff4b3a');
+  for (const R of G.rides) if (!R.dead) { const t = R.crew.find(Boolean)?.team; dot(R.pos.x, R.pos.z, (R.kind === 'heli' ? 3.5 : 2.5) * f, t === undefined ? '#e8e2c8' : t === me.team ? '#6cb8ff' : '#ff4b3a'); } // cars and helicopters
   const z = G.zone;
   if (z) {
     mg.fillStyle = 'rgba(255,110,60,.28)'; mg.beginPath(); mg.rect(0, 0, W, W); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7, true); mg.fill();
@@ -311,7 +320,8 @@ function hud(dt) {
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : 'Press Space to jump') : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : 'Space opens the parachute') : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : 'Space cuts the parachute') : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
-  const S = G.ship, line = st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold JUMP to climb, CROUCH to drop' : ' · Space climb, C drop, Shift fast') : '') : '';
+  const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ' · WASD drive, Space brake' : ' · Space up, C down, Shift fast') + ' · X seat') : '';
+  const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold JUMP to climb, CROUCH to drop' : ' · Space climb, C drop, Shift fast') : '') : '');
   show($('prompt'), line ? line + (pr && !touch ? ` · <kbd>F</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>F</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch);
@@ -375,6 +385,14 @@ function frame(dt) {
     const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150)) : 0;
     fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) : 0));
     fx.loop('wind', st === 'fall' ? 0.55 : st === 'chute' ? 0.15 : 0);
+    let car = 0, carRate = 1, rotor = 0;
+    for (const R of G.rides) { // the loudest car engine and rotor near you
+      if (R.dead) continue;
+      const k = G.me.ride === R ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
+      if (R.kind === 'car' && R.crew[0] && k > car) { car = k; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind === 'heli') rotor = Math.max(rotor, k * 1.3 * R.spin);
+    }
+    fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));
   }
 }
 let last = performance.now(), frames = 0, fpsAt = last;

@@ -162,12 +162,12 @@ export function makeFx(scene) {
       f.cancelScheduledValues(now); f.setValueAtTime(350, now); f.exponentialRampToValueAtTime(20000, now + t);
       this.play('ring', null, 0.5, { rate: 1 });
     },
-    loop(name, vol) { // plane, wind, engines: vol 0 quiets it
+    loop(name, vol, rate = 1) { // plane, wind, engines: vol 0 quiets it
       const S = this.sound;
       if (!S?.buf[name]) return;
       let l = S.loops[name];
-      if (!l) { const src = S.ac.createBufferSource(), g = S.ac.createGain(); src.buffer = S.buf[name]; src.loop = true; g.gain.value = 0; src.connect(g).connect(S.master); src.start(); l = S.loops[name] = g; }
-      l.gain.setTargetAtTime(vol, S.ac.currentTime, 0.25);
+      if (!l) { const src = S.ac.createBufferSource(), g = S.ac.createGain(); src.buffer = S.buf[name]; src.loop = true; g.gain.value = 0; src.connect(g).connect(S.master); src.start(); l = S.loops[name] = g; g.src = src; }
+      l.gain.setTargetAtTime(vol, S.ac.currentTime, 0.25); l.src.playbackRate.setTargetAtTime(rate, S.ac.currentTime, 0.2);
     },
   };
 }
@@ -234,7 +234,7 @@ async function makeSounds(rate) {
     play(tone(o, 'sine', 90 * k, 24, len * 0.5), env(o, 0, 1.6, len * 0.12, 0.003), sum);
     play(noise(o, len + 0.5), filt(o, 'lowpass', 220), env(o, 0.06, 0.9, len * 0.3, 0.08), sum);
   });
-  const [blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide] = await Promise.all([
+  const [blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor] = await Promise.all([
     many(2, () => boom(1, 2.6)),
     many(3, () => boom(1.5, 0.9)),
     one(3.2, o => { play(noise(o, 3.2), filt(o, 'lowpass', 150), env(o, 0, 1.5, 0.8, 0.12), o.destination); play(tone(o, 'sine', 48, 26, 2), env(o, 0, 0.6, 0.6, 0.08), o.destination); }),
@@ -247,6 +247,8 @@ async function makeSounds(rate) {
     one(1.6, o => { const sum = o.createGain(); sum.connect(drive(o, 4)).connect(o.destination); play(noise(o, 0.6), filt(o, 'highpass', 900), env(o, 0, 2, 0.07), sum); play(tone(o, 'square', 1900, 1300, 1.2), filt(o, 'lowpass', 5000), env(o, 0, 0.25, 0.3), sum); }),
     one(2, o => { const s = o.createOscillator(); s.type = 'square'; for (let k = 0; k < 4; k++) s.frequency.setValueAtTime(k % 2 ? 520 : 660, k * 0.5); play(s, filt(o, 'lowpass', 1800), hold(o, 0.22), o.destination); }),
     one(0.9, o => { const b = filt(o, 'bandpass', 1100, 0.7); b.frequency.setValueAtTime(1100, 0); b.frequency.exponentialRampToValueAtTime(450, 0.8); play(noise(o, 0.9), b, env(o, 0, 0.5, 0.5, 0.03), o.destination); }),
+    one(2, o => { for (const [f, k] of [[42, 0.35], [84, 0.25], [126, 0.12], [168, 0.07]]) { const s = o.createOscillator(); s.type = 'sawtooth'; s.frequency.value = f; play(s, filt(o, 'lowpass', 420), lfo(o, 14, 0.35), hold(o, k), o.destination); } play(noise(o, 2), filt(o, 'lowpass', 260), hold(o, 0.25), o.destination); }), // an engine: a growl that pulses
+    one(2, o => { for (let k = 0; k < 12; k++) play(noise(o, 0.2), filt(o, 'bandpass', 140, 0.9), env(o, k / 6, 1.4, 0.05, 0.008), o.destination); play(tone(o, 'sine', 430, 430, 2), hold(o, 0.04), o.destination); play(noise(o, 2), filt(o, 'lowpass', 700), hold(o, 0.18), o.destination); }), // rotor blades beating the air, and the turbine's whine
   ]);
-  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
+  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor, rifle, smg, shotgun, sniper, pistol, step, magOut, magIn, bolt, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
 }

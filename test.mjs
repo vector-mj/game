@@ -824,6 +824,57 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
     D.dispose();
   }
+  { // cars and helicopters: get in, drive, steer, shoot them, run people over, blow them up; fly, land, jump out, shot down
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), HALF = 1024;
+    const stand = (a, x, z) => { a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
+    const cars = D.rides.filter(R => R.kind === 'car'), helis = D.rides.filter(R => R.kind === 'heli');
+    assert(cars.length >= 6 && helis.length >= 2, `rides on the island: ${cars.length} cars, ${helis.length} helicopters`);
+    const car = cars.find(R => [10, 25, 40, 55].every(d => w.height(R.pos.x + Math.sin(R.yaw) * d, R.pos.z + Math.cos(R.yaw) * d) > 1 && w.ray(new THREE.Vector3(R.pos.x, R.pos.y + 0.8, R.pos.z), new THREE.Vector3(Math.sin(R.yaw), 0, Math.cos(R.yaw)), 60).what === null)) ?? cars[0]; // one with a clear road ahead
+    stand(me, car.pos.x + 2.5, car.pos.z); tick(4); assert.equal(D.prompt?.kind, 'ride', 'by the car');
+    pc.usePressed = true; tick(); pc.usePressed = false;
+    assert(me.state === 'ride' && me.ride === car && me.seat === 0 && me.s.mode === 'sit', 'in the driver seat');
+    const from = car.pos.clone(), yaw0 = car.yaw; pc.az = 1; tick(60); pc.az = 0;
+    assert(car.pos.distanceTo(from) > 15 && car.speed > 8, `it drives: ${car.pos.distanceTo(from).toFixed(1)} m, ${car.speed.toFixed(1)} m/s`);
+    assert(me.s.pos.distanceTo(car.pos) < 2 && me.s.wheel, 'the driver goes with it, hands on the wheel');
+    pc.ax = 1; tick(30); pc.ax = 0; assert(Math.abs(wrap(car.yaw - yaw0)) > 0.3, 'it steers');
+    pc.up = true; tick(45); pc.up = false; assert(Math.abs(car.speed) < 0.5, 'the brake stops it');
+    pc.seat = true; tick(); pc.seat = false; assert(me.seat === 1 && !me.s.wheel && car.crew[0] === null, 'to the front seat');
+    pc.usePressed = true; tick(); pc.usePressed = false;
+    assert(me.state === 'ground' && car.crew.every(c => !c) && me.s.pos.distanceTo(car.pos) > 1.5, 'out of the car');
+    // a bullet into the body stops there; a driver runs a bot over; a blast with people inside leaves a burning wreck, then a new car
+    const foe = D.agents[9], mate = D.agents[8]; mate.team = me.team;
+    stand(foe, car.pos.x + Math.sin(car.yaw) * 30, car.pos.z + Math.cos(car.yaw) * 30);
+    const hp0 = car.hp, o = new THREE.Vector3(car.pos.x - Math.cos(car.yaw) * 8, car.pos.y + 0.6, car.pos.z + Math.sin(car.yaw) * 8);
+    pc.aimO.copy(o); pc.aimD.set(car.pos.x, car.pos.y + 0.6, car.pos.z).sub(o).normalize();
+    Object.assign(me, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0 }); me.s.setGun('rifle'); me.cool = 0; pc.fire = pc.firePressed = true; tick(); pc.fire = pc.firePressed = false;
+    assert(car.hp < hp0, `a bullet into the car: ${hp0} to ${car.hp}`);
+    stand(me, car.pos.x + 2.5, car.pos.z); tick(4); pc.usePressed = true; tick(); pc.usePressed = false; stand(mate, car.pos.x - 2.5, car.pos.z); D.enter(mate, car);
+    assert(me.state === 'ride' && me.seat === 0 && mate.seat === 1, 'back at the wheel, a friend beside');
+    const fp = foe.s.pos.clone(); let hitFoe = false; pc.az = 1;
+    for (let f = 0; f < 200 && !hitFoe; f++) { const dx = fp.x - car.pos.x, dz = fp.z - car.pos.z; pc.ax = Math.max(-1, Math.min(1, -wrap(Math.atan2(dx, dz) - car.yaw) * 3)); foe.s.pos.copy(fp); foe.p.vx = foe.p.vz = 0; tick(); hitFoe = foe.hp < 100 || foe.state !== 'ground'; } // the bot stands still
+    pc.az = pc.ax = 0; pc.up = true; tick(40); pc.up = false;
+    assert(hitFoe, `ran the bot over: ${foe.state} ${foe.hp}`);
+    D.explode(car.pos.clone().setY(car.pos.y + 0.5), { by: foe, dmg: 400, r: 6 });
+    assert(car.dead && me.state === 'dead', `the car blows up with you in it: ${car.dead} ${me.state}`);
+    for (let f = 0; f < 160 * 30 && car.dead; f += 30) tick(30);
+    assert(!car.dead && car.hp === car.T.hp && car.pos.distanceTo(new THREE.Vector3(car.home.x, car.home.y, car.home.z)) < 0.5, 'a new car at home');
+    // the helicopter: in, the rotor comes up to speed, climb, fly, then out with a fall; shot down, it falls and burns
+    const heli = helis[0]; stand(me, heli.pos.x + 3, heli.pos.z); me.hp = 100; tick(4); assert.equal(D.prompt?.kind, 'ride', 'by the helicopter');
+    pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state === 'ride' && me.ride === heli, 'in the pilot seat');
+    pc.up = true; tick(150); pc.up = false; const h0 = heli.pos.y - w.height(heli.pos.x, heli.pos.z);
+    assert(heli.spin > 0.9 && h0 > 15, `it lifts off: rotor ${heli.spin.toFixed(2)}, ${h0.toFixed(1)} m up`);
+    const at = heli.pos.clone(); pc.yaw = heli.yaw; pc.mx = Math.sin(heli.yaw); pc.mz = Math.cos(heli.yaw); tick(90); pc.mx = pc.mz = 0;
+    assert(heli.pos.distanceTo(at) > 40 && Math.abs(heli.pitch) > 0.02, `it flies forward, nose down: ${heli.pos.distanceTo(at).toFixed(0)} m`);
+    pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state === 'fall' || me.state === 'chute', `out of a flying helicopter: ${me.state}`);
+    const heli2 = helis[1]; stand(mate, heli2.pos.x + 3, heli2.pos.z); mate.hp = 100; D.enter(mate, heli2);
+    heli2.pos.y += 60; heli2.landed = false; heli2.spin = 1;
+    for (const R of [heli2]) { R.hp = 5; D.explode(R.pos.clone(), { by: foe, dmg: 50, r: 8 }); }
+    assert(heli2.going && !heli2.dead, 'shot down, it falls');
+    for (let f = 0; f < 300 && !heli2.dead; f++) tick();
+    assert(heli2.dead, 'it hits the ground and blows up');
+    D.dispose();
+  }
   console.log(`dropline match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
 }
 console.log('all ok');

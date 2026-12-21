@@ -215,7 +215,7 @@ export class Soldier {
     this.obj.add(this.mesh, this.mark);
     Object.assign(this, { bones, Wq: bones.map(() => new Q()), Wp: bones.map(() => new V()), pos: this.obj.position, eye: new V(), muzzle: new V(), gq: new Q(), guns: {}, gun: null });
     // set by the game each frame
-    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', reload: null, act: null, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
+    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
     // memory of the animation
     Object.assign(this, { t: 0, phase: 0, legYaw: 0, turning: false, moving: false, blend: 0, mw: 0, wasGrounded: true, fallSpeed: 0, lastSpeed: 0, lastYaw: 0, lastPitch: 0, placed: false, deadT: 0, fallDir: new V(0, 0, 1), sounded: 0, low: 0 });
     this.feet = [0, 1].map(() => ({ at: new V(), rest: new V(), yaw: 0, restYaw: 0, pitch: 0, step: null, was: 0 }));
@@ -321,8 +321,8 @@ export class Soldier {
 
   update(dt, world) {
     if (!dt) return;
-    const { Wq, Wp, pos, vel, feet } = this, mode = this.mode, dead = mode === 'dead', down = mode === 'down', air = mode === 'fall' || mode === 'chute';
-    const speed = air ? 0 : Math.hypot(vel.x, vel.z), crouch = down ? 1 : this.crouch, g = gait(speed);
+    const { Wq, Wp, pos, vel, feet } = this, mode = this.mode, dead = mode === 'dead', down = mode === 'down', air = mode === 'fall' || mode === 'chute', sit = mode === 'sit'; // sit: in a seat, set by the game: seatYaw, and wheel for the driver's hands
+    const speed = air || sit ? 0 : Math.hypot(vel.x, vel.z), crouch = down ? 1 : this.crouch, g = gait(speed);
     const sliding = this.slide > 0.3 && this.grounded, stride = g[1] * (1 - 0.25 * crouch), duty = g[2], lift = g[3] * (1 - 0.3 * crouch), moving = this.grounded && speed > 0.3 && !sliding;
     this.t += dt;
     if (dead) { this.deadT += dt; return this.limp(dt, world); }
@@ -331,7 +331,8 @@ export class Soldier {
     if (!this.placed) this.legYaw = this.lastYaw = this.aimYaw;
 
     // the legs face where you go, or near where you aim; walking backwards they face the aim
-    if (speed > 0.3) {
+    if (sit) this.legYaw = this.seatYaw;
+    else if (speed > 0.3) {
       let rel = wrap(Math.atan2(vel.x, vel.z) - this.aimYaw);
       if (Math.abs(rel) > 1.75) rel = wrap(rel + Math.PI);
       this.legYaw += wrap(this.aimYaw + clamp(rel, -1.1, 1.1) - this.legYaw) * Math.min(1, dt * 8);
@@ -349,12 +350,12 @@ export class Soldier {
     const ph = this.phase, off = lerp(0, duty, clamp((speed - 2) / 2, 0, 1)); // walking is highest over the foot, running lowest
     const bob = -g[4] * Math.cos(2 * Math.PI * (2 * ph - off)) * this.mw, sway = g[5] * Math.cos(2 * Math.PI * (ph - duty / 2)) * this.mw;
     const accel = (speed - this.lastSpeed) / dt; this.lastSpeed = speed;
-    const lean = spring(this.lean, g[6] * (1 - 0.6 * this.ads) + crouch * 0.18 + (down ? 0.35 : 0) - this.slide * 0.55 + this.stoop() + clamp(accel * 0.012, -0.12, 0.12) * this.mw, 60, 12, dt);
+    const lean = spring(this.lean, sit ? -0.1 : g[6] * (1 - 0.6 * this.ads) + crouch * 0.18 + (down ? 0.35 : 0) - this.slide * 0.55 + this.stoop() + clamp(accel * 0.012, -0.12, 0.12) * this.mw, 60, 12, dt);
     const head = Math.atan2(vel.x, vel.z), turn = speed > 1.5 && this.grounded ? wrap(head - (this.lastHead ?? head)) / dt : 0; this.lastHead = head;
     const bank = spring(this.bank, clamp(-turn * speed * 0.03, -0.3, 0.3), 50, 10, dt); // lean into turns
     const twist = Math.sin(2 * Math.PI * ph) * 0.1 * this.mw, hx = spring(this.hitX, 0, 120, 9, dt), hz = spring(this.hitZ, 0, 120, 9, dt);
     let hipY = air ? 1 : lerp(0.98, down ? 0.7 : 0.56, crouch) - (down ? 0.2 : 0) - 0.04 * this.mw * Math.min(1, speed / 4) + bob - spring(this.dip, 0, 180, 16, dt);
-    hipY = lerp(hipY, 0.5, this.slide);
+    hipY = sit ? 0.35 : lerp(hipY, 0.5, this.slide);
     Wp[1].set(pos.x, pos.y + hipY, pos.z).addScaledVector(left, sway + Math.sin(this.t * 0.7) * 0.012 * (1 - this.mw));
     rot(Wq[1], this.legYaw + twist, lean * 0.35 + hx * 0.3, sway * 2 + bank * 0.7 + this.slide * 0.15);
 
@@ -362,7 +363,11 @@ export class Soldier {
     const floorAt = (x, z) => world.floor(x, z, pos.y + 0.3) + ANKLE;
     if (!this.placed && !air) { this.rests(fwd, left, floorAt); feet.forEach(f => { f.at.copy(f.rest); f.yaw = f.restYaw; }); }
     this.placed = true;
-    if (air) { // in free fall the legs spread and bend; under the parachute they hang
+    if (sit) feet.forEach((f, s) => { // feet on the floor in front of the seat
+      f.at.copy(pos).addScaledVector(fwd, 0.46).addScaledVector(left, s ? -0.15 : 0.15); f.at.y = pos.y + 0.35 - 0.42 + ANKLE;
+      f.pitch = 0; f.yaw = this.legYaw + (s ? -0.1 : 0.1); f.step = null;
+    });
+    else if (air) { // in free fall the legs spread and bend; under the parachute they hang
       const fall = mode === 'fall', swing = Math.sin(this.t * 1.3) * 0.06;
       feet.forEach((f, s) => { const k = s ? -1 : 1; f.at.copy(Wp[1]).addScaledVector(left, k * (fall ? 0.24 : 0.12)).addScaledVector(fwd, fall ? -0.32 : 0.1 + k * swing); f.at.y -= fall ? 0.62 : 0.86; f.pitch = fall ? -0.4 : 0.35; f.yaw = this.legYaw + k * 0.2; f.step = null; });
     } else if (sliding) { // the front leg out straight, the other folded under
@@ -420,7 +425,7 @@ export class Soldier {
     }
 
     // body and head turn to the aim; the chest is bladed a little, as when holding a rifle
-    const aim = this.aimYaw, pitch = air ? (mode === 'fall' ? -0.9 : 0.1) : this.aimPitch, blade = air ? 0 : 0.3 * (1 - this.sprint), breathe = Math.sin(this.t * 1.7);
+    const aim = sit ? this.legYaw + clamp(wrap(this.aimYaw - this.legYaw), -1.5, 1.5) : this.aimYaw, pitch = air ? (mode === 'fall' ? -0.9 : 0.1) : this.aimPitch, blade = air ? 0 : 0.3 * (1 - this.sprint), breathe = Math.sin(this.t * 1.7);
     rot(Wq[2], this.legYaw + twist + wrap(aim - blade - this.legYaw - twist) * 0.5, lean * 0.8 - pitch * 0.2 + hx * 0.6, hz * 0.5 + bank * 0.5);
     rot(Wq[3], aim - blade, lean * (1 - 0.5 * this.ads) - pitch * 0.4 + breathe * 0.012 + hx, -sway + hz + bank * 0.3);
     rot(Wq[4], aim - blade * 0.5, -pitch * 0.7 + hx * 0.5);
@@ -438,11 +443,11 @@ export class Soldier {
     }
 
     // the gun: at the hip, at the eye when aiming, across the chest when sprinting or busy; then sway, bob and recoil
-    const G = this.gun, holding = !air;
+    const G = this.gun, holding = !air && !this.wheel;
     G.obj.visible = holding && !this.scoped; // through a scope the gun would fill the view
     this.eye.set(0, 0.1, 0.08).applyQuaternion(Wq[5]).add(Wp[5]);
-    const aimQ = rot(_q, aim, -pitch), gq = rot(_r, aim + 0.03, -pitch + 0.05), gp = _d.copy(G.butt).applyQuaternion(gq).negate().add(_c.set(-0.13, 0.17, 0.1).applyQuaternion(Wq[3]).add(Wp[3]));
-    if (this.first) { rot(gq, aim + 0.05, -pitch + 0.03, -0.07); gp.copy(G.sight).applyQuaternion(gq).negate().add(_c.set(-0.1, -0.1, 0.3).applyQuaternion(aimQ).add(this.eye)); } // seen from the eyes: low on the right, all of it in view
+    const aimQ = rot(_q, this.aimYaw, -pitch), gq = rot(_r, this.aimYaw + 0.03, -pitch + 0.05), gp = _d.copy(G.butt).applyQuaternion(gq).negate().add(_c.set(-0.13, 0.17, 0.1).applyQuaternion(Wq[3]).add(Wp[3]));
+    if (this.first) { rot(gq, this.aimYaw + 0.05, -pitch + 0.03, -0.07); gp.copy(G.sight).applyQuaternion(gq).negate().add(_c.set(-0.1, -0.1, 0.3).applyQuaternion(aimQ).add(this.eye)); } // seen from the eyes: low on the right, all of it in view
     gp.lerp(_e.copy(G.sight).applyQuaternion(aimQ).negate().add(_c.set(0, 0, 0.3).applyQuaternion(aimQ).add(this.eye)), this.ads); gq.slerp(aimQ, this.ads);
     this.low += (((this.act && this.act.kind !== 'swap') || down || this.help || this.grab ? 0.7 : 0) - this.low) * Math.min(1, dt * 8);
     const run = this.sprint * (1 - this.low), pump = -Math.cos(2 * Math.PI * ph); // pump: the left arm, -1 back and 1 forward
@@ -479,10 +484,11 @@ export class Soldier {
       if (!holding) {
         free = true;
         const k2 = s ? -1 : 1;
-        if (mode === 'fall') { at.copy(Wp[b]).addScaledVector(left, k2 * 0.5).addScaledVector(fwd, 0.15); at.y += 0.12; }
+        if (this.wheel) { at.copy(this.wheel).addScaledVector(left, k2 * 0.16); pole.set(k2 * 0.6, -1, 0).applyQuaternion(Wq[3]); } // both hands on the wheel
+        else if (mode === 'fall') { at.copy(Wp[b]).addScaledVector(left, k2 * 0.5).addScaledVector(fwd, 0.15); at.y += 0.12; }
         else if (mode === 'chute') { at.copy(Wp[b]).addScaledVector(left, k2 * 0.08); at.y += 0.5; }
         else { at.copy(Wp[b]).addScaledVector(fwd, 0.12); at.y -= 0.52; }
-        pole.set(0, -1, -0.3);
+        if (!this.wheel) pole.set(0, -1, -0.3);
       } else if (!s && r !== null) at.copy(this.reloadHand(r, gq, gp, Wq[3], Wp[3]));
       else if (!s && run > 0.01) { // the free arm swings opposite the left leg, elbow bent
         const u = ease((pump + 1) / 2);
