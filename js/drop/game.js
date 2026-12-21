@@ -182,6 +182,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function take(a, it) {
     const k = it.kind;
+    if (a.vis) a.s.pickUp(it.mesh.position);
     if (k === 'crate') {
       let any = false;
       if (it.cash) { a.cash += it.cash; it.cash = 0; any = true; }
@@ -238,6 +239,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a.cool > 0 || s.reload !== null || s.act || a.sprinting) return;
     if (a.mag[kind] <= 0) { if (a.ammo > 0 || kind === 'pistol') s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
     a.cool = g.rate; a.mag[kind]--;
+    if ((kind === 'sniper' || kind === 'shotgun') && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
     const ads = s.ads > 0.6, moving = Math.hypot(s.vel.x, s.vel.z) > 1;
     const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
     if (a === me) { _o.copy(c.aimO); _d.copy(c.aimD); }
@@ -723,13 +725,21 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- each person, each frame ----------
-  function equip(a, slot) { if (!a.guns[slot] || slot === a.slot) return; a.slot = slot; a.s.reload = null; a.s.setGun(a.guns[slot]); a.cool = 0.35; if (a.near) fx.play('pickup', a.s.pos, 0.35, { far: 5 }); }
+  function equip(a, slot) { // the gun goes down, the other comes up: it changes halfway
+    if (!a.guns[slot] || slot === a.slot) return;
+    a.s.reload = null; a.s.act = { kind: 'swap', t: 0, dur: 0.6, slot };
+    if (a.near) fx.play('pickup', a.s.pos, 0.35, { far: 5 });
+  }
   function actions(a, dt, c) {
     const s = a.s, kind = gunOf(a), g = GUNS[kind];
+    if (s.cycle !== null && (s.cycle += dt / (g.rate * 0.85)) >= 1) s.cycle = null; // working the bolt or the pump
+    if (s.cycle !== null && s.cycle > 0.35 && !s.cycled) { s.cycled = true; if (a.near) fx.play('bolt', s.pos, 0.5, { far: 6 }); }
+    s.slungKind = a.guns[1 - a.slot] ?? null;
     if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const n = kind === 'pistol' ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a.ammo); a.mag[kind] += n; if (kind !== 'pistol') a.ammo -= n; }
     if (s.act) {
       s.act.t += dt / s.act.dur;
       if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, c); }
+      if (s.act.kind === 'swap' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; a.slot = s.act.slot; s.setGun(a.guns[a.slot]); if (a.near) fx.play('bolt', s.pos, 0.3, { far: 5 }); }
       if (s.act.t >= 1) { if (s.act.kind === 'plate') { a.armor = Math.min(150, a.armor + 50); a.plates--; } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
     }
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
@@ -742,13 +752,14 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const mate = c.use && M.size > 1 ? nearestMate(a, 'down', 1.8) : null;
     if (mate && (mate.revive += dt / 3.5) >= 1) { Object.assign(mate, { state: 'ground', hp: 35, revive: 0 }); mate.s.mode = 'stand'; if (mate === me || a === me) ui.toast(a === me ? 'You picked up ' + mate.name : a.name + ' picked you up'); }
     a.reviving = mate;
+    s.help = mate ? chestOf(mate, s.help ?? new V()) : S && S.taking === a ? (s.help ?? new V()).set(F.desk.x, F.desk.y + 0.95, F.desk.z) : null;
   }
   function walk(a, dt, c) {
     const s = a.s, p = s.pos, P = a.p, ox = p.x, oy = p.y, oz = p.z, down = a.state === 'down';
-    a.crouch = !down && c.crouch;
+    a.crouch = !down && (c.crouch || !!a.reviving);
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), swim = world.height(p.x, p.z) < -1.4;
-    const sprint = c.run && fwd > 0.5 && !a.crouch && !c.aim && !c.fire && P.grounded && s.reload === null && !s.act && !down && !swim, ads = c.aim && !sprint && !down && !s.act;
-    const base = down ? 0.8 : swim ? 2.2 : a.crouch ? 2.1 : ads ? 2.4 : s.act ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
+    const sprint = c.run && fwd > 0.5 && !a.crouch && !c.aim && !c.fire && P.grounded && s.reload === null && (!s.act || s.act.kind === 'swap') && !down && !swim, ads = c.aim && !sprint && !down && !s.act;
+    const base = down ? 0.8 : swim ? 2.2 : a.crouch ? 2.1 : ads ? 2.4 : s.act && s.act.kind !== 'swap' ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
     if (c.crouch && !a.crouchWas && a.sprinting && P.grounded && !a.slide) { // crouch while sprinting: slide
       const v = Math.hypot(P.vx, P.vz) || 1; a.slide = { t: 0, x: P.vx / v, z: P.vz / v, v: 9.5 };
       if (a === me || a.near) fx.play('slide', a === me ? null : p, 0.8, { far: 15 });

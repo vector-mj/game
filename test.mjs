@@ -744,6 +744,20 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   pc.fire = true; for (let f = 0; f < 20; f++) { aim(); H.tick(1 / 30, pc); }
   Object.assign(pc, { aim: false, fire: false });
   assert(foe.state === 'dead' && me.kills === 1 && me.mag.rifle < 30, `shot: foe ${foe.state} hp ${foe.hp}`);
+  { // the hands do the work: a gun change takes time, a plate goes into the vest, the needle into the thigh, the pump after a shot
+    const step = (n, set = {}) => { Object.assign(pc, set); for (let f = 0; f < n; f++) { H.tick(1 / 30, pc); Object.assign(pc, { swap: false, plate: false, med: false, firePressed: false }); } };
+    Object.assign(me, { guns: ['rifle', 'shotgun'], mag: { rifle: 30, shotgun: 6 }, slot: 0, plates: 2, armor: 0, meds: 1, hp: 50 });
+    step(1, { swap: true }); assert(me.slot === 0 && me.s.act?.kind === 'swap', 'the gun change has begun');
+    step(18); assert(me.slot === 1 && me.s.gun.kind === 'shotgun' && !me.s.act && me.s.slungKind === 'rifle', `the shotgun is out, the rifle on the back: ${me.slot} ${me.s.gun.kind}`);
+    step(1, { fire: true, firePressed: true }); pc.fire = false; step(3); assert(me.s.cycle !== null && me.mag.shotgun === 5, 'the pump after a shot');
+    step(40); step(1, { plate: true });
+    let vest = 9, shown = false; const chest = new THREE.Vector3();
+    for (let f = 0; f < 34; f++) { step(1); chest.set(0.01, 0.08, 0.175).applyQuaternion(me.s.Wq[3]).add(me.s.Wp[3]); vest = Math.min(vest, me.s.Wp[8].distanceTo(chest)); shown ||= !!me.s._prop?.visible; }
+    assert(vest < 0.06 && shown && me.armor === 50, `the plate goes into the vest: hand ${vest.toFixed(2)} m off, plate seen ${shown}, armor ${me.armor}`);
+    step(1, { med: true }); let thigh = 9;
+    for (let f = 0; f < 72; f++) { step(1); thigh = Math.min(thigh, me.s.Wp[8].distanceTo(chest.set(0.02, -0.14, 0.1).applyQuaternion(me.s.Wq[12]).add(me.s.Wp[12]))); }
+    assert(thigh < 0.1 && me.hp === 100, `the needle into the thigh: hand ${thigh.toFixed(2)} m off, hp ${me.hp}`);
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
