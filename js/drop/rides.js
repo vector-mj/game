@@ -143,6 +143,7 @@ export function drive(R, dt, c, world) {
   let bump = 0;
   for (const [x, z, r] of R.T.rings) { // walls and trees push it back
     _a.set(p.x + Math.sin(R.yaw) * z + Math.cos(R.yaw) * x, p.y + 0.3, p.z + Math.cos(R.yaw) * z - Math.sin(R.yaw) * x); _b.copy(_a);
+    if (Math.abs(R.speed) > 5) world.ram(_a, r + 0.2);
     world.push(_b, r, 1.2);
     const dx = _b.x - _a.x, dz = _b.z - _a.z;
     if (dx || dz) { p.x += dx; p.z += dz; bump = Math.max(bump, Math.abs(R.speed)); }

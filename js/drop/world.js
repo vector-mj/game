@@ -2,7 +2,7 @@
 // Also where you can stand and what stops you or a bullet.
 import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
-import { building, router } from './places.js';
+import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
 
 export const SIZE = 2048, CELL = 8, N = SIZE / CELL, CHUNK = 32, HALF = SIZE / 2, STEP = 0.45;
 // what a box is made of, by its surface: bullets and blasts care
@@ -68,14 +68,15 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     const o = towns.slice(0, k).reduce((a, b) => Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? b : a);
     roads.push([o.x, o.z, t.x, t.z]);
   }
+  if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
+  const land = { H, W, CELL, HALF, towns, field }, rivers = carveRivers(land, roads), site = harbourSite(land, rivers), bridges = bridgeRoads(land, rivers, roads);
   const road = (x, z) => roads.reduce((m, [ax, az, bx, bz]) => {
     const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }, Infinity);
-  if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
   const inField = (x, z, pad = 0) => !!field && Math.abs(x - field.x) < 230 + pad && Math.abs(z - field.z) < 60 + pad;
   const runway = (x, z) => !!field && Math.abs(x - field.x) < 210 && Math.abs(z - field.z) < 12;
-  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || inField(x, z, pad);
+  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || !!site && Math.hypot(x - site.x, z - site.z) < 90 + pad || inField(x, z, pad);
 
   // ground height under any point, on the same triangles that are drawn
   function height(x, z) {
@@ -270,7 +271,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     ring(x0, z0, x1, z1, y1 - 0.09, y1 + 0.01, 0.025, 0x5a4230, S.planks);
   }
   const box1 = (x, y, z, h, tall) => piece(x, z, y, 90, () => { block(x - h, y, z - h, x + h, y + tall, z + h, 0x8d6a44, true, S.planks); crate(x - h, y, z - h, x + h, y + tall, z + h); });
-  const K = { rich, block, piece, pane, roof, spots, enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
+  const moorings = [], K = { rich, block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
     block(x0 - 0.2, y - 0.8, z0 - 0.2, x1 + 0.2, y, z1 + 0.2, 0x7d786e);
@@ -304,6 +305,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     const brick = r() < 0.5;
     building(K, r, { x, z, y, turn, floors: 2 + Math.floor(r() * 2), w: 9 + r() * 2, d: 9 + r() * 2, wall: pick(r, brick ? BRICKS : WALLS), surf: brick ? S.brick : S.concrete, roof: 'flat', back: true });
   };
+  // each town is a place of its own: the biggest keeps the mix, the others are a works, barracks and villages
+  [...towns].sort((a, b) => b.r - a.r).forEach((t, i) => [t.kind, t.name] = [['city', 'Central'], ['factory', 'Ironworks'], ['base', 'Fort Ash'], ['village', 'Millbrook'], ['city', 'Crossing'], ['village', 'Oakvale'], ['factory', 'Kilns'], ['village', 'Hollow']][i]);
   for (const t of towns) {
     const r = random(seed + Math.round(t.x * 7 + t.z * 13)), n = Math.floor(t.r / 26), y = t.y + 0.3;
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
@@ -311,12 +314,16 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       const x = t.x + a * 26 + (r() - 0.5) * 4, z = t.z + b * 26 + (r() - 0.5) * 4, k = r();
       if (Math.hypot(x - t.x, z - t.z) > t.r) continue;
       const front = Math.abs(a) < Math.abs(b) ? (a > 0 ? 3 : 1) : (b > 0 ? 0 : 2); // the door towards the nearer main street
-      if (k < 0.55) house(r, x, z, y, front);
+      if (t.kind !== 'city') LOTS[t.kind](K, r, x, z, y, front);
+      else if (k < 0.55) house(r, x, z, y, front);
       else if (k < 0.7) shed(r, x, z, 14 + r() * 4, 15 + r() * 4, y);
       else if (k < 0.82) tower(r, x, z, y, front);
       else containers(r, x, z, t.y);
     }
   }
+
+  for (const b of bridges) drawBridge(K, b);
+  if (site) harbour(K, random(seed + 557), site);
 
   // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
   if (field) {
@@ -397,7 +404,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   const group = new THREE.Group(), c = new THREE.Color();
   // small numbers, to spare a phone's memory
-  const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.Uint16BufferAttribute(l.map(v => Math.min(1, v) * 65535), 3, true), normal: l => new THREE.Int8BufferAttribute(l.map(v => v * 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.Uint8BufferAttribute(l.map(v => v * 255), 2, true) };
+  const small = (T, l, k) => { const a = new T(l.length); for (let i = 0; i < l.length; i++) a[i] = Math.min(1, l[i]) * k; return a; }; // a loop: map() took most of the time
+  const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.BufferAttribute(small(Uint16Array, l, 65535), 3, true), normal: l => new THREE.BufferAttribute(small(Int8Array, l, 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.BufferAttribute(small(Uint8Array, l, 255), 2, true) };
   const geometry = lists => { const g = new THREE.BufferGeometry(); for (const [name, list] of Object.entries(lists)) g.setAttribute(name, PACK[name](list)); g.computeBoundingSphere(); return g; };
   const H_ = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
@@ -457,8 +465,13 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     return broke;
   }
   function reset() { // as it was made
-    for (const P of pieces) { P.hp = P.max; P.gone = false; show(P, true); }
+    for (const P of pieces) { P.hp = P.max; if (P.gone) { P.gone = false; show(P, true); } }
     for (const d of doors) { d.broken = false; swing(d, d.start); }
+  }
+  function ram(p, r) { // something heavy at speed goes through wood
+    const broke = [];
+    near(boxes, p.x, p.z, b => { if (b[6] === 'wood' && b[7] && !b[7].gone && b[1] < p.y + 1.2 && b[4] > p.y + STEP && Math.hypot(p.x - clamp(p.x, b[0], b[3]), p.z - clamp(p.z, b[2], b[5])) < r) smash(b[7], broke); });
+    return broke;
   }
   // the door in reach of someone at p, looking along yaw
   function door(p, yaw) {
@@ -595,7 +608,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
-    height, floor, push, ray, shot, blast, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
+    rivers, bridges, moorings, harbour: site, height, floor, push, ray, shot, blast, ram, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }

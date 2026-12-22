@@ -872,6 +872,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(me.state === 'ground' && car.crew.every(c => !c) && me.s.pos.distanceTo(car.pos) > 1.5, 'out of the car');
     // a bullet into the body stops there; a driver runs a bot over; a blast with people inside leaves a burning wreck, then a new car
     const foe = D.agents[9], mate = D.agents[8]; mate.team = me.team;
+    car.pos.set(car.home.x, car.home.y, car.home.z); car.yaw = car.home.yaw; car.speed = 0; // back by the road, where the way ahead is clear
     stand(foe, car.pos.x + Math.sin(car.yaw) * 30, car.pos.z + Math.cos(car.yaw) * 30);
     const hp0 = car.hp, o = new THREE.Vector3(car.pos.x - Math.cos(car.yaw) * 8, car.pos.y + 0.6, car.pos.z + Math.sin(car.yaw) * 8);
     pc.aimO.copy(o); pc.aimD.set(car.pos.x, car.pos.y + 0.6, car.pos.z).sub(o).normalize();

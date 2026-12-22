@@ -86,8 +86,8 @@ export function building(K, r, o) {
       thing(hw - T - 0.5, y0, -hd + 0.9, hw - T, y0 + 1.8, -hd + 2.3, 0x6b4a30, S.planks, 90); // shelves
     } else {
       if (k < 0.7) { thing(-0.5, y0, hd - T - 2, 0.6, y0 + 0.55, hd - T, 0x6a7a8a, S.plain, 60); } // bed
-      thing(-hw * 0.1, y0, -hd + T, -hw * 0.1 + 1.6, y0 + 1.1, -hd + T + 0.5, 0x7a5636, S.planks, 70); // cabinet, under the front window
-      if (k > 0.35) thing(-0.8, y0, -0.4, 0.4, y0 + 0.8, 0.4, 0x8d6a44, S.planks, 60);
+      thing(0.9, y0, hd - T - 0.5, 2.5, y0 + 1.1, hd - T, 0x7a5636, S.planks, 70); // cabinet: all against the back wall, the way between flights stays clear
+      if (k > 0.35 && b.flights < 2) thing(-0.8, y0, -0.4, 0.4, y0 + 0.8, 0.4, 0x8d6a44, S.planks, 60);
     }
   }
   if (b.loot) {
@@ -104,7 +104,7 @@ export function router() {
   const cells = new Map(), C = 16, way = { x: 0, y: 0, z: 0 };
   const add = b => { const [x0, z0, x1, z1] = span(b, -b.w / 2, -b.d / 2, b.w / 2, b.d / 2); for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) (cells.get(i * 4096 + j) ?? cells.set(i * 4096 + j, []).get(i * 4096 + j)).push(b); };
   const at = q => cells.get(Math.floor(q.x / C) * 4096 + Math.floor(q.z / C))?.find(b => { const [u, v] = into(b, q.x, q.z); return Math.abs(u) < b.w / 2 && Math.abs(v) < b.d / 2 && (!q.y || q.y > b.y - 1); });
-  const level = (b, y) => Math.max(0, Math.min(b.flights, Math.floor((y - b.y + 0.4) / FLOOR)));
+  const level = (b, y) => Math.max(0, Math.min(b.flights, Math.floor((y - b.y + 0.15) / FLOOR)));
   const go = (b, u, v) => { [way.x, way.z] = out(b, u, v); return way; };
   return {
     add,
@@ -117,7 +117,9 @@ export function router() {
         const at_ = level(here, p.y), want = there === here ? level(here, goal.y) : 0;
         if (want !== at_) {
           const up = want > at_, k = up ? at_ : at_ - 1, c = stairSide(here, k), v0 = -hd + T + FROM, lined = Math.abs(u - c) < 0.3;
-          if (up) return lined && v > v0 - 0.8 && v < v0 + RUN + 0.5 ? go(here, c, v0 + RUN + 0.9) : go(here, c, v0 - 0.6);
+          const room = c - Math.sign(c) * 1.3; // come at a flight from the room side, not through its flank
+          if (up && k && Math.abs(u + c) < 0.8 && v < v0 + RUN + 0.4) return go(here, -c, v0 + RUN + 0.9); // right off the last flight before turning
+          if (up) return lined && v > v0 - 0.8 && v < v0 + RUN + 0.5 ? go(here, c, v0 + RUN + 0.9) : v > v0 - 0.3 && Math.abs(u - room) > 0.3 && (u - room) * Math.sign(c) < 1 ? go(here, room, v0 - 0.7) : go(here, c, v0 - 0.6);
           return lined && v > v0 - 0.4 && v < v0 + RUN + 0.9 ? go(here, c, v0 - 0.8) : go(here, c, v0 + RUN + 0.6);
         }
         if (there === here) return goal;
@@ -128,4 +130,194 @@ export function router() {
       return go(there, 0, -hd - 0.9);
     },
   };
+}
+
+// ---------- the land: two rivers down to the sea, bridges where the roads meet them, and a flat quay for the harbour ----------
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const toLine = (line, x, z) => {
+  let best = 1e9;
+  for (let k = 1; k < line.length; k++) {
+    const [ax, az] = line[k - 1], dx = line[k][0] - ax, dz = line[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+};
+const BED = -2.5, HALF_WIDE = 11;
+export const DECK = 2.8, SPAN = 22; // a bridge's top, and half its length
+// g: { H, W, CELL, HALF, towns, field }. A river crosses the middle of each long road, and runs both ways down to the sea
+export function carveRivers(g, roads) {
+  const { H, W, CELL, HALF, towns, field } = g, n = 64, step = 2 * HALF / n, rivers = [];
+  const at = k => [(k % n + 0.5) * step - HALF, (Math.floor(k / n) + 0.5) * step - HALF];
+  const built = (x, z, pad) => towns.some(t => Math.hypot(t.x - x, t.z - z) < t.r + pad) || !!field && Math.abs(x - field.x) < 240 + pad && Math.abs(z - field.z) < 70 + pad;
+  const cost = Float64Array.from({ length: n * n }, (_, k) => {
+    const [x, z] = at(k), h = H[Math.round((z + HALF) / CELL) * W + Math.round((x + HALF) / CELL)];
+    return h < -4 && Math.hypot(x, z) > HALF * 0.62 ? 0 : 1 + (Math.max(h, 0) / 12) ** 2 + (built(x, z, 60) ? 1000 : 0);
+  });
+  const down = (start, wanted) => { // the cheapest way from a cell to the sea, on a wanted side
+    const far = new Float64Array(n * n).fill(1e12), from = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n);
+    far[start] = 0;
+    for (;;) {
+      let k = -1;
+      for (let j = 0; j < n * n; j++) if (!done[j] && (k < 0 || far[j] < far[k])) k = j;
+      done[k] = 1;
+      if (!cost[k] && wanted(at(k))) { const line = []; for (; k >= 0; k = from[k]) line.push(at(k)); return line.reverse(); }
+      const i = k % n, j = Math.floor(k / n);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        if (i + a < 0 || j + b < 0 || i + a >= n || j + b >= n) continue;
+        const q = k + b * n + a, d = far[k] + Math.hypot(a, b) * (cost[q] || (wanted(at(q)) ? 0.1 : 500));
+        if (d < far[q]) { far[q] = d; from[q] = k; }
+      }
+    }
+  };
+  const starts = [];
+  for (const [ax, az, bx, bz] of [...roads].sort((a, b) => Math.hypot(b[2] - b[0], b[3] - b[1]) - Math.hypot(a[2] - a[0], a[3] - a[1]))) {
+    const x = (ax + bx) / 2, z = (az + bz) / 2;
+    if (starts.length < 2 && !built(x, z, 70) && !starts.some(s => Math.hypot(s[0] - x, s[1] - z) < 300)) starts.push([x, z]);
+  }
+  const penalise = (line, start) => { for (let k = 0; k < n * n; k++) if (cost[k] && Math.hypot(at(k)[0] - start[0], at(k)[1] - start[1]) > 70 && toLine(line, ...at(k)) < 150) cost[k] += 60; };
+  for (const [sx, sz] of starts) {
+    const start = Math.floor((sz + HALF) / step) * n + Math.floor((sx + HALF) / step), one = down(start, () => true), end = one.at(-1);
+    penalise(one, [sx, sz]);
+    let line = [...one.slice().reverse(), ...down(start, p => p[0] * end[0] + p[1] * end[1] < -0.3 * Math.hypot(...p) * Math.hypot(...end)).slice(1)];
+    for (let pass = 0; pass < 3; pass++) line = line.map((p, k) => k && k < line.length - 1 ? [(line[k - 1][0] + 2 * p[0] + line[k + 1][0]) / 4, (line[k - 1][1] + 2 * p[1] + line[k + 1][1]) / 4] : p);
+    rivers.push(line);
+    penalise(line, [1e9, 0]);
+  }
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i, h = H[k];
+    if (h <= BED) continue;
+    const x = i * CELL - HALF, z = j * CELL - HALF, d = Math.min(...rivers.map(l => toLine(l, x, z)));
+    H[k] = BED + (h - BED) * smooth(HALF_WIDE, HALF_WIDE + Math.max(16, h * 1.8), d);
+  }
+  return rivers;
+}
+// where each road meets a river: level the banks, and bend the road over an axis-true bridge
+export function bridgeRoads(g, rivers, roads) {
+  const { H, W, CELL, HALF } = g, bridges = [], list = [...roads];
+  roads.length = 0;
+  const meet = ([ax, az, bx, bz]) => {
+    for (const line of rivers) for (let k = 1; k < line.length; k++) {
+      const [cx, cz] = line[k - 1], [dx, dz] = line[k], den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
+      if (!den) continue;
+      const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
+      if (t > 0 && t < 1 && u >= 0 && u < 1) { const i = Math.max(1, k - 3), j = Math.min(line.length - 1, k + 3); return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, alongX: Math.abs(line[j][1] - line[i - 1][1]) > Math.abs(line[j][0] - line[i - 1][0]) }; }
+    }
+  };
+  while (list.length) {
+    const road = list.shift(), [ax, az, bx, bz] = road, m = Math.hypot(bx - ax, bz - az) > 2 * SPAN && meet(road);
+    if (!m) { roads.push(road); continue; }
+    const sign = Math.sign(m.alongX ? bx - ax : bz - az) || 1, ex = m.alongX ? SPAN * sign : 0, ez = m.alongX ? 0 : SPAN * sign;
+    if (!bridges.some(b => Math.hypot(b.x - m.x, b.z - m.z) < 2 * SPAN)) bridges.push(m);
+    const b = bridges.find(b => Math.hypot(b.x - m.x, b.z - m.z) < 2 * SPAN), s = b.alongX ? Math.sign(bx - ax) || 1 : 0, t = b.alongX ? 0 : Math.sign(bz - az) || 1;
+    const p = [b.x - s * SPAN, b.z - t * SPAN], q = [b.x + s * SPAN, b.z + t * SPAN];
+    roads.push([ax, az, ...p], [...p, ...q]);
+    const rest = [...q, bx, bz];
+    if ((bx - q[0]) * s + (bz - q[1]) * t > SPAN) list.unshift(rest); else roads.push(rest);
+  }
+  for (const b of bridges) for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = i * CELL - HALF - b.x, z = j * CELL - HALF - b.z, a = Math.abs(b.alongX ? x : z), c = Math.abs(b.alongX ? z : x);
+    if (a < 11 || a > 70 || c > 26) continue;
+    if (Math.min(...rivers.map(l => toLine(l, x + b.x, z + b.z))) < HALF_WIDE + 1) continue;
+    const w = (1 - smooth(34, 70, a)) * (1 - smooth(10, 26, c)), k = j * W + i;
+    H[k] += (DECK - H[k]) * w;
+  }
+  return bridges;
+}
+export function drawBridge(K, b) {
+  const box = (a0, y0, c0, a1, y1, c1, color, sf) => b.alongX ? K.block(b.x + a0, y0, b.z + c0, b.x + a1, y1, b.z + c1, color, true, sf) : K.block(b.x + c0, y0, b.z + a0, b.x + c1, y1, b.z + a1, color, true, sf);
+  box(-SPAN - 2, DECK - 0.45, -5, SPAN + 2, DECK + 0.02, 5, 0x8d897f, S.concrete);
+  for (const side of [-5, 4.75]) {
+    box(-SPAN, DECK + 0.85, side, SPAN, DECK + 1, side + 0.25, 0x9a968c, S.concrete); // the rail, low enough to get over
+    for (let a = -SPAN; a <= SPAN; a += 5.5) box(a - 0.15, DECK, side, a + 0.15, DECK + 0.85, side + 0.25, 0x77736a, S.concrete);
+  }
+  for (const a of [-11, 11]) box(a - 0.8, -4, -3.5, a + 0.8, DECK - 0.45, 3.5, 0x77736a, S.concrete);
+}
+
+// the harbour: the flattest free stretch of shore, seen from inland. turn: its quarter turn, as a building's
+export function harbourSite(g, rivers) {
+  const { H, W, CELL, HALF, towns, field } = g;
+  const high = (x, z) => H[Math.round((z + HALF) / CELL) * W + Math.round((x + HALF) / CELL)];
+  let best = null, score = 1e9;
+  for (let turn = 0; turn < 4; turn++) for (let a = -480; a <= 480; a += 24) {
+    const f = { turn, x: 0, z: 0 };
+    let v = -HALF + 80;
+    while (v < 0 && high(...out(f, a, v)) < 0.5) v += 8;
+    if (v >= -200) continue;
+    [f.x, f.z] = out(f, a, v);
+    if (towns.some(t => Math.hypot(t.x - f.x, t.z - f.z) < t.r + 130) || field && Math.hypot(field.x - f.x, field.z - f.z) < 330) continue;
+    let rough = 0;
+    for (let u = -48; u <= 48; u += 24) for (let d = 8; d <= 72; d += 16) rough += Math.abs(high(...out(f, u, d)) - 3) + (rivers.some(l => toLine(l, ...out(f, u, d)) < 40) ? 100 : 0);
+    if (rough < score) { score = rough; best = f; }
+  }
+  if (!best) return null;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const [u, v] = into(best, i * CELL - HALF, j * CELL - HALF), k = j * W + i, side = 1 - smooth(60, 90, Math.abs(u));
+    if (v >= 0 && v < 100) H[k] += (1.6 - H[k]) * side * (1 - smooth(68, 100, v));
+    else if (v < 0 && v > -90 && H[k] > -3.5) H[k] += (-3.5 - H[k]) * side * (1 - smooth(60, 90, -v));
+  }
+  return best;
+}
+
+// ---------- the lots that make each place its own ----------
+const SAND = 0x9a8a64;
+function fence(K, x0, z0, x1, z1, y) { // posts and two rails: you see and shoot between them
+  const X = x1 - x0 > z1 - z0, len = X ? x1 - x0 : z1 - z0, n = Math.ceil(len / 2.4);
+  for (let k = 0; k < n; k++) {
+    const a = k * len / n, e = (k + 1) * len / n, box = (s0, s1, y0, y1, t) => X ? K.block(x0 + s0, y0, z0 - t, x0 + s1, y1, z0 + t, 0x8a6a48, true, S.planks) : K.block(x0 - t, y0, z0 + s0, x0 + t, y1, z0 + s1, 0x8a6a48, true, S.planks);
+    K.piece(X ? x0 + a : x0, X ? z0 : z0 + a, y, 60, () => { box(a, a + 0.14, y, y + 1.05, 0.07); box(a, e, y + 0.45, y + 0.57, 0.03); box(a, e, y + 0.83, y + 0.95, 0.03); });
+  }
+}
+function sandbags(K, x, z, y, alongX) {
+  for (let k = 0; k < 4; k++) { const h = 1.45 - k * 0.1, t = 0.42 - k * 0.04; K.block(x - (alongX ? h : t), y + k * 0.26, z - (alongX ? t : h), x + (alongX ? h : t), y + (k + 1) * 0.26, z + (alongX ? t : h), k % 2 ? SAND : 0x8a7b58, true, S.plaster, undefined, 'sand'); }
+}
+export const LOTS = {
+  village(K, r, x, z, y, turn) {
+    const k = r();
+    if (k < 0.68) {
+      building(K, r, { x, z, y, turn, floors: r() < 0.3 ? 2 : 1, w: 7.5 + r() * 2, d: 8.5 + r() * 2, wall: [0xe2d8c2, 0xc9b896, 0xd8b89a, 0xbfc7b0][Math.floor(r() * 4)], roofColor: r() < 0.5 ? 0x8a3f2a : 0x76543a, back: r() < 0.5 });
+      const g = y - 0.3;
+      for (const [a, b, c, e] of [[-10, -10, -2.5, -10], [2.5, -10, 10, -10], [-10, 10, 10, 10], [-10, -10, -10, 10], [10, -10, 10, 10]]) if (r() < 0.6) fence(K, x + a, z + b, x + c, z + e, g);
+    } else if (k < 0.84) K.shed(r, x, z, 11 + r() * 3, 13 + r() * 3, y);
+    else for (let n = 0; n < 5; n++) { const a = x + (r() - 0.5) * 16, c = z + (r() - 0.5) * 16; K.piece(a, c, y - 0.3, 90, () => K.block(a - 0.8, y - 0.3, c - 0.55, a + 0.8, y + 0.7, c + 0.55, 0xc2a64e, true, S.planks)); }
+  },
+  factory(K, r, x, z, y, turn) {
+    const k = r();
+    if (k < 0.45) building(K, r, { x, z, y, turn, floors: 2, w: 15 + r() * 4, d: 16 + r() * 4, wall: r() < 0.5 ? 0x8f9a98 : 0xa4553c, surf: r() < 0.5 ? S.metal : S.brick, trim: 0x4a4f52, roof: 'flat', back: true });
+    else if (k < 0.62) K.shed(r, x, z, 16, 18, y);
+    else if (k < 0.82) { // tanks, a pipe between them and a chimney
+      for (const a of [-6, 2]) { K.block(x + a, y - 0.5, z - 3, x + a + 5, y + 5, z + 2, 0x7d868a, true, S.metal); K.block(x + a - 0.1, y + 5, z - 3.1, x + a + 5.1, y + 5.25, z + 2.1, 0x54585a, true, S.metal); }
+      K.block(x - 1, y + 3.2, z - 0.8, x + 2, y + 3.6, z - 0.4, 0x9a5844, true, S.metal);
+      K.block(x - 1.1, y - 0.5, z + 5, x + 1.1, y + 19, z + 7.2, 0x9a5844, true, S.brick); K.block(x - 1.25, y + 19, z + 4.85, x + 1.25, y + 19.4, z + 7.35, 0x4a4038, false, S.concrete);
+    } else K.containers(r, x, z, y - 0.3);
+  },
+  base(K, r, x, z, y, turn) {
+    const k = r(), g = y - 0.3;
+    if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true });
+    else if (k < 0.58) building(K, r, { x, z, y, turn, floors: 2, w: 6, d: 7, wall: 0x6f7560, surf: S.metal, trim: 0x3a3c3e, roof: 'flat', furnish: false }); // a watch tower
+    else if (k < 0.85) {
+      for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) sandbags(K, x + a, z + b, g, c);
+      for (let n = 0; n < 3; n++) K.box1(x + (r() - 0.5) * 8, g, z + (r() - 0.5) * 8, 0.6, 1.1);
+      K.spots.push({ x, y: g, z });
+    } else K.containers(r, x, z, g);
+  },
+};
+export function harbour(K, r, site) {
+  const y = 1.6, box = (u0, y0, v0, u1, y1, v1, color, blocks = true, sf = S.concrete) => { const [x0, z0, x1, z1] = span(site, u0, v0, u1, v1); K.block(x0, y0, z0, x1, y1, z1, color, blocks, sf); };
+  const at = (u, v) => out(site, u, v);
+  box(-56, y - 0.06, 0, 56, y + 0.015, 66, 0x8d897f, false);
+  box(-58, -5, -1, 58, y, 1.5, 0x6e6a62); // the quay wall
+  for (const u of [-30, 30]) {
+    box(u - 3, -5, -34, u + 3, y, 0, 0x7d786e); // a jetty
+    for (let v = -32; v < 0; v += 8) for (const e of [-2.7, 2.45]) box(u + e, y, v, u + e + 0.25, y + 0.5, v + 0.25, 0x2f3a33, true, S.metal);
+    for (const e of [-4.6, 4.6]) { const [x, z] = at(u + e, -18); K.moorings.push({ x, z, yaw: Math.PI - site.turn * Math.PI / 2 }); }
+  }
+  for (const u of [-10, 12]) { // cranes, their arms out over the water
+    for (const a of [u - 2, u + 1.6]) for (const v of [4, 9]) box(a, y, v, a + 0.4, y + 12, v + 0.4, 0xc99a2e, true, S.metal);
+    box(u - 2.2, y + 12, 3.8, u + 2.2, y + 13.4, 9.6, 0xc99a2e, true, S.metal);
+    box(u - 0.35, y + 12.6, -18, u + 0.35, y + 13.2, 3.8, 0xc99a2e, true, S.metal);
+    box(u - 0.04, y + 6, -17, u + 0.04, y + 12.6, -16.9, 0x2a2a2a, false, S.metal);
+  }
+  { const [x, z] = at(-34, 44); K.shed(r, x, z, 18, 18, y); }
+  { const [x, z] = at(32, 42); building(K, r, { x, z, y: y + 0.3, turn: site.turn, floors: 3, w: 10, d: 10, wall: 0xaab4ae, surf: S.plaster, roof: 'flat', back: true }); }
+  for (const [u, v] of [[-32, 17], [0, 30], [8, 52], [34, 16]]) K.containers(r, ...at(u, v), y);
 }
