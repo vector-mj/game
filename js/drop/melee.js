@@ -1,9 +1,8 @@
 // Close weapons, one system for every mode: their numbers, looks, swings and sounds, and what Pan mode throws.
 import * as THREE from '../../vendor/three.js';
-import { GUNS, MODELS, B, C } from './guns.js';
+import { GUNS, MODELS, makeGun } from './guns.js';
+import { side, prism, lathe, strap, solid, slots, screw, rect, box, paint, BLUED, PARK, BLACK, BRASS, WORN, EDGED, IRON, RED, RUBBER, DARK, WALNUT, BEECH, CANVAS, LEATHER, CLAY, MORTAR, STONE, STONE2 } from './gunkit.js';
 
-const IRON = { c: 0x2c2e31, s: 1 }, EDGE = { c: 0xc4cbd2, s: 1 }, STEEL = { c: 0x7d858e, s: 1 }, RED = { c: 0x8c2f28 }, TAPE = { c: 0x1f2123 }, HANDLE = { c: 0x6a4526, g: 1 };
-const CLAY = { c: 0x9c4a32 }, MORTAR = { c: 0xb9ab97 }, STONE = { c: 0x77746c }, STONE2 = { c: 0x5f5c55 };
 
 // reach in metres, rate: seconds between blows, swing: how the arms go, sound: what a hit sounds like
 const held = (name, dmg, range, rate, swing, sound, rank, loot) => ({ name, cls: 'melee', melee: true, sidearm: true, dmg, range, rate, swing, sound, rank, loot, mag: 1, reload: 1, spread: 0, ads: 0, kick: 0, side: 0, flash: 0, smoke: 0 });
@@ -19,20 +18,42 @@ Object.assign(GUNS, {
 export const BLADES = ['knife', 'machete', 'crowbar', 'pan', 'cleaver']; // what lies about in ordinary matches
 export const pickBlade = () => { let t = Math.random() * BLADES.reduce((n, k) => n + GUNS[k].loot, 0); for (const k of BLADES) if ((t -= GUNS[k].loot) < 0) return k; return 'knife'; };
 
-const nothing = [B(0.004, 0.004, 0.004, 0, 0, 0, IRON)];
-const flat = (r, r2, h, y, z, m) => [new THREE.CylinderGeometry(r, r2, h, 14), [0, y, z], m]; // the pan itself, facing up
-const look = (parts, z) => ({ parts, sight: [0, 0.06, 0], butt: [0, 0, -0.4], muzzle: [0, 0.03, z], wl: [0.03, -0.05, -0.04], wr: [-0.025, -0.03, -0.05], mag: nothing, magAt: [0, 0, 0] });
-const grip = (m = HANDLE) => B(0.032, 0.036, 0.17, 0, 0, -0.01, m);
+// the close weapons, in the same parts the guns are made of
+const look = (parts, z) => ({ parts: parts.flat(9), sight: [0, 0.06, 0], butt: [0, 0, -0.4], muzzle: [0, 0.03, z], wl: [0.03, -0.05, -0.04], wr: [-0.025, -0.03, -0.05], mag: [], magAt: [0, 0, 0] });
+const haft = (m, z0 = -0.095, z1 = 0.075) => [ // a handle with swells for the fingers, its scales pinned through
+  prism([[z0, -0.022], [z0 + 0.012, -0.024], [z0 + 0.04, -0.017], [z0 + 0.07, -0.022], [z0 + 0.1, -0.017], [z0 + 0.13, -0.02], [z1, -0.018], [z1, 0.018], [z0 + 0.03, 0.019], [z0, 0.016]], 0.028, m, { b: 0.01, k: 3 }),
+  [z0 + 0.035, z0 + 0.085, z0 + 0.135].map(z => screw(0, z, 0.0285, 0.0042, BRASS))];
+const blade = (spine, edge, w) => [prism([...spine, ...[...edge].reverse()], w, WORN, { b: w * 0.3 }), // the edge is ground bright
+  prism([...edge, ...edge.slice(0, -1).reverse().map(([z, y]) => [z, y + 0.01])], w * 0.55, EDGED, { b: w * 0.2 })];
+const HOOK = [[0.43, -0.014], [0.462, -0.014], [0.47, 0.006], [0.5, 0.02], [0.522, 0.05], [0.522, 0.078], [0.508, 0.092], [0.466, 0.094], [0.442, 0.08], [0.47, 0.08], [0.495, 0.074], [0.496, 0.052], [0.478, 0.03], [0.45, 0.016], [0.43, 0.016]];
 Object.assign(MODELS, {
-  knife: look([grip(TAPE), B(0.012, 0.07, 0.018, 0, 0.004, 0.085, IRON), B(0.008, 0.038, 0.16, 0, 0.006, 0.17, STEEL), B(0.004, 0.012, 0.15, 0, -0.016, 0.165, EDGE)], 0.26),
-  machete: look([grip(TAPE), B(0.014, 0.06, 0.02, 0, 0, 0.085, IRON), B(0.008, 0.06, 0.34, 0, 0.012, 0.26, STEEL), B(0.008, 0.085, 0.16, 0, 0.022, 0.45, STEEL), B(0.004, 0.016, 0.44, 0, -0.022, 0.31, EDGE)], 0.54),
-  crowbar: look([C(0.016, 0.62, 0, 0, 0.22, RED), B(0.028, 0.09, 0.03, 0, 0.04, 0.53, RED), B(0.026, 0.022, 0.08, 0, 0.082, 0.5, RED), B(0.034, 0.01, 0.05, 0, 0, -0.11, IRON), C(0.019, 0.17, 0, 0, -0.01, TAPE)], 0.57),
-  pan: look([B(0.028, 0.02, 0.2, 0, 0, 0, HANDLE), B(0.03, 0.008, 0.06, 0, 0.004, 0.13, IRON), flat(0.14, 0.11, 0.035, 0.01, 0.29, IRON), flat(0.125, 0.125, 0.004, 0.029, 0.29, { c: 0x45484c, s: 1 })], 0.43),
+  knife: look([haft(RUBBER), prism(rect(0.075, 0.09, -0.032, 0.034), 0.02, BLUED, { b: 0.004 }), prism([[-0.108, -0.018], [-0.095, -0.022], [-0.095, 0.016], [-0.108, 0.012]], 0.03, PARK, { b: 0.006 }),
+    blade([[0.09, 0.022], [0.19, 0.022], [0.262, 0.004]], [[0.09, -0.018], [0.2, -0.019], [0.235, -0.012], [0.262, 0.004]], 0.007),
+    box(0.0076, 0.005, 0.095, 0, 0.01, 0.145, BLACK, { b: 0.001 }), slots(6, 0.1, 0.008, 0.023, 0.004, 0.007, 0.004), strap([[0, 0.0, -0.11], [0.008, -0.03, -0.14], [0.01, -0.06, -0.12]], 0.008, 0.002, CANVAS)], 0.26),
+  machete: look([haft(RUBBER), prism(rect(0.075, 0.088, -0.03, 0.03), 0.018, BLACK, { b: 0.004 }),
+    blade([[0.088, 0.02], [0.3, 0.036], [0.46, 0.06], [0.52, 0.052], [0.545, 0.02]], [[0.088, -0.016], [0.25, -0.022], [0.4, -0.034], [0.48, -0.03], [0.545, 0.02]], 0.007),
+    [0.11, 0.14].map(z => screw(0.004, z, 0.007, 0.005)), strap([[0, 0.0, -0.1], [0.012, -0.05, -0.13], [0.014, -0.08, -0.1]], 0.012, 0.002, CANVAS)], 0.54),
+  crowbar: look([lathe([[-0.11, 0], [-0.11, 0.012], [-0.1, 0.0155], [0.46, 0.0155]], RED, { sides: 8 }), prism([[-0.108, -0.011], [-0.11, 0.011], [-0.17, -0.002], [-0.172, -0.012]], 0.028, WORN, { b: 0.005 }),
+    prism(HOOK, 0.024, RED, { b: 0.006, k: 2 }), prism([[0.442, 0.08], [0.47, 0.08], [0.466, 0.094], [0.43, 0.082], [0.415, 0.068]], 0.022, WORN, { b: 0.004 }),
+    box(0.006, 0.004, 0.02, 0, 0.082, 0.45, DARK, { a: -0.5 }), [-0.075, -0.04, -0.005, 0.03].map(z => lathe([[z, 0.0155], [z + 0.003, 0.0185], [z + 0.03, 0.0185], [z + 0.033, 0.0155]], paint(RUBBER, 0x303030)))], 0.57),
+  pan: look([haft(WALNUT), prism([[0.07, -0.008], [0.1, -0.006], [0.162, 0.006], [0.162, 0.022], [0.098, 0.01], [0.07, 0.008]], 0.026, IRON, { b: 0.004 }), [0.085, 0.14].map(z => screw(0.004, z, 0.027)),
+    lathe([[0.01, 0], [0.01, 0.108], [0.016, 0.118], [0.046, 0.14], [0.046, 0.146], [0.04, 0.146], [0.022, 0.116], [0.017, 0.106], [0.017, 0]].map(([y, r]) => [y - 0.016, r]), IRON, { z: 0.29, axis: 'y', sides: 36 }),
+    lathe([[0.0016, 0.1], [0.0022, 0]], paint(IRON, 0x24262a), { z: 0.29, axis: 'y', sides: 36 }), lathe([[-0.009, 0.07], [-0.008, 0.064]], BLACK, { z: 0.29, axis: 'y', sides: 36 }),
+    lathe([[-0.015, 0.0045], [-0.001, 0.0045]], DARK, { z: -0.075, axis: 'x' }), strap([[0, 0, -0.09], [0.004, -0.02, -0.13], [0.006, -0.05, -0.115]], 0.006, 0.002, LEATHER)], 0.43),
   // as long and tall as a butcher's bone saw: a deep blade, a heavy spine, the edge and the hanging hole
-  cleaver: look([B(0.042, 0.046, 0.24, 0, 0, -0.02, HANDLE), B(0.05, 0.056, 0.03, 0, 0, -0.15, IRON), B(0.022, 0.09, 0.05, 0, 0.01, 0.12, IRON),
-    B(0.014, 0.22, 0.56, 0, 0.055, 0.42, STEEL), B(0.03, 0.035, 0.57, 0, 0.175, 0.42, IRON), B(0.006, 0.05, 0.56, 0, -0.08, 0.42, EDGE), B(0.018, 0.045, 0.045, 0, 0.11, 0.63, TAPE), B(0.016, 0.03, 0.12, 0, 0.02, 0.5, RED)], 0.7),
-  brick: look([B(0.11, 0.075, 0.23, 0, 0.01, 0.04, CLAY), B(0.112, 0.012, 0.09, 0, 0.049, 0.06, MORTAR)], 0.16),
-  rock: look([B(0.1, 0.09, 0.11, 0, 0.01, 0.03, STONE), B(0.08, 0.11, 0.07, 0.01, 0.02, 0.04, STONE2), B(0.12, 0.06, 0.08, -0.01, 0, 0.02, STONE)], 0.1),
+  cleaver: look([haft(BEECH, -0.14, 0.1), lathe([[-0.16, 0], [-0.156, 0.026], [-0.14, 0.024]], IRON), prism(rect(0.1, 0.14, -0.035, 0.055), 0.022, IRON, { b: 0.005 }),
+    prism([[0.135, -0.055], [0.14, 0.165], [0.69, 0.165], [0.705, 0.14], [0.7, -0.055]], 0.012, WORN, { b: 0.003 }),
+    prism([[0.135, -0.055], [0.7, -0.055], [0.69, -0.1], [0.16, -0.1]], 0.0065, EDGED, { b: 0.0026 }),
+    prism([[0.135, 0.158], [0.135, 0.19], [0.695, 0.19], [0.71, 0.175], [0.695, 0.158]], 0.028, IRON, { b: 0.006 }),
+    [-1, 1].map(s => lathe(side([[0.0062, 0.026], [0.0064, 0]], s), DARK, { y: 0.11, z: 0.63, axis: 'x', sides: 20 })), box(0.0126, 0.026, 0.13, 0, 0.02, 0.5, paint(RED, 0x6a1c14), { b: 0.004 }),
+    [0.18, 0.26].map(z => screw(0.12, z, 0.012, 0.008))], 0.7),
+  brick: look([prism(rect(-0.075, 0.155, -0.027, 0.047), 0.11, CLAY, { b: 0.007 }), [-0.02, 0.04, 0.1].map(z => lathe([[0.047, 0.019], [0.0485, 0]], paint(CLAY, 0x3a1a12), { z, axis: 'y' })),
+    prism([[0.04, 0.045], [0.052, 0.051], [0.075, 0.05], [0.09, 0.053], [0.108, 0.046]], 0.09, MORTAR, { b: 0.003 }), prism([[0.1, 0.02], [0.13, 0.03], [0.14, 0.048], [0.11, 0.048]], 0.1115, MORTAR, { b: 0 })], 0.16),
+  rock: look([[[0.062, STONE, 0, 0.012, 0.035], [0.042, STONE2, 0.022, 0.03, 0.055], [0.045, STONE, -0.024, 0, 0.0]].map(([r, m, x, y, z]) => {
+    const g = new THREE.DodecahedronGeometry(r, 1), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.22 * Math.sin(p.getX(i) * 190 + p.getY(i) * 130) * Math.cos(p.getZ(i) * 160); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); }
+    return solid(g.translate(x, y, z), m);
+  })], 0.1),
 });
 
 // ---------- sounds, made from sines and noise the first time one is needed ----------
@@ -56,16 +77,10 @@ export function loadSounds(fx) { // into the same place the other sounds are, on
 }
 
 // ---------- Pan mode's throwables ----------
-const lambert = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
-let made = null;
+const MIDDLE = { rock: 0.03, brick: 0.04, pan: 0.29 }; // where its middle is along the thing held
 function thrownMesh(k) {
-  made ??= {
-    rock: [new THREE.DodecahedronGeometry(0.1), lambert(0x77746c)], brick: [new THREE.BoxGeometry(0.11, 0.075, 0.23), lambert(0x9c4a32)],
-    pan: [new THREE.CylinderGeometry(0.15, 0.12, 0.045, 14), lambert(0x2c2e31)], handle: [new THREE.BoxGeometry(0.03, 0.025, 0.24).translate(0, 0, -0.25), lambert(0x6a4526)],
-  };
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(...made[k]));
-  if (k === 'pan') g.add(new THREE.Mesh(...made.handle));
+  const g = new THREE.Group(), it = makeGun(k).obj;
+  it.position.z = -MIDDLE[k]; g.add(it);
   return g;
 }
 // what flies: it hurts what it meets, then lies there to be picked up again

@@ -1,4 +1,5 @@
 // Day turns to night in a match, and the goggles that see in it. Dimming is the exposure and the haze, so no shader changes.
+import { METAL } from './gunkit.js';
 import * as THREE from '../../vendor/three.js';
 import { gloom } from './look.js';
 
@@ -75,6 +76,7 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
       if (!v) { scene.fog.far *= lerp(1, 0.8, d); scene.fog.near *= lerp(1, 0.6, d); }
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       lamps.set(d);
+      METAL.envMapIntensity = lerp(1, 0.3, d); // the guns mirror less of a night sky
       gloom.value = lerp(weather?.gloom ?? 0, 0.8, d); // only the sky reads it: a night sky, not dusk
       // the moon gets through cloud enough to see by, and the sky fills the shade and the rooms
       sun.intensity = SUN * lerp(weather?.sun ?? 1, Math.max(weather?.sun ?? 1, 0.6), d);
