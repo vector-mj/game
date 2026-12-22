@@ -21,7 +21,7 @@ import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
 import { findLedge, ledgePos } from './js/drop/moves.js';
 import { conceal } from './js/drop/wear.js';
-import { Soldier, twoBone, PEEK, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
+import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { makeRide, sail } from './js/drop/rides.js';
@@ -726,6 +726,11 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   go(60, 0, 0); me.peek = 0; go(30, 0, 0); const upright = me.Wp[5].clone(); // a lean moves the head as far as its hit box
   for (const k of [-1, 1]) { me.peek = k; go(30, 0, 0); const moved = me.Wp[5].clone().sub(upright), right = -moved.x * Math.cos(me.aimYaw) + moved.z * Math.sin(me.aimYaw); assert(Math.abs(right - k * PEEK.head) < 0.06, `lean ${k}: head moved ${right}`); }
   me.peek = 0; go(30, 0, 0);
+  const ahead = () => { const d = me.Wp[5].clone().sub(me.pos); return Math.sin(me.aimYaw) * d.x + Math.cos(me.aimYaw) * d.z; }, stood = ahead();
+  me.sprint = 1; go(90, Math.sin(me.aimYaw) * 6.8, Math.cos(me.aimYaw) * 6.8); // a sprinter's head, over a stride, is where its hit box is
+  let out = 0, hand = 9, free = 0; go(60, Math.sin(me.aimYaw) * 6.8, Math.cos(me.aimYaw) * 6.8, () => { out += (ahead() - stood) / 60; hand = Math.min(hand, me.Wp[11].y - me.Wp[3].y); free = Math.max(free, me.Wp[8].y - me.Wp[3].y); });
+  assert(Math.abs(out - SPRINT_HEAD) < 0.08, `sprint head ${out}`); assert(hand > 0 && free > 0, `gun hand ${hand}, free arm ${free}`);
+  me.sprint = 0; go(30, 0, 0);
   const a = me.pos.clone().set(0, 1, 0), t = a.clone().set(0.3, 0.4, 0.2), j = a.clone();
   twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);

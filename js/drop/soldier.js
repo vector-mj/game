@@ -11,6 +11,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const eul = new THREE.Euler(), rot = (q, yaw, pitch = 0, roll = 0) => q.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ')); // pitch > 0 tips forward
 const spring = (s, to, k, c, dt) => { s.v += (k * (to - s.x) - c * s.v) * dt; s.x += s.v * dt; return s.x; };
+export const SPRINT_HEAD = 0.2; // how far a sprinter's head is out in front, for the hit boxes too
 export const PEEK = { hips: 0.06, chest: 0.16, head: 0.28 }; // how far out each gets in a full lean, for the hit boxes too
 export const ANKLE = 0.08, THIGH = 0.44, SHIN = 0.43, UPPER = 0.3, FORE = 0.28;
 
@@ -129,7 +130,7 @@ export function twoBone(a, t, l1, l2, pole, j) {
 }
 
 // How the legs move at each speed: speed, stride (two steps), share of time a foot is down, lift, bob, sway, lean
-const GAIT = [[0, 1, 0.65, 0.07, 0.01, 0.02, 0], [1.6, 1.45, 0.62, 0.11, 0.022, 0.025, 0.03], [4.6, 2.5, 0.4, 0.2, 0.045, 0.012, 0.1], [6.8, 3.2, 0.34, 0.3, 0.05, 0.008, 0.2]];
+const GAIT = [[0, 1, 0.65, 0.07, 0.01, 0.02, 0], [1.6, 1.45, 0.62, 0.11, 0.022, 0.025, 0.03], [4.6, 2.5, 0.4, 0.2, 0.045, 0.012, 0.1], [6.8, 3.2, 0.34, 0.3, 0.05, 0.008, 0.34]];
 function gait(v) {
   let i = 1;
   while (i < GAIT.length - 1 && v > GAIT[i][0]) i++;
@@ -461,9 +462,9 @@ export class Soldier {
     gp.lerp(_e.copy(G.sight).applyQuaternion(aimQ).negate().add(_c.set(0, 0, 0.3).applyQuaternion(aimQ).add(this.eye)), this.first ? this.ads : Math.max(this.ads, prone)); gq.slerp(aimQ, this.first ? this.ads : Math.max(this.ads, prone)); // lying, the rifle stays at the shoulder
     this.low += (((this.act && this.act.kind !== 'swap') || down || this.help || this.grab || V_ ? 0.7 : 0) - this.low) * Math.min(1, dt * 8);
     const run = this.sprint * (1 - this.low), pump = -Math.cos(2 * Math.PI * ph); // pump: the left arm, -1 back and 1 forward
-    if (run > 0.01) { // sprinting: the rifle up by the right shoulder, muzzle high, bouncing with the steps
-      const sq = _s.copy(Wq[3]).multiply(rot(_t, 0.25, -1.1, -0.35));
-      _e.set(-0.17, 0.06 + 0.025 * Math.cos(4 * Math.PI * ph), 0.24).applyQuaternion(Wq[3]).add(Wp[3]);
+    if (run > 0.01) { // sprinting: the gun up in the right hand alone, muzzle to the sky, pumping against the free arm
+      const sq = _s.copy(this.first ? this.viewQ : Wq[3]).multiply(rot(_t, 0.2, -1.25, -0.2)), jolt = 0.03 * Math.cos(4 * Math.PI * ph);
+      if (this.first) this.seen([-0.34, -0.27 + jolt, 0.5 - 0.04 * pump], _e); else _e.set(-0.27, 0.13 + jolt, 0.17 - 0.07 * pump).applyQuaternion(Wq[3]).add(Wp[3]);
       gp.lerp(_g.copy(G.wrist[1]).applyQuaternion(sq).negate().add(_e), run); gq.slerp(sq, run);
     }
     if (this.low > 0.01) {
@@ -507,7 +508,8 @@ export class Soldier {
       } else if (!s && r !== null) at.copy(this.reloadHand(r, gq, gp, Wq[3], Wp[3]));
       else if (!s && run > 0.01) { // the free arm swings opposite the left leg, elbow bent
         const u = ease((pump + 1) / 2);
-        at.lerp(_g.set(lerp(0.19, 0.07, u), lerp(-0.27, 0.04, u), lerp(-0.2, 0.27, u)).applyQuaternion(Wq[3]).add(Wp[3]), run);
+        if (this.first) this.seen([lerp(0.27, 0.15, u), lerp(-0.5, -0.13, u), lerp(0.2, 0.46, u)], _g); else _g.set(lerp(0.24, 0.08, u), lerp(-0.22, 0.2, u), lerp(-0.34, 0.33, u)).applyQuaternion(Wq[3]).add(Wp[3]);
+        at.lerp(_g, run);
         if (run > 0.5) { free = true; pole.set(0.4, -0.3, -1).applyQuaternion(Wq[3]); }
       }
       if (free && !s && holding && !run && !V_) pole.set(0.5, -0.4, -0.6).applyQuaternion(Wq[3]); // the elbow out and back

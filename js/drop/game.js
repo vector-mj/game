@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos } from './moves.js';
 import { WEAR, conceal } from './wear.js';
-import { Soldier, PEEK, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
+import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { piercing, recoilOf, PARTS, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
@@ -382,7 +382,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       for (const [along, y, r, head] of [[0.5, 0.42, 0.16, true], [0.1, 0.28, 0.3, false], [-0.6, 0.18, 0.25, false]]) { const t = sphere(o, d, p.x + Math.sin(b.yaw) * along, p.y + y, p.z + Math.cos(b.yaw) * along, r); if (t !== null && t < max && (!near || t < near.t)) near = { t, head }; }
       return near;
     }
-    const c = b.s.crouch, top = lerp(1.47, 0.93, c), lx = -Math.cos(b.yaw) * b.s.peek, lz = Math.sin(b.yaw) * b.s.peek, th = sphere(o, d, p.x + lx * PEEK.head, p.y + lerp(1.74, 1.18, c), p.z + lz * PEEK.head, 0.15);
+    const c = b.s.crouch, top = lerp(1.47, 0.93, c), lx = -Math.cos(b.yaw) * b.s.peek, lz = Math.sin(b.yaw) * b.s.peek, f = SPRINT_HEAD * b.s.sprint, th = sphere(o, d, p.x + lx * PEEK.head + Math.sin(b.yaw) * f, p.y + lerp(1.74, 1.18, c) - 0.04 * b.s.sprint, p.z + lz * PEEK.head + Math.cos(b.yaw) * f, 0.15);
     let tb = null;
     const hh = d.x * d.x + d.z * d.z;
     if (hh > 1e-6) {
