@@ -1,7 +1,7 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos } from './moves.js';
-import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
+import { Soldier, PEEK, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
@@ -33,15 +33,16 @@ const STAGES = [[80, 80, 0.55, 2], [50, 60, 0.55, 4], [45, 55, 0.5, 6], [40, 48,
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
 const LOOT = Object.keys(GUNS).filter(k => GUNS[k].loot), LOOTS = LOOT.reduce((t, k) => t + GUNS[k].loot, 0);
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
+const IDLE = { lean: 0, mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
   const G = { mode, M, auto: true, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
-  const eyeOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.5 : a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : a.prone ? 0.45 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z);
-  const chestOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.2 : a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : a.prone ? 0.3 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z);
+  const out = (o, a, far) => { const k = a.s.peek * far; o.x -= Math.cos(a.yaw) * k; o.z += Math.sin(a.yaw) * k; return o; }; // moved to the side by a lean
+  const eyeOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.5 : a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : a.prone ? 0.45 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z), a, PEEK.head);
+  const chestOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.2 : a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : a.prone ? 0.3 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z), a, PEEK.chest);
   const ground = (x, z) => Math.max(world.floor(x, z, world.height(x, z) + 1.5), -1.3);
 
   function makeAgent(i, team, look) {
@@ -295,11 +296,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       for (const [along, y, r, head] of [[0.5, 0.42, 0.16, true], [0.1, 0.28, 0.3, false], [-0.6, 0.18, 0.25, false]]) { const t = sphere(o, d, p.x + Math.sin(b.yaw) * along, p.y + y, p.z + Math.cos(b.yaw) * along, r); if (t !== null && t < max && (!near || t < near.t)) near = { t, head }; }
       return near;
     }
-    const c = b.s.crouch, top = lerp(1.47, 0.93, c), th = sphere(o, d, p.x, p.y + lerp(1.74, 1.18, c), p.z, 0.15);
+    const c = b.s.crouch, top = lerp(1.47, 0.93, c), lx = -Math.cos(b.yaw) * b.s.peek, lz = Math.sin(b.yaw) * b.s.peek, th = sphere(o, d, p.x + lx * PEEK.head, p.y + lerp(1.74, 1.18, c), p.z + lz * PEEK.head, 0.15);
     let tb = null;
     const hh = d.x * d.x + d.z * d.z;
     if (hh > 1e-6) {
-      const k = (ex * d.x + ez * d.z) / hh, cx = o.x + d.x * k - p.x, cz = o.z + d.z * k - p.z, q = cx * cx + cz * cz, R = 0.28;
+      const k = (ex * d.x + ez * d.z) / hh, cx = o.x + d.x * k - p.x - lx * PEEK.chest * 0.7, cz = o.z + d.z * k - p.z - lz * PEEK.chest * 0.7, q = cx * cx + cz * cz, R = 0.28;
       if (q < R * R) { const t = k - Math.sqrt((R * R - q) / hh), y = o.y + d.y * t - p.y; if (t > 0 && y > 0.1 && y < top) tb = t; }
     }
     if (th !== null && th < max && (tb === null || th <= tb + 0.1)) return { t: th, head: true };
@@ -1210,6 +1211,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     } else P.grounded = false;
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);
     Object.assign(s, { vy: P.vy, grounded: P.grounded, aimYaw: a.yaw, aimPitch: a.pitch });
+    const peek = !down && !a.prone && !swim && !sprint && !a.slide && P.grounded ? c.lean || 0 : 0; // bots do not lean
+    s.peek += (peek - s.peek) * (1 - Math.exp(-dt * 10));
     const e = 1 - Math.exp(-dt * 9);
     s.swim += (+swim - s.swim) * (1 - Math.exp(-dt * 7)); s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * 6)); s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
     a.sprinting = sprint;
@@ -1232,7 +1235,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'out') return;
     if (st === 'plane') { if (c.jump && G.plane) leave(a); return; }
     a.using = c.use;
-    if (st !== 'ground') a.vault = a.ledge = s.vault = null;
+    if (st !== 'ground') { a.vault = a.ledge = s.vault = null; s.peek = 0; }
     if (a.vault) c = { ...c, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, nade: false, use: false }; // both hands busy
     if (st !== 'ground') { a.prone = false; s.prone = 0; }
     if (st !== 'ground' && st !== 'down') { a.swim = false; s.swim = 0; }

@@ -10,6 +10,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const eul = new THREE.Euler(), rot = (q, yaw, pitch = 0, roll = 0) => q.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ')); // pitch > 0 tips forward
 const spring = (s, to, k, c, dt) => { s.v += (k * (to - s.x) - c * s.v) * dt; s.x += s.v * dt; return s.x; };
+export const PEEK = { hips: 0.06, chest: 0.16, head: 0.28 }; // how far out each gets in a full lean, for the hit boxes too
 export const ANKLE = 0.08, THIGH = 0.44, SHIN = 0.43, UPPER = 0.3, FORE = 0.28;
 
 // name, parent, offset from the parent. The model faces +z, its left is +x.
@@ -177,7 +178,7 @@ export class Soldier {
     this.obj.add(this.mesh, this.mark);
     Object.assign(this, { bones, Wq: bones.map(() => new Q()), Wp: bones.map(() => new V()), pos: this.obj.position, eye: new V(), muzzle: new V(), gq: new Q(), guns: {}, gun: null });
     // set by the game each frame
-    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, prone: 0, swim: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, vault: null, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
+    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, prone: 0, swim: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, vault: null, peek: 0, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
     // memory of the animation
     Object.assign(this, { t: 0, phase: 0, legYaw: 0, turning: false, moving: false, blend: 0, mw: 0, wasGrounded: true, fallSpeed: 0, lastSpeed: 0, lastYaw: 0, lastPitch: 0, placed: false, deadT: 0, downT: 0, landT: 0, fallDir: new V(0, 0, 1), sounded: 0, low: 0 });
     this.feet = [0, 1].map(() => ({ at: new V(), rest: new V(), yaw: 0, restYaw: 0, pitch: 0, step: null, was: 0 }));
@@ -326,7 +327,9 @@ export class Soldier {
     hipY = sit ? 0.35 : lerp(hipY, 0.5, this.slide);
     hipY = lerp(lerp(hipY, 0.2, prone), 1.12, swim); // swimming, the body is just under the surface
     Wp[1].set(pos.x, pos.y + hipY, pos.z).addScaledVector(left, sway + Math.sin(this.t * 0.7) * 0.012 * (1 - this.mw)).addScaledVector(fwd, -0.25 * lie);
-    rot(Wq[1], this.legYaw + twist, lerp(lean * 0.35 + hx * 0.3, 1.45 - 0.25 * swim, lie), sway * 2 + bank * 0.7 + this.slide * 0.15 + (V_?.kind === 'vault' ? 0.6 * up : 0));
+    const pk = air || sit ? 0 : this.peek * (1 - lie); // leaning out to a side: -1 left, 1 right
+    Wp[1].addScaledVector(left, -PEEK.hips * pk);
+    rot(Wq[1], this.legYaw + twist, lerp(lean * 0.35 + hx * 0.3, 1.45 - 0.25 * swim, lie), sway * 2 + bank * 0.7 + this.slide * 0.15 + pk * 0.08 + (V_?.kind === 'vault' ? 0.6 * up : 0));
 
     // feet
     const floorAt = (x, z) => world.floor(x, z, pos.y + 0.3) + ANKLE;
@@ -410,10 +413,10 @@ export class Soldier {
 
     // body and head turn to the aim; the chest is bladed a little, as when holding a rifle
     const aim = sit ? this.legYaw + clamp(wrap(this.aimYaw - this.legYaw), -1.5, 1.5) : this.aimYaw, pitch = air ? (mode === 'fall' ? -0.9 : 0.1) : flat ? clamp(this.aimPitch, -0.3, 0.6) : this.aimPitch, blade = air ? 0 : 0.3 * (1 - this.sprint) * (1 - prone), breathe = Math.sin(this.t * 1.7);
-    rot(Wq[2], this.legYaw + twist + wrap(aim - blade - this.legYaw - twist) * 0.5, lerp(lean * 0.8 - pitch * 0.2 + hx * 0.6, 1.4 - 0.35 * swim, lie), hz * 0.5 + bank * 0.5);
-    rot(Wq[3], aim - blade + hy * 0.6, lerp(lean * (1 - 0.5 * this.ads) - pitch * 0.4 + breathe * 0.012 + hx, 1.25 - pitch * 0.3 - 0.35 * swim, lie), -sway + hz + bank * 0.3);
-    rot(Wq[4], aim - blade * 0.5, -pitch * 0.7 + hx * 0.5 + 0.5 * prone - 0.3 * swim);
-    rot(Wq[5], aim + hy, -pitch * 0.95 + hx * 0.7, hz * 0.8);
+    rot(Wq[2], this.legYaw + twist + wrap(aim - blade - this.legYaw - twist) * 0.5, lerp(lean * 0.8 - pitch * 0.2 + hx * 0.6, 1.4 - 0.35 * swim, lie), hz * 0.5 + bank * 0.5 + pk * 0.28);
+    rot(Wq[3], aim - blade + hy * 0.6, lerp(lean * (1 - 0.5 * this.ads) - pitch * 0.4 + breathe * 0.012 + hx, 1.25 - pitch * 0.3 - 0.35 * swim, lie), -sway + hz + bank * 0.3 + pk * 0.45);
+    rot(Wq[4], aim - blade * 0.5, -pitch * 0.7 + hx * 0.5 + 0.5 * prone - 0.3 * swim, pk * 0.3);
+    rot(Wq[5], aim + hy, -pitch * 0.95 + hx * 0.7, hz * 0.8 + pk * 0.15);
     for (const i of [2, 3, 4, 5, 6, 9, 12, 15]) Wp[i].copy(OFFSET[i]).applyQuaternion(Wq[PARENT[i]]).add(Wp[PARENT[i]]);
 
     // legs reach their feet

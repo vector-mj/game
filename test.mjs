@@ -20,7 +20,7 @@ import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
 import { findLedge, ledgePos } from './js/drop/moves.js';
-import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
+import { Soldier, twoBone, PEEK, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import * as THREE from './vendor/three.js';
@@ -721,6 +721,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     go(150, speed, 0, () => { const f = me.feet[0], down = f.at.y - ground(f) < 0.002; if (down && was) slide = Math.max(slide, Math.hypot(f.at.x - was.x, f.at.z - was.z)); was = down ? f.at.clone() : null; });
     assert(slide < 0.005 && steps > 3, `${speed} m/s: slide ${slide}, steps ${steps}`);
   }
+  go(60, 0, 0); me.peek = 0; go(30, 0, 0); const upright = me.Wp[5].clone(); // a lean moves the head as far as its hit box
+  for (const k of [-1, 1]) { me.peek = k; go(30, 0, 0); const moved = me.Wp[5].clone().sub(upright), right = -moved.x * Math.cos(me.aimYaw) + moved.z * Math.sin(me.aimYaw); assert(Math.abs(right - k * PEEK.head) < 0.06, `lean ${k}: head moved ${right}`); }
+  me.peek = 0; go(30, 0, 0);
   const a = me.pos.clone().set(0, 1, 0), t = a.clone().set(0.3, 0.4, 0.2), j = a.clone();
   twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);

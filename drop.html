@@ -98,6 +98,7 @@ body.touch #feed { top: 54px; font-size: 12px; }
 body.touch #vitals { left: 50%; bottom: auto; top: 8px; width: 200px; margin-left: -100px; }
 body.touch #weapon { right: 50%; bottom: 66px; margin-right: -60px; width: 120px; text-align: center; }
 body.touch #ammo { font-size: 24px; }
+#leanl { left: 14px; top: 44%; width: 46px; height: 46px; } #leanr { left: 70px; top: 44%; width: 46px; height: 46px; }
 #bag { left: calc(50% - 120px); bottom: 10px; width: 50px; height: 50px; } #prone { right: 150px; bottom: 4px; width: 48px; height: 48px; font-size: 10px; } #swap { left: calc(50% + 70px); bottom: 10px; width: 50px; height: 50px; } #seat { right: 106px; bottom: 84px; width: 50px; height: 50px; } #kind { right: 232px; bottom: 168px; width: 50px; height: 50px; font-size: 9px; }
 #bagbox { position: fixed; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1.15fr 1fr; gap: 8px; padding: 10px; background: linear-gradient(90deg, rgba(8, 10, 8, .9), rgba(8, 10, 8, .55) 50%, rgba(8, 10, 8, .9)); font-size: 13px; }
 #bagbox section { min-height: 0; overflow: auto; touch-action: pan-y; padding: 8px; border-radius: 8px; background: rgba(20, 24, 18, .7); border-top: 2px solid #c9a24a; }
@@ -144,7 +145,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
-    <button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
+    <button class="btn" id="leanl" aria-label="Lean left" hidden>◀</button><button class="btn" id="leanr" aria-label="Lean right" hidden>▶</button><button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
     <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>

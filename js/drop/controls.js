@@ -2,6 +2,7 @@
 export const ACTIONS = [ // id, name, usual keys
   ['forward', 'Forward', ['KeyW', 'ArrowUp']], ['back', 'Back', ['KeyS', 'ArrowDown']], ['left', 'Left', ['KeyA', 'ArrowLeft']], ['right', 'Right', ['KeyD', 'ArrowRight']],
   ['sprint', 'Sprint, fly fast', ['ShiftLeft', 'ShiftRight']], ['jump', 'Jump, vault, climb, chute, brake', ['Space']], ['crouch', 'Crouch, descend', ['KeyC', 'ControlLeft']], ['prone', 'Lie down, crawl', ['KeyZ']],
+  ['leanl', 'Lean left', ['KeyT']], ['leanr', 'Lean right', ['KeyY']],
   ['fire', 'Fire', ['Mouse0']], ['aim', 'Aim', ['Mouse2']], ['reload', 'Reload, change bomb', ['KeyR']],
   ['swap', 'Change gun', ['KeyQ', 'WheelUp', 'WheelDown']], ['slot1', 'First gun', ['Digit1']], ['slot2', 'Second gun', ['Digit2']],
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Change grenade', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Med kit', ['Digit5', 'KeyH']],
@@ -54,7 +55,7 @@ export function editKeys(done) {
 }
 
 // phone buttons: each can be anywhere, any size, more or less see-through. Places are parts of the screen
-const PADS = { fire: 'FIRE', aim: 'AIM', jump: 'JUMP', crouch: 'CROUCH', prone: 'PRONE', reload: 'RELOAD', swap: 'SWAP', throw: 'THROW', kind: 'NADE TYPE', plate: 'PLATE', med: 'MED', use: 'USE', bag: 'BAG', seat: 'SEAT', flare: 'FLARE', strike: 'STRIKE', pov: 'VIEW', pause: 'II' };
+const PADS = { fire: 'FIRE', aim: 'AIM', jump: 'JUMP', crouch: 'CROUCH', prone: 'PRONE', leanl: 'LEAN ◀', leanr: 'LEAN ▶', reload: 'RELOAD', swap: 'SWAP', throw: 'THROW', kind: 'NADE TYPE', plate: 'PLATE', med: 'MED', use: 'USE', bag: 'BAG', seat: 'SEAT', flare: 'FLARE', strike: 'STRIKE', pov: 'VIEW', pause: 'II' };
 let layout = {};
 function place(id) {
   const p = layout[id];
