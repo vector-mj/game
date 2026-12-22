@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
 import { makeWeather, pick as pickWeather } from './weather.js';
-import { GUNS, makeGun } from './soldier.js';
+import { GUNS, makeGun, setDetail } from './soldier.js';
 import { PARTS, fitted } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
@@ -21,6 +21,7 @@ const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Ma
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const touch = matchMedia('(pointer: coarse)').matches, low = (localStorage.getItem('drop-quality') ?? (touch ? 'low' : 'high')) === 'low';
 const Q = low ? { aa: false, ratio: 1, shadow: 1024, range: 35, horde: 28, view: 480, vis: 110, anim: 55, items: 40 } : { aa: true, ratio: 2, shadow: 2048, range: 60, horde: 44, view: 950, vis: 220, anim: 100, items: 70 };
+setDetail(low);
 document.body.classList.toggle('touch', touch);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q.aa, powerPreference: 'high-performance' });

@@ -73,7 +73,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const teams = M.br ? 100 / M.size : M.zombie ? 1 : 2;
   for (let k = 0; k < teams; k++) {
     const look = M.br || M.zombie ? LOOKS[M.zombie ? 'urban' : CAMO[k % 4]] : LOOKS[k ? 'red' : 'blue'];
-    for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
+    for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length], seed: agents.length }));
   }
   const me = G.me = agents[0];
   const masks = Object.keys(WEAR).filter(k => WEAR[k].slot === 'mask');
