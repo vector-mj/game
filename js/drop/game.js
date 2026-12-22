@@ -51,7 +51,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, att: {}, parts: {}, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
-    s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.prone ? 0.25 : a.crouch ? 0.4 : 1), { far: 7 }); };
+    s.onStep = (side, v) => { if (a.near) fx.play('step_' + surface(s.pos), s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.prone ? 0.25 : a.crouch ? 0.4 : 1), { far: 7 }); };
     s.onSound = name => { if (!a.near) return; fx.play(name, s.pos, 0.55, { far: 5 }); if (name === 'cylOpen' || name === 'breakOpen') for (let k = name === 'cylOpen' ? 6 : 2; k--;) fx.shell(s.port, s.gq, name === 'cylOpen' ? 'short' : 'hull'); };
     return a;
   }
@@ -155,6 +155,27 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     G.jailOpen = z.stage < 3;
     z.wall.position.set(z.x, 250, z.z); z.wall.scale.set(Math.max(0.1, z.r), 700, Math.max(0.1, z.r));
+  }
+
+  // ---------- what sounds need to know of the place ----------
+  const _ha = new V(), _hd = new V();
+  const roofed = p => world.ray(_ha.set(p.x, p.y + 1.5, p.z), UP, 5).what === 'wall';
+  const indoors = p => roofed(p) || [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, z]) => world.ray(_ha.set(p.x, p.y + 1.5, p.z), _hd.set(x, 0, z), 9).what === 'wall').length > 2;
+  function surface(p) { // what is under the feet
+    const h = world.height(p.x, p.z);
+    if (h < -0.05 && p.y < 0) return 'water';
+    if (roofed(p)) return 'wood'; // boards in every house
+    if (p.y - h > 0.25 || world.towns.some(t => Math.hypot(p.x - t.x, p.z - t.z) < t.r && Math.min(Math.abs(p.x - t.x), Math.abs(p.z - t.z)) < 3.5)) return 'concrete';
+    for (const [ax, az, bx, bz] of world.roads) {
+      const dx = bx - ax, dz = bz - az, k = clamp(((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      if (Math.hypot(p.x - ax - dx * k, p.z - az - dz * k) < 3.5) return 'concrete';
+    }
+    return h < 1.5 ? 'sand' : 'grass'; // sand has no recording: the soft made step serves
+  }
+  function heardAs(from) { // for a shot: is it inside a house, is there a wall between it and you
+    const d = from.distanceTo(cam.position);
+    if (d > 150) return {};
+    return { indoor: indoors(from), walled: d > 3 && world.ray(cam.position, _hd.subVectors(from, cam.position).divideScalar(d), d - 1).what === 'wall' };
   }
 
   // ---------- loot ----------
@@ -368,8 +389,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dist = s.pos.distanceTo(cam.position);
     if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
     if (!a.mag[kind] && g.how === 'enbloc' && a.near) { fx.play('ping', a === me ? null : s.muzzle, 0.6, { far: 9 }); fx.shell(s.port, s.gq, 'clip'); }
-    if (g.quiet) fx.play(g.cls === 'pistol' || g.cls === 'smg' ? 'hush' : 'hushBig', a === me ? null : s.muzzle, 0.6, { far: 7 });
-    else fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true });
+    if (g.quiet) fx.play(g.cls === 'pistol' || g.cls === 'smg' ? 'hush' : 'hushBig', a === me ? null : s.muzzle, 0.6, { far: 7, ...a !== me && heardAs(s.muzzle) });
+    else fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true, ...a !== me && heardAs(s.muzzle) });
     if (a === me) { // each gun climbs and swings its own way: it can be learnt and held down
       if (G.t - a.shotAt > g.rate + 0.2 || G.t < a.shotAt) a.burst = 0;
       const [up, side] = recoilOf(kind, a.burst = (a.burst ?? -1) + 1);
@@ -1043,7 +1064,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const ang = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.55, x = p.x + Math.sin(ang) * r, z = p.z + Math.cos(ang) * r, y = ground(x, z) + 1;
       if (Math.abs(y - 1 - p.y) > 2) continue;
       const dx = te.x - x, dy = te.y - y, dz = te.z - z, len = Math.hypot(dx, dy, dz);
-      if (world.ray(_h.set(x, y, z), _n.set(dx / len, dy / len, dz / len), len).t < len - 1) return new V(x, 0, z);
+      if (world.ray(_ha.set(x, y, z), _n.set(dx / len, dy / len, dz / len), len).t < len - 1) return new V(x, 0, z);
     }
     return null;
   }
@@ -1416,6 +1437,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   G.tick = (dt, pc) => {
     G.t += dt;
+    if ((G.hearT = (G.hearT ?? 0) - dt) <= 0) { G.hearT = 0.3; fx.indoor = indoors(cam.position); }
     for (let k = bullets.length - 1; k >= 0; k--) if (advance(bullets[k], dt)) bullets.splice(k, 1);
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
@@ -1440,6 +1462,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     pts.push(n.pos.clone());
     return pts;
   };
-  G.fire = fire; G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
+  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

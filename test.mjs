@@ -785,6 +785,13 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(H3.carried().some(e => e.kind === 'att' && e.fit[0] && !e.fit[1]));
     H3.dispose();
   }
+  { // the sounds know where they are: boards and a room inside a house, grass or road outside
+    const H4 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), kinds = new Set(w.spots.map(p => H4.surface(new THREE.Vector3(p.x, p.y, p.z))));
+    assert(kinds.has('wood') && w.spots.some(p => H4.indoors(new THREE.Vector3(p.x, p.y, p.z))), `under a roof: ${[...kinds]}`);
+    assert(!H4.indoors(new THREE.Vector3(w.field.x, w.field.y, w.field.z + 48)) || !H4.indoors(new THREE.Vector3(w.field.x, w.field.y + 40, w.field.z)), 'the open air');
+    assert(H4.surface(new THREE.Vector3(0, -0.5, 999)) === 'water');
+    H4.dispose();
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
@@ -1032,6 +1039,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const [k, g] of Object.entries(GUNS)) {
     assert(MODELS[k] && makeGun(k).obj.geometry.attributes.position.count > 0, k + ' has a model');
     for (const [, n] of RELOADS[g.how ?? 'mag']) assert(HAND_NAMES.includes(n), `${k}: no sound ${n}`);
+    assert(['hush', 'hushBig', 'step_water'].every(n => HAND_NAMES.includes(n)));
     if (g.rocket) continue;
     assert(SHOT_NAMES.includes(k), k + ' has a shot');
     for (const far of [false, true]) { const peak = loud(shot(k, far)); assert(peak > 0.3 && peak < 1, `${k} peaks at ${peak}`); }
