@@ -3,7 +3,7 @@
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
-import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C } from './guns.js';
+import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
 export { GUNS, makeGun, person };
@@ -46,12 +46,17 @@ const waiting = new Set(), dressed = new Map();
 let worker = typeof Worker === 'function' ? new Worker(new URL('./shapeworker.js', import.meta.url), { type: 'module' }) : null;
 if (worker) {
   worker.onerror = () => { worker = null; waiting.clear(); }; // then they are built here, as before
-  worker.onmessage = ({ data: { key, attributes, index } }) => {
+  const unpack = ({ attributes, index }) => {
     const g = new THREE.BufferGeometry();
     for (const [name, array, size, normalized] of attributes) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
     if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
-    (key[0] === '{' ? bodies : dressed).set(key, g); waiting.delete(key);
+    return g;
   };
+  worker.onmessage = ({ data }) => {
+    if (data.gun) return haveShapes(data.gun, data.sets.map(set => set?.map(unpack)));
+    (data.key[0] === '{' ? bodies : dressed).set(data.key, unpack(data)); waiting.delete(data.key);
+  };
+  worker.postMessage({ guns: true }); // every gun, ahead of the match
 }
 function ask(key, job) { if (!waiting.has(key)) { waiting.add(key); worker.postMessage({ key, ...job }); } }
 function body(look, seed, lod, lazy) {

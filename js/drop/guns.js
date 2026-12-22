@@ -101,15 +101,22 @@ export function geometry(parts) {
 }
 
 const geos = new Map(), DOT = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.DoubleSide });
+const RED = new THREE.CircleGeometry(0.0016, 8); // the point of light in a sight
+// a gun's shapes at all distances, made once: [whole, magazine, without its own sight]
+export const haveShapes = (kind, sets) => { if (!geos.has(kind)) geos.set(kind, sets); };
+export function gunShapes(kind) {
+  if (!geos.has(kind)) {
+    const m = MODELS[kind], s = m.sight;
+    const parts = m.optic === 'dot' ? [...m.parts, ...fit.dot([0, s[1] - 0.032, s[2]]).parts.map(p => ({ ...p, sight: true }))] : m.parts, full = levels(parts);
+    geos.set(kind, [full, levels(m.mag), parts.some(p => p.sight) ? levels(parts.filter(p => !p.sight)) : null]);
+  }
+  return geos.get(kind);
+}
 export function makeGun(kind) {
   const m = MODELS[kind], s = m.sight, V = THREE.Vector3;
-  if (!geos.has(kind)) {
-    const parts = m.optic === 'dot' ? [...m.parts, ...fit.dot([0, s[1] - 0.032, s[2]]).parts.map(p => ({ ...p, sight: true }))] : m.parts, full = levels(parts);
-    geos.set(kind, [full, levels(m.mag), parts.some(p => p.sight) ? levels(parts.filter(p => !p.sight)) : null]); // the third: without its own sight
-  }
-  const [g, mg] = geos.get(kind), obj = lodMesh(g), mag = m.mag.length ? lodMesh(mg) : new THREE.Object3D();
+  const [g, mg] = gunShapes(kind), obj = lodMesh(g), mag = m.mag.length ? lodMesh(mg) : new THREE.Object3D();
   mag.position.fromArray(m.magAt); obj.add(mag); mag.visible = !GUNS[kind].feed; // rounds are seen only while they go in
-  if (m.optic === 'dot') { const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 8), DOT); dot.position.set(0, s[1], s[2] + 0.012); dot.userData.dot = true; obj.add(dot); }
+  if (m.optic === 'dot') { const dot = new THREE.Mesh(RED, DOT); dot.position.set(0, s[1], s[2] + 0.012); dot.userData.dot = true; obj.add(dot); }
   return { obj, mag, kind, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
 }
 
@@ -170,7 +177,14 @@ export function fitted(kind, att) { // the gun's numbers with what is on it
     return g;
   })();
 }
-const worn = {};
+// What is fitted, one shape for each gun and set of parts. Only the latest are kept: there are thousands of sets.
+const worn = new Map(), KEPT = 96;
+function shared(key, parts) {
+  const sets = worn.get(key) ?? levels(parts());
+  worn.delete(key); worn.set(key, sets); // last used, last dropped
+  if (worn.size > KEPT) { const [old, gone] = worn.entries().next().value; worn.delete(old); for (const g of gone) g.dispose(); } // one still in sight is sent to the card again
+  return sets;
+}
 export function dress(gun, att) { // puts what is fitted onto a gun from makeGun, and takes off what is not
   const key = att ? Object.values(att).join() : '';
   if ((gun.on ?? '') === key) return gun;
@@ -195,11 +209,11 @@ export function dress(gun, att) { // puts what is fitted onto a gun from makeGun
   if (fit[att.muzzle]) { const f = fit[att.muzzle](z); parts.push(...f.parts); gun.muzzle.z += f.len; }
   if (att.mag === 'extmag') gun.mag.scale.y = 1.45;
   if (att.mag === 'quickmag') parts.push(...fit.quickmag(m.magAt, small));
-  if (att.mag === 'drum') { gun.drum = lodMesh(worn.drum ??= levels(fit.drum())); gun.mag.add(gun.drum); } // hung on the magazine, so it leaves with it at a reload
+  if (att.mag === 'drum') { gun.drum = lodMesh(shared('drum', fit.drum)); gun.mag.add(gun.drum); } // hung on the magazine, so it leaves with it at a reload
   if (att.ammo) parts.push(...fit.ammo(m.magAt, att.ammo, small));
   if (parts.length) {
-    gun.extra = lodMesh(worn[gun.kind + key] ??= levels(parts)); gun.obj.add(gun.extra);
-    for (const [y, dz] of dots) { const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 8), DOT); dot.position.set(0, y, dz); gun.extra.add(dot); }
+    gun.extra = lodMesh(shared(gun.kind + key, () => parts)); gun.obj.add(gun.extra);
+    for (const [y, dz] of dots) { const dot = new THREE.Mesh(RED, DOT); dot.position.set(0, y, dz); gun.extra.add(dot); }
   }
   if (att.dual === 'both') { // the second gun, the same as the first, and the left hand on its grip
     const two = dress(makeGun(gun.kind), { ...att, dual: 'one' }).obj;
