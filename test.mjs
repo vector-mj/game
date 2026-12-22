@@ -1092,16 +1092,139 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(MODELS[k] && makeGun(k).obj.geometry.attributes.position.count > 0, k + ' has a model');
     for (const [, n] of RELOADS[g.how ?? 'mag']) assert(HAND_NAMES.includes(n), `${k}: no sound ${n}`);
     assert(['hush', 'hushBig', 'step_water'].every(n => HAND_NAMES.includes(n)));
-    if (g.rocket) continue;
+    if (g.rocket || g.melee) continue;
     assert(SHOT_NAMES.includes(k), k + ' has a shot');
     for (const far of [false, true]) { const peak = loud(shot(k, far)); assert(peak > 0.3 && peak < 1, `${k} peaks at ${peak}`); }
   }
 }
 
+{ // Deadzone sniper mode: every gun on anyone, on the ground, for sale or dropped is a sniper rifle
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'sniper', Q, ui }), { GUNS } = await import('./js/drop/guns.js'), sniper = g => !g || GUNS[g].cls === 'sniper' || GUNS[g].melee;
+  for (let f = 0; f < 30 * 240; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
+  assert(G.agents.every(a => a.guns.every(sniper)), 'a bot holds something else');
+  assert(G.items.some(i => i.kind === 'gun') && G.items.every(i => i.kind !== 'gun' || sniper(i.gun)), 'loot');
+  assert(G.wares().every(([id]) => !GUNS[id] || sniper(id)) && !G.ship && G.buy('rifle') === '', 'station');
+  assert(G.agents.filter(a => a.state === 'dead' || a.state === 'out').length > 10, 'bots still fight');
+  G.dispose();
+}
+
+{ // Deadzone night: day turns to night and back, goggles lie indoors, are picked up, switched and left behind
+  const { darkAt, indoor } = await import('./js/drop/night.js');
+  assert.deepEqual([0, 150, 180, 210, 450, 480, 510, 600, 780].map(darkAt), [0, 0, 0.5, 1, 1, 0.5, 0, 0, 0.5]);
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = G.me, found = G.items.filter(i => i.kind === 'goggle');
+  assert(found.length >= 4 && found.every(i => indoor(w, { x: i.pos.x - 0.6, y: i.base - 0.12, z: i.pos.z - 0.6 })) && new Set(found.map(i => i.gk)).size === 2, `${found.length} goggles indoors`);
+  const press = () => { pc.goggles = true; G.tick(1 / 30, pc); pc.goggles = false; return me.vision; };
+  assert.equal(press(), null, 'nothing to switch on yet');
+  const it = found[0]; Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; me.s.pos.set(it.pos.x, it.base - 0.12, it.pos.z); me.p.grounded = true;
+  for (let f = 0; f < 10; f++) G.tick(1 / 30, pc);
+  assert(me.gear[it.gk] && !G.items.includes(it), 'walked over: taken');
+  assert.deepEqual([press(), press(), press()], [it.gk, null, it.gk]);
+  G.t = 300; G.tick(1 / 30, pc); assert.equal(G.dark, 1);
+  G.carried().find(e => e.kind === 'goggle').drop();
+  assert(!me.vision && !me.gear[it.gk] && G.items.some(i => i.kind === 'goggle' && i.gk === it.gk && i.from === me), 'put down');
+  G.dispose();
+}
+
+{ // Deadzone pans: no guns anywhere, a swing and a thrown brick hurt, what was thrown can be picked up, bots fight with them
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 }, feed = [];
+  const ui = new Proxy({}, { get: (_, k) => k === 'feed' ? e => feed.push(e) : () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const { GUNS } = await import('./js/drop/guns.js'), { NADES } = await import('./js/drop/game.js'), G = makeGame({ world: w, scene, fx, cam, mode: 'pan', Q, ui }), me = G.me, foe = G.agents[9], s = w.spawn;
+  const melee = g => !g || GUNS[g].melee;
+  assert(G.agents.every(a => a.guns.every(melee)) && G.items.every(i => i.kind !== 'gun' || melee(i.gun)) && !G.ship && !G.rides.length, 'guns or cars about');
+  assert(G.items.every(i => i.kind !== 'nade' || NADES[i.nk].thrown) && G.wares().every(([id]) => !['rifle', 'ammo', 'frag', 'strike'].includes(id)), 'grenades or ammo about');
+  const put = (a, z) => { a.s.pos.set(s.x, w.floor(s.x, z, w.height(s.x, z) + 1.5), z); Object.assign(a, { state: 'ground', armor: 0, hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
+  put(me, s.z); put(foe, s.z + 1.6); Object.assign(foe.bot, { react: 99, think: 99 }); foe.bot.goal.copy(foe.s.pos);
+  const tick = (n, set = {}) => { Object.assign(pc, set); for (let f = 0; f < n; f++) { G.tick(1 / 30, pc); Object.assign(pc, { nade: false, firePressed: false }); } };
+  tick(1, { fire: true }); pc.fire = false;
+  assert(me.s.act?.kind === 'swing' && foe.hp === 100, 'the swing takes a moment');
+  tick(20); assert(foe.hp < 60, `the skillet hurts: ${foe.hp}`);
+  put(foe, s.z + 8); const hp = 100;
+  me.nk = 'brick'; pc.aimD.set(0, -0.06, 1).normalize(); let low = 100; for (let f = 0; f < 46; f++) { put(foe, s.z + 8); tick(1, { nade: !f }); low = Math.min(low, foe.hp); }
+  assert(me.nades.brick === 0 && low <= 50, `the brick hits: ${low}`);
+  assert(foe.nades.brick > 1 || G.items.some(i => i.kind === 'nade' && i.nk === 'brick' && i.life !== undefined), 'the brick lies there, or was picked up');
+  G.dispose();
+  const H = makeGame({ world: w, scene, fx, cam, mode: 'pan', Q, ui }); feed.length = 0;
+  for (let f = 0; f < 30 * 240; f++) { cam.position.copy(H.watch().s.pos); H.tick(1 / 30, pc); }
+  assert(feed.filter(e => !e.down).length > 10, `pans: ${feed.length} fell`);
+  H.dispose();
+}
+
+{ // Deadzone close weapons: found lying about, held beside the guns, swung with their own key, each with its own reach
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const { GUNS } = await import('./js/drop/guns.js'), { BLADES, meleeSound } = await import('./js/drop/melee.js');
+  for (const k of ['clang', 'chop', 'thunk', 'stab', 'whoosh']) { const peak = meleeSound(k, 22050).reduce((m, v) => Math.max(m, Math.abs(v)), 0); assert(peak > 0.2 && peak <= 0.96, `${k} ${peak}`); }
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = G.me, foe = G.agents[9], s = w.spawn;
+  assert(BLADES.every(k => G.items.some(i => i.gun === k)), 'each kind lies somewhere');
+  const put = (a, z) => { a.s.pos.set(s.x, w.floor(s.x, z, w.height(s.x, z) + 1.5), z); Object.assign(a, { state: 'ground', armor: 0, hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
+  const blow = (z, blade) => { // the lowest the target gets from one blow at that distance
+    put(me, s.z); me.blade = blade; me.cool = 0; let low = 100;
+    for (let f = 0; f < 40; f++) { put(foe, s.z + z); pc.melee = !f; G.tick(1 / 30, pc); low = Math.min(low, foe.hp); }
+    return low;
+  };
+  Object.assign(foe.bot, { react: 99, think: 99 });
+  assert.equal(blow(1.5, null), 100, 'bare hands: nothing');
+  assert.equal(blow(2.6, 'knife'), 100, 'the knife is short');
+  assert(blow(2.6, 'cleaver') <= 0, 'the cleaver reaches and fells');
+  assert(me.guns[0] === 'pistol' && me.s.gun.kind === 'pistol', 'the gun comes back');
+  G.dispose();
+}
+
+{ // Deadzone zombies: rounds grow, they come and hurt, bullets, blades and blasts fell them, the squad fights, all drawn in five calls
+  const { roundOf, LAST } = await import('./js/drop/zombies.js'), sum = n => Object.values(roundOf(n)).reduce((a, b) => a + b);
+  for (let n = 2; n <= LAST; n++) assert(sum(n) > sum(n - 1) && roundOf(n).walker > 0, `round ${n}`);
+  assert(roundOf(1).brute === 0 && roundOf(3).brute === 1 && roundOf(5).giant === 1 && roundOf(10).giant === 2);
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60, ratio: 1, horde: 28 };
+  let ended = null;
+  const ui = new Proxy({}, { get: (_, k) => k === 'end' ? r => { ended = r; } : () => {} }), pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, plate: false, med: false, use: false, usePressed: false, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const before = scene.children.length, G = makeGame({ world: w, scene, fx, cam, mode: 'zombie', Q, ui }), me = G.me, H = G.horde;
+  assert(G.agents.length === 4 && G.agents.every(a => a.team === me.team && a.state === 'ground') && !G.ship && !G.rides.length && !G.plane);
+  assert(G.wares().some(([id]) => id === 'rifle') && !G.wares().some(([id]) => id === 'uav'));
+  const tick = n => { for (let f = 0; f < n; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); } };
+  tick(30 * 11); assert(H.round === 1 && H.list.length > 0, 'round 1');
+  let most = 0;
+  for (let f = 0; f < 30 * 150 && H.round < 3 && !G.over; f++) { me.hp = 100; tick(1); most = Math.max(most, H.list.length); }
+  assert(H.round >= 2 && me.cash > 500, `the squad clears round 1: round ${H.round}, ${H.left()} left`);
+  H.queue.length = 0; H.list.length = 0; H.phase = 'break'; H.t = 1e9;
+  const z = H.add('brute', me.s.pos.clone().add(new THREE.Vector3(0, 0, 1.3))), hp = z.hp;
+  me.hp = 100; me.armor = 0; me.blade = 'cleaver'; me.cool = 0; me.s.act = null; me.yaw = pc.yaw = 0;
+  for (const a of G.agents.slice(1)) a.state = 'out';
+  pc.melee = true; tick(1); pc.melee = false; tick(80);
+  assert(z.hp < hp && me.hp < 100, `a blow each: ${z.hp} of ${hp}, you ${me.hp}`);
+  const o = z.s.pos.clone().add(new THREE.Vector3(0, 1.64 * 1.6, 10)), h = H.hit(o, new THREE.Vector3(0, 0, -1), 50);
+  assert(h?.z === z && h.head, 'a head shot lands');
+  G.explode(z.s.pos.clone().setY(z.s.pos.y + 1), { dmg: 2000, by: me });
+  assert(z.state === 'dead', 'a blast fells it');
+  tick(150); assert(!H.list.length, 'and it is cleared away');
+  { // upstairs in a house: it comes in by the door and up the stairs
+    const home = me.s.pos.clone(); let got = false;
+    Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; G.over = null; ended = null; // that blast took you with it
+    for (const to of w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5).slice(0, 6)) {
+      w.reset(); H.list.length = 0; me.hp = 100; me.armor = 0; me.s.pos.set(to.x, to.y, to.z);
+      const p = new THREE.Vector3(to.x, 0, to.z);
+      for (let k = 0; k < 40 && Math.abs(p.y - w.height(p.x, p.z)) > 0.1; k++) { p.x += 3; p.y = w.floor(p.x, p.z, w.height(p.x, p.z) + 0.2); }
+      H.add('brute', p);
+      for (let f = 0; f < 30 * 40 && me.hp === 100; f++) tick(1);
+      if ((got = me.hp < 100)) break;
+    }
+    assert(got, 'a zombie reaches you upstairs');
+    H.list.length = 0; me.s.pos.copy(home); w.reset();
+  }
+  me.armor = 0; me.hp = 1; H.add('walker', me.s.pos.clone().add(new THREE.Vector3(0, 0, 0.8))); tick(90);
+  assert(G.over?.zombie && !G.over.win && ended === G.over, 'all down: over');
+  G.dispose();
+  assert.equal(scene.children.length >= before, true);
+  assert(H.meshes.every(m => !m.parent) && H.meshes.length === 5);
+}
+
 { // Deadzone ballistics: a bullet goes through a thin wall or a floor and not a thick one; a recoil pattern repeats
   const { GUNS, piercing, recoilOf } = await import('./js/drop/guns.js');
   assert(piercing(GUNS.rifle, 0.22) > 0.3 && piercing(GUNS.rifle, 0.12) > piercing(GUNS.rifle, 0.22) && !piercing(GUNS.rifle, 0.7) && !piercing(GUNS.shotgun, 0.22), 'what stops a bullet');
-  assert(Object.values(GUNS).every(g => g.rocket || g.speed > 300), 'every gun has a muzzle speed');
+  assert(Object.values(GUNS).every(g => g.rocket || g.melee || g.speed > 300), 'every gun has a muzzle speed');
   assert.deepEqual(recoilOf('rifle', 3), recoilOf('rifle', 3)); assert(recoilOf('rifle', 9)[0] > recoilOf('rifle', 0)[0] && recoilOf('rifle', 4)[1] !== recoilOf('rifle', 12)[1]);
 }
 

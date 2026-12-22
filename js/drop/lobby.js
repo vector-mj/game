@@ -9,6 +9,9 @@ export const MODE_LIST = [ // one line for each button; id is a key of MODES in 
   { id: 'duo', name: 'Duo', text: 'You and a partner against 49 pairs' },
   { id: 'squad', name: 'Squad', text: 'Four together, 25 squads in all' },
   { id: 'war', name: 'War', text: '50 blue against 50 red, first side to 100 kills' },
+  { id: 'sniper', name: 'Sniper', text: 'Solo, and every gun is a sniper rifle' },
+  { id: 'pan', name: 'Pans', text: 'No guns: swing and throw pans, rocks and bricks' },
+  { id: 'zombie', name: 'Zombies', text: 'Four of you against ten growing rounds' },
 ];
 
 // a round walk on dry, level, open ground near a town; big enough that the turn is hardly seen

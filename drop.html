@@ -49,6 +49,11 @@ canvas { display: block; }
 #ammo { display: block; font: 700 34px/1 system-ui, sans-serif; }
 #ammo small { font-size: 16px; opacity: .7; }
 #gun2, #nade { font-size: 12px; opacity: .6; }
+#vision { position: fixed; inset: 0; pointer-events: none; }
+#vision.nv { background: repeating-linear-gradient(rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .9) 100%); }
+#vision.heat { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .85) 100%); }
+#melee { right: 96px; bottom: 216px; width: 52px; height: 52px; }
+#goggles { right: 238px; bottom: 56px; width: 50px; height: 50px; font-size: 10px; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 24px/1.2 system-ui, sans-serif; pointer-events: none; }
 #lock { position: fixed; width: 46px; height: 46px; margin: -25px 0 0 -25px; border: 2px dashed #ffd84a; pointer-events: none; font: 700 10px system-ui; color: #ffd84a; text-align: center; line-height: 110px; } #lock.ok { border: 2px solid #ff4b3a; color: #ff4b3a; }
@@ -102,7 +107,8 @@ body.touch #ammo { font-size: 24px; }
 #bagbox button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; background: rgba(0, 0, 0, .38); }
 #bagbox button:hover, #bagbox button:active { border-color: #c9a24a; background: rgba(201, 162, 74, .2); }
 #bagbox .t1 { --c: #a9aca6; } #bagbox .t2 { --c: #63c57a; } #bagbox .t3 { --c: #58a6ff; } #bagbox .t4 { --c: #b783ff; } #bagbox .t5 { --c: #f0b43c; }
-.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; }
+.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; } .k-goggle { --c: #7fe08a; }
+#bagbox .slot.blade { min-height: 56px; } #bagbox .slot.blade img.gun { height: 30px; }
 #bagbox img.item { width: 100%; height: 46px; object-fit: contain; pointer-events: none; } #bagbox img.gun { width: 100%; height: 36px; object-fit: contain; pointer-events: none; filter: brightness(1.45) drop-shadow(0 0 2px rgba(255, 255, 255, .35)); }
 #nearby, #carried { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; align-content: start; } #carried { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #bagbox .card { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 72px; box-sizing: border-box; padding: 4px 3px 7px; border: 1px solid rgba(255, 255, 255, .14); border-bottom: 3px solid var(--c); border-radius: 6px; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%) rgba(0, 0, 0, .42); text-align: center; }
@@ -143,13 +149,14 @@ body.editing #hud > :not(.pad) { display: none !important; }
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="vision" hidden></div>
 <div id="fps" class="shade"></div>
 <div id="turn" class="shade">Turn your phone sideways to play</div>
 <div id="hud" hidden>
   <div id="gas" hidden></div><div id="hurt"></div><div id="scope" hidden></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="marker"></div><div id="dirs"><i></i><i></i><i></i><i></i></div>
   <canvas id="map"></canvas>
-  <div id="info" class="shade"><div id="alive"></div><div id="zone"></div></div>
+  <div id="info" class="shade"><div id="alive"></div><div id="zone"></div><div id="sky"></div></div>
   <div id="flash"></div><div id="feed" class="shade"></div>
   <div id="vitals" class="shade"><div id="armor"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
@@ -159,7 +166,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
     <button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
-    <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="melee" hidden>MELEE</button><button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>
   <section><h3>Around you</h3><div id="nearby"></div></section>
