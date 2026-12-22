@@ -43,7 +43,7 @@
   #side { gap: 5px; padding-top: 6px; padding-bottom: 4px; }
   #side h1 { font-size: 26px; } #side .tagline { display: none; }
   #modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  #modes button { padding: 8px 6px; } #modes button b { font-size: 14px; } #modes button span { display: none; }
+  #modes button { padding: 6px; } #modes button b { font-size: 14px; } #modes button span { display: none; }
   #modetext { display: block; }
   #play { padding: 7px; font-size: 19px; }
   #tabs { flex-direction: row; flex-wrap: wrap; } #tabs button { flex: 1; padding: 7px 4px; font-size: 11px; text-align: center; letter-spacing: .04em; }
