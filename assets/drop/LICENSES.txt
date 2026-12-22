@@ -1,0 +1,5 @@
+surfaces.webp: 16 ground and wall photos from Poly Haven, resized to 512 px, colours evened out and stacked in one strip.
+Licence: CC0 (public domain), https://polyhaven.com/license
+Source of each: https://polyhaven.com/a/<name>
+From top to bottom: plastered_wall_04, red_brick_03, clay_roof_tiles_02, corrugated_iron, wood_planks, concrete_wall_008,
+leafy_grass, forrest_ground_01, rock_face, coast_sand_01, asphalt_02, concrete_pavement, pine_bark, dry_ground_rocks, rocky_trail, mossy_rock

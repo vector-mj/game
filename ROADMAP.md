@@ -26,6 +26,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: grenades are aimed first: a line in the air shows where it goes, then throw or cancel.
 - Done: the bag (Tab or BAG): what is in reach and what you carry. Take one thing at a time out of a box, drop guns and supplies for others, turn auto pickup off.
 - Done: deep water is swum in, gun away. The zone is blue and closes more slowly.
+- Done: better scenery: textured buildings and ground, fuller trees, boulders, clouds, water with foam, warm haze (`look.js`; not yet tried on a real phone).
 - Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built

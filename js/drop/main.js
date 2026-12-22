@@ -1,6 +1,7 @@
 // Deadzone: a light 3D shooter. Pick a mode, jump from the plane, find gear, fight, and be the last one standing.
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
+import { makeSky, SUN, HORIZON } from './look.js';
 import { GUNS } from './soldier.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
@@ -18,21 +19,19 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q.aa, p
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(), HORIZON = new THREE.Color(0xc3d5df), TOP = new THREE.Color(0x5a8cc2);
+renderer.toneMappingExposure = 1.08;
+const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON, Q.view * 0.35, Q.view);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, Q.view + 200);
-const skyGeo = new THREE.SphereGeometry(1, 24, 12), sp = skyGeo.attributes.position, skyCol = [], col = new THREE.Color();
-for (let i = 0; i < sp.count; i++) { col.copy(HORIZON).lerp(TOP, clamp(sp.getY(i) / 0.6, 0, 1) ** 0.8); skyCol.push(col.r, col.g, col.b); }
-skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyCol, 3));
-const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+const sky = makeSky();
 sky.scale.setScalar(Q.view + 100); sky.renderOrder = -1;
-const sun = new THREE.DirectionalLight(0xfff0d8, 2.7), SUN = new THREE.Vector3(0.45, 0.8, 0.35).normalize(), sc = sun.shadow.camera;
+const sun = new THREE.DirectionalLight(0xffe4bc, 3.3), sc = sun.shadow.camera;
 sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 sc.left = sc.bottom = -Q.range; sc.right = sc.top = Q.range; sc.near = 1; sc.far = 450;
-scene.add(sky, sun, sun.target, new THREE.HemisphereLight(0xc9dcea, 0x6f6450, 1.7));
+scene.add(sky, sun, sun.target, new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6));
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
-const world = makeWorld(7, { grass: low ? 32 : 55 }), fx = makeFx(scene);
+const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene);
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;

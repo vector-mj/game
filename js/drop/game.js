@@ -110,7 +110,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       for (const a of agents) if (a.team === k) { a.bot.drop.set(sp.x + (rnd() - 0.5) * 20, 0, sp.z + (rnd() - 0.5) * 20); a.bot.jumpAt = along + rnd() * 15; }
     }
     G.zone = { x: 0, z: 0, r: 1250, stage: -1, t: 0, wall: new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 80, 1, true), zoneSkin()) };
-    G.zone.wall.renderOrder = 5; G.zone.wall.onBeforeRender = () => { G.zone.wall.material.uniforms.t.value = G.t; }; scene.add(G.zone.wall);
+    G.zone.wall.renderOrder = 5; { const skin = G.zone.wall.material; G.zone.wall.onBeforeRender = () => { skin.uniforms.t.value = G.t; }; } scene.add(G.zone.wall);
     nextStage();
   } else {
     let far = -1;
