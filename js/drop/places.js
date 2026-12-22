@@ -1,5 +1,6 @@
 // Buildings you can fight through, and the way in and up for those who do not know it.
 import { S } from './look.js';
+import * as A from './furnish.js';
 
 export const FLOOR = 3, SILL = 0.95, TOPW = 2.2; // a storey; a window's bottom and top above its floor
 const T = 0.22, RISE = 0.3, TREAD = 0.36, STAIR = 1.15, RUN = TREAD * FLOOR / RISE, FROM = 1.3; // walls; stairs, and how far in from the front they start
@@ -27,7 +28,7 @@ export function building(K, r, o) {
 
   box(-hw - 0.15, y - 0.8, -hd - 0.15, hw + 0.15, y, hd + 0.15, 0x8f897d, true, S.concrete);
   box(-hw + T, y, -hd + T, hw - T, y + 0.012, hd - T, 0x8a6a4a, false, S.planks);
-  const doors = [];
+  const doors = [], holes = [];
   for (let f = 0; f < floors; f++) {
     const y0 = y + f * FLOOR;
     for (let side = 0; side < 4; side++) {
@@ -37,6 +38,7 @@ export function building(K, r, o) {
       if (door && n < 2) for (const s of [-len / 2 + 1.2, len / 2 - 1.2]) if (s < -1.3 || s > 1.3) open.push([s - 0.5, s + 0.5, SILL, TOPW]);
       if (door) open.push([-0.65, 0.65, 0, TOPW]);
       open.sort((a, c) => a[0] - c[0]);
+      (holes[f] ??= [])[side] = open;
       // one band under the windows (cut by the door), one over them all, and the piers between
       let from = -len / 2, sill = -len / 2;
       along(side, -len / 2, len / 2, y0 + TOPW, y0 + FLOOR, 0, T, wall, true, surf);
@@ -52,12 +54,16 @@ export function building(K, r, o) {
         if (rich) along(side, s0 - 0.08, s1 + 0.08, y0 + low - 0.08, y0 + low, -0.1, T + 0.04, trim, false, S.planks); // sill
       }
       along(side, sill, len / 2, y0, y0 + SILL, 0, T, wall, true, surf);
+      for (let [s, k] = [-len / 2 + (side < 2 ? T : 0), 0]; k <= open.length; k++) { // skirting boards, broken at the doors
+        const gap = open[k], to = gap ? gap[0] : len / 2 - (side < 2 ? T : 0);
+        if (!gap || !gap[2]) { if (to > s) { const [u0, v0, u1, v1] = SIDES[side][1](s, to, T, T + 0.018), [x0, z0, x1, z1] = span(b, u0, v0, u1, v1); K.soft(x0, y0, z0, x1, y0 + 0.11, z1, 0x5e4a34, S.grain); } s = gap ? gap[1] : to; }
+      }
       along(side, from, len / 2, y0 + SILL, y0 + TOPW, 0, T, wall, true, surf);
     }
   }
   for (const side of doors) { // a leaf that shuts the way, and the same swung in
     const v = side ? hd - T / 2 : -hd + T / 2, to = side ? -1 : 1, paint = [0x5a3b2a, 0x2f4f5c, 0x6b2f28, 0x3f5438][Math.floor(r() * 4)];
-    const leaf = (u0, v0, u1, v1) => K.piece(...centre(u0, v0, u1, v1), y, 150, () => box(u0, y, v0, u1, y + TOPW - 0.02, v1, paint, true, S.planks));
+    const leaf = (u0, v0, u1, v1) => K.piece(...centre(u0, v0, u1, v1), y, 150, () => { box(u0, y, v0, u1, y + TOPW - 0.02, v1, paint, true, S.planks); const [x0, z0, x1, z1] = span(b, u0, v0, u1, v1); A.doorTrim(K, x0, y, z0, x1, y + TOPW - 0.02, z1, paint); });
     const at = out(b, 0, v);
     K.door(at[0], y, at[1], leaf(-0.65, v - 0.04, 0.65, v + 0.04), leaf(0.57, v + to * 0.12, 0.65, v + to * 1.38), r() < 0.35);
   }
@@ -69,7 +75,14 @@ export function building(K, r, o) {
     const c = stairSide(b, f - 1), a = c - STAIR / 2, e = c + STAIR / 2, v0 = -hd + T + FROM;
     if (c < 0) slab(e, -hd + T, hw - T, hd - T); else slab(-hw + T, -hd + T, a, hd - T);
     slab(a, -hd + T, e, v0); slab(a, v0 + RUN, e, hd - T);
-    for (let i = 0; i < FLOOR / RISE; i++) box(a, top - FLOOR, v0 + i * TREAD, e, top - FLOOR + (i + 1) * RISE, v0 + (i + 1) * TREAD, 0x9a8a6e, true, S.planks);
+    for (let i = 0; i < FLOOR / RISE; i++) {
+      box(a, top - FLOOR, v0 + i * TREAD, e, top - FLOOR + (i + 1) * RISE, v0 + (i + 1) * TREAD, 0x9a8a6e, true, S.planks);
+      const [x0, z0, x1, z1] = span(b, a, v0 + i * TREAD - 0.03, e, v0 + i * TREAD + 0.05), h = top - FLOOR + (i + 1) * RISE;
+      K.soft(x0, h - 0.045, z0, x1, h + 0.006, z1, 0x5e4a34, S.grain); // the nose of the tread
+    }
+    const wallU = c < 0 ? a + 0.07 : e - 0.07, rail = (h, v) => { const [x, z] = out(b, wallU, v); return [x, h, z]; };
+    K.strut(rail(top - FLOOR + 1.15, v0 + 0.1), rail(top + 0.9, v0 + RUN), 0.028, 0x4a3426, S.grain);
+    for (let k = 0; k < 4; k++) { const t = k / 3, h = top - FLOOR + 1.15 + t * (FLOOR - 0.25), v = v0 + 0.1 + t * (RUN - 0.1); K.strut(rail(h, v), [...((([x, z]) => [x, h - 0.06, z])(out(b, c < 0 ? a : e, v)))], 0.012, 0x44484c); }
   }
   const top = y + floors * FLOOR;
   if (flat) for (let side = 0; side < 4; side++) { // a low wall round the roof: over it or behind it
@@ -78,17 +91,7 @@ export function building(K, r, o) {
   } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); }
   if (rich) { const F = (s0, s1, y0, y1, d0, d1, color) => along(0, s0, s1, y0, y1, d0, d1, color, false, S.planks); F(-0.78, -0.65, y, y + TOPW, -0.07, 0, trim); F(0.65, 0.78, y, y + TOPW, -0.07, 0, trim); F(-1.05, 1.05, y + TOPW + 0.2, y + TOPW + 0.3, -0.7, 0, trim); }
 
-  if (b.furnish) for (let f = 0; f < floors; f++) { // things to hide behind, all of them wood that breaks
-    const y0 = y + f * FLOOR, k = r();
-    if (f === 0) {
-      thing(hw * 0.25, y0, hd * 0.1, hw * 0.25 + 1.5, y0 + 0.85, hd * 0.1 + 0.8, 0x8d6a44, S.planks, 70); // table
-      thing(hw - T - 0.5, y0, -hd + 0.9, hw - T, y0 + 1.8, -hd + 2.3, 0x6b4a30, S.planks, 90); // shelves
-    } else {
-      if (k < 0.7) { thing(-0.5, y0, hd - T - 2, 0.6, y0 + 0.55, hd - T, 0x6a7a8a, S.plain, 60); } // bed
-      thing(0.9, y0, hd - T - 0.5, 2.5, y0 + 1.1, hd - T, 0x7a5636, S.planks, 70); // cabinet: all against the back wall, the way between flights stays clear
-      if (k > 0.35 && b.flights < 2) thing(-0.8, y0, -0.4, 0.4, y0 + 0.8, 0.4, 0x8d6a44, S.planks, 60);
-    }
-  }
+  if (b.furnish) for (let f = 0; f < floors; f++) furnish(K, b, f, r(), holes[f]);
   if (b.loot) {
     const [gx, gz] = out(b, (r() - 0.5) * 2, hd * 0.55);
     K.spots.push({ x: gx, y, z: gz });
@@ -96,6 +99,81 @@ export function building(K, r, o) {
   }
   K.enter(b);
   return b;
+}
+
+// The things of one floor. Wall things go only where the wall is free: clear of the windows and doors (so they can
+// still be got through), of the flights and the way round them, and of the middle of the room.
+function furnish(K, b, f, k, holes) {
+  const { w, d, floors, use = 'home' } = b, hw = w / 2, hd = d / 2, y = b.y + f * FLOOR, taken = [];
+  const keep = (u0, v0, u1, v1) => taken.push([u0, v0, u1, v1]);
+  // a rectangle against a side: s along it, this wide, this far into the room
+  const rect = (side, s, wide, deep) => side === 0 ? [s - wide / 2, -hd + T, s + wide / 2, -hd + T + deep] : side === 1 ? [s - wide / 2, hd - T - deep, s + wide / 2, hd - T]
+    : side === 2 ? [-hw + T, s - wide / 2, -hw + T + deep, s + wide / 2] : [hw - T - deep, s - wide / 2, hw - T, s + wide / 2];
+  const windows = holes.flatMap((list, side) => list.map(([s0, s1, low]) => rect(side, (s0 + s1) / 2, s1 - s0 + (low ? 0.1 : 0.7), low ? 0.85 : 1.6)));
+  const free = q => !taken.some(t => q[0] < t[2] && q[2] > t[0] && q[1] < t[3] && q[3] > t[1]);
+  for (const flight of [f - 1, f]) if (flight >= 0 && flight < b.flights) {
+    const c = stairSide(b, flight), e = -hd + T + FROM + RUN + 1.5;
+    keep(c < 0 ? -hw : c - 1.8, -hd, c < 0 ? c + 1.8 : hw, e);
+    if (f) keep(-hw, e - 1.3, hw, e);
+  }
+  keep(-1.4, -hd, 1.4, hd - T - 0.9); // where one comes in, and where loot lies
+  // stands it against the first of these sides with room, and returns where: [side, s]
+  const put = (sides, wide, deep, fn, tall = true) => {
+    for (const side of sides) {
+      const len = side < 2 ? w - 2 * T : d - 2 * T, n = Math.floor((len - wide) / 0.15), back = k * 7 % 1 < 0.5;
+      for (let i = 0; i <= n; i++) {
+        const s = (back ? n - i : i) * 0.15 - (len - wide) / 2, q = rect(side, s, wide, deep);
+        if (!free(q) || tall && windows.some(t => q[0] < t[2] && q[2] > t[0] && q[1] < t[3] && q[3] > t[1])) continue;
+        keep(...q);
+        const [u, v] = side === 0 ? [s, -hd + T] : side === 1 ? [s, hd - T] : side === 2 ? [-hw + T, s] : [hw - T, s];
+        fn(A.stand(K, b, y, u, v, [2, 0, 3, 1][side]));
+        return [side, s];
+      }
+    }
+  };
+  const stand = (u, v, face) => A.stand(K, b, y, u, v, face);
+  const hang = (sides, y0, wide, fn) => put(sides, wide, 0.06, fn);
+  if (use === 'home' && !f) {
+    keep(hw * 0.25 - 0.1, hd * 0.1 - 0.55, hw * 0.25 + 1.6, hd * 0.1 + 1.35); keep(hw - T - 0.5, -hd + 0.9, hw - T, -hd + 2.3);
+    A.table(stand(hw * 0.25 + 0.75, hd * 0.1 + 0.8, 0), 1.5, 0.8, 0.85);
+    A.chair(stand(hw * 0.25 + 1.05, hd * 0.1 + 1.3, 0)); A.chair(stand(hw * 0.25 + 0.95, hd * 0.1 - 0.5, 2));
+    A.shelving(stand(hw - T, -hd + 1.6, 1), 1.4, 1.8, 0.45);
+    put([1, 3, 2], 1.3, 0.62, T_ => A.counter(T_, 1.3)); put([1, 3, 2], 0.62, 0.62, A.stove); put([1, 3, 2], 0.68, 0.65, A.fridge);
+    put([2, 3, 1], 1.7, 0.82, A.sofa, false) ?? put([2, 3, 1], 1.1, 0.82, T_ => A.sofa(T_, 1.1), false);
+    put([3, 2, 0, 1], 0.55, 0.42, A.nightstand, false);
+    A.rug(stand(0, -0.9, 2), 2, 1.5);
+  } else if (use === 'home') {
+    if (k < 0.7) { A.bed(stand(0.05, hd - T, 0), 1.1, 2); keep(-0.5, hd - T - 2, 0.6, hd - T); put([1], 0.52, 0.45, A.nightstand, false); A.rug(stand(1.25, hd - T - 2.1, 2), 1.1, 1.4); }
+    A.cabinet(stand(1.7, hd - T, 0), 1.6, 1.1, 0.5); keep(0.9, hd - T - 0.5, 2.5, hd - T);
+    if (k > 0.35 && b.flights < 2) { A.table(stand(-0.2, 0.4, 0), 1.2, 0.8, 0.8, 60); A.chair(stand(-0.1, 0.9, 0)); }
+    if (f === 1) { put([3, 2, 1], 0.5, 0.75, A.toilet, false); put([3, 2, 1], 0.6, 0.48, T_ => A.basin(T_)); }
+    else put([3, 2, 1], 1.4, 0.45, T_ => A.shelving(T_, 1.4, 1.6));
+    put([2, 3], 0.9, 0.5, T_ => A.cabinet(T_, 0.9, 1.85, 0.5, 0x6b4a30, 90));
+  } else if (use === 'works') {
+    for (let n = 0; n < 3; n++) put([3, 2, 1], 2, 0.55, T_ => A.shelving(T_, 2, 2.2, 0.55, true, 160));
+    put([1, 2, 3, 0], 2.2, 0.75, T_ => A.workbench(T_, 2.2)); put([0, 1, 2, 3], 2, 0.75, T_ => A.workbench(T_, 2));
+    for (let n = 0; n < 5; n++) put([(n + 1) % 4, 1, 0], 0.72, 0.68, T_ => A.barrel(T_));
+    put([0, 1], 1.8, 0.45, T_ => A.lockers(T_, 1.8), false);
+  } else if (use === 'barracks') {
+    for (let n = 0; n < 4; n++) put([n % 2 ? 3 : 2, 1], 1, 2.02, T_ => A.bed(T_, 0.95, 2, 0x5b6444), false);
+    put([1, 2, 3], 1.8, 0.47, T_ => A.lockers(T_, 1.8, 0.45, 1.9, 0x646e50)); put([3, 2, 1], 1.35, 0.47, T_ => A.lockers(T_, 1.35, 0.45, 1.9, 0x646e50));
+    put([1, 2, 3, 0], 1.6, 0.5, T_ => A.cabinet(T_, 1.6, 0.9, 0.5, 0x5a6040));
+    put([0, 1], 0.72, 0.68, T_ => A.barrel(T_, 0, 0.33, 0x55603c), false);
+  } else { // an office
+    for (let n = 0; n < 2; n++) put([n ? 3 : 2, 1], 1.5, 0.75, T_ => A.desk(T_, 1.5, 0.75, 0.76));
+    put([1, 2, 3], 1.35, 0.47, T_ => A.lockers(T_, 1.35, 0.45, 1.5, 0x8a8e88)); put([1, 3, 2], 1.4, 0.45, T_ => A.shelving(T_, 1.4, 1.8));
+    put([2, 3, 1, 0], 1.1, 0.5, T_ => A.cabinet(T_, 1.1, 1.1, 0.5));
+    A.chair(stand(-1.9, -0.2, 3)); A.chair(stand(1.9, 0.4, 1));
+  }
+  // on the walls, over the floor and from the ceiling
+  hang([2, 3, 1], 1.5, 0.8, T_ => A.picture(T_, 0, 1.55, 0.7, 0.5));
+  if (use === 'home' && !f) hang([1, 2, 3], 2.3, 0.45, T_ => A.clock(T_, 0, 2.25));
+  else if (k > 0.4) hang([3, 1, 2], 1.5, 0.6, T_ => A.picture(T_, 0, 1.65, 0.45, 0.6));
+  for (let n = 0; n < (use === 'home' ? 2 : 3); n++) put([(Math.floor(k * 10) + n) % 4, 2, 1, 3], 0.9, 0.05, T_ => A.wear(T_, 0, 1.5));
+  const lamp = (u, v) => A.pendant(K, ...((([x, z]) => [x, y, z])(out(b, u, v))), FLOOR - 0.12, use !== 'home');
+  if (use === 'works') { lamp(-hw / 2, 0); lamp(hw / 2, 0); } else lamp(0, k * 1.6 - 0.8);
+  const [x0, z0, x1, z1] = span(b, -hw + T + 0.3, f && b.flights ? 0.6 : -hd + T + 0.3, hw - T - 0.3, hd - T - 0.3);
+  A.litter(K, x0, z0, x1, z1, y, Math.round(w * d / 9));
 }
 
 // where to walk next to get from p to goal, through the doors and up the stairs of the buildings between
@@ -293,7 +371,7 @@ export const LOTS = {
   },
   factory(K, r, x, z, y, turn) {
     const k = r();
-    if (k < 0.45) building(K, r, { x, z, y, turn, floors: 2, w: 15 + r() * 4, d: 16 + r() * 4, wall: r() < 0.5 ? 0x8f9a98 : 0xa4553c, surf: r() < 0.5 ? S.metal : S.brick, trim: 0x4a4f52, roof: 'flat', back: true });
+    if (k < 0.45) building(K, r, { x, z, y, turn, floors: 2, w: 15 + r() * 4, d: 16 + r() * 4, wall: r() < 0.5 ? 0x8f9a98 : 0xa4553c, surf: r() < 0.5 ? S.metal : S.brick, trim: 0x4a4f52, roof: 'flat', back: true, use: 'works' });
     else if (k < 0.62) K.shed(r, x, z, 16, 18, y);
     else if (k < 0.82) { // tanks, a pipe between them and a chimney
       for (const a of [-6, 2]) { K.block(x + a, y - 0.5, z - 3, x + a + 5, y + 5, z + 2, 0x7d868a, true, S.metal); K.block(x + a - 0.1, y + 5, z - 3.1, x + a + 5.1, y + 5.25, z + 2.1, 0x54585a, true, S.metal); }
@@ -303,7 +381,7 @@ export const LOTS = {
   },
   base(K, r, x, z, y, turn) {
     const k = r(), g = y - 0.3;
-    if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true });
+    if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true, use: 'barracks' });
     else if (k < 0.58) building(K, r, { x, z, y, turn, floors: 2, w: 6, d: 7, wall: 0x6f7560, surf: S.metal, trim: 0x3a3c3e, roof: 'flat', furnish: false }); // a watch tower
     else if (k < 0.85) {
       for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) sandbags(K, x + a, z + b, g, c);
@@ -329,6 +407,6 @@ export function harbour(K, r, site) {
     box(u - 0.04, y + 6, -17, u + 0.04, y + 12.6, -16.9, 0x2a2a2a, false, S.metal);
   }
   { const [x, z] = at(-34, 44); K.shed(r, x, z, 18, 18, y); }
-  { const [x, z] = at(32, 42); building(K, r, { x, z, y: y + 0.3, turn: site.turn, floors: 3, w: 10, d: 10, wall: 0xaab4ae, surf: S.plaster, roof: 'flat', back: true }); }
+  { const [x, z] = at(32, 42); building(K, r, { x, z, y: y + 0.3, turn: site.turn, floors: 3, w: 10, d: 10, wall: 0xaab4ae, surf: S.plaster, roof: 'flat', back: true, use: 'office' }); }
   for (const [u, v] of [[-32, 17], [0, 30], [8, 52], [34, 16]]) K.containers(r, ...at(u, v), y);
 }

@@ -1,6 +1,7 @@
 // The landmarks away from the towns: a school, a prison and radio towers, and where each one stands.
 import { S } from './look.js';
 import { out, into, span, FLOOR, SILL, TOPW } from './places.js';
+import * as A from './furnish.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -166,10 +167,16 @@ function wall(F, G, r, along, c, s0, s1, h0, h1, opens, color, surf = S.plaster,
     G.link(pt(m, h0, -0.75), pt(m, h0, 0.75));
     if (kind !== 'door') continue;
     const paint = PAINT[Math.floor(r() * PAINT.length)], leaf = fn => F.piece(...pt(m, h0, 0), 150, fn);
+    const trimmed = (a0, a1, d0, d1) => () => {
+      seg(a0, a1, h0, h0 + high - 0.02, d0, d1, paint, true, S.planks);
+      const p = F.point(...pt(a0, h0, d0)), q = F.point(...pt(a1, h0, d1));
+      A.doorTrim(F.K, Math.min(p[0], q[0]), p[1], Math.min(p[2], q[2]), Math.max(p[0], q[0]), p[1] + high - 0.02, Math.max(p[2], q[2]), paint);
+    };
+    const swung = [swing * (t / 2 + 0.02), swing * (t / 2 + wide - 0.06)].sort((p, q) => p - q);
     const [x, y, z] = F.point(...pt(m, h0, 0));
     F.K.door(x, y, z,
-      leaf(() => seg(a, b, h0, h0 + high - 0.02, -0.04, 0.04, paint, true, S.planks)),
-      leaf(() => seg(b - 0.08, b, h0, h0 + high - 0.02, Math.min(swing * (t / 2 + 0.02), swing * (t / 2 + wide - 0.06)), Math.max(swing * (t / 2 + 0.02), swing * (t / 2 + wide - 0.06)), paint, true, S.planks)), r() < 0.35);
+      leaf(trimmed(a, b, -0.04, 0.04)),
+      leaf(trimmed(b - 0.08, b, ...swung)), r() < 0.35);
     if (F.rich) { seg(a - 0.09, a, h0, h0 + high, -t / 2 - 0.02, t / 2 + 0.02, TRIM, false, S.planks); seg(b, b + 0.09, h0, h0 + high, -t / 2 - 0.02, t / 2 + 0.02, TRIM, false, S.planks); }
   }
   run(from, s1, h0, h1);
@@ -187,6 +194,8 @@ function rail(F, u0, v0, u1, v1, h, color = IRON) {
   const flat = u1 - u0 > v1 - v0, long = flat ? u1 - u0 : v1 - v0, n = Math.max(1, Math.ceil(long / 1.3));
   for (const r of [0.55, 1.05]) F.box(u0 - 0.03, h + r - 0.05, v0 - 0.03, u1 + 0.03, h + r, v1 + 0.03, color, true, S.metal);
   for (let k = 0; k <= n; k++) { const u = u0 + (u1 - u0) * k / n, v = v0 + (v1 - v0) * k / n; F.box(u - 0.03, h, v - 0.03, u + 0.03, h + 1.05, v + 0.03, color, true, S.metal); }
+  if (!F.rich) return;
+  for (let s = 0.13; s < long - 0.1; s += 0.26) F.strut([u0 + (u1 - u0) * s / long, h, v0 + (v1 - v0) * s / long], [u0 + (u1 - u0) * s / long, h + 0.52, v0 + (v1 - v0) * s / long], 0.01, color);
 }
 const slab = (F, u0, v0, u1, v1, h, color = 0x8a8478, surf = S.concrete) => F.box(u0, h - 0.12, v0, u1, h, v1, color, true, surf);
 
@@ -207,34 +216,36 @@ function stairs(F, G, u0, u1, v0, v1, flights, floor = 0x8a8478) {
     }
     if (f === flights) continue;
     const [a, b] = lane(f % 2), back = f % 2;
-    for (let i = 0; i < FLOOR / RISE; i++) F.box(a, h, back ? vb - (i + 1) * TREAD : va + i * TREAD, b, h + (i + 1) * RISE, back ? vb - i * TREAD : va + (i + 1) * TREAD, 0x9a948a, true, S.concrete);
+    for (let i = 0; i < FLOOR / RISE; i++) {
+      F.box(a, h, back ? vb - (i + 1) * TREAD : va + i * TREAD, b, h + (i + 1) * RISE, back ? vb - i * TREAD : va + (i + 1) * TREAD, 0x9a948a, true, S.concrete);
+      const nose = back ? vb - i * TREAD : va + i * TREAD, [x0, z0, x1, z1] = span(F.s, a, nose - 0.04, b, nose + 0.04), y = F.s.y + h + (i + 1) * RISE;
+      F.K.soft(x0, y - 0.04, z0, x1, y + 0.006, z1, 0x3c3e40, S.enamel);
+    }
+    const wu = f % 2 ? b - 0.08 : a + 0.08, lo = back ? vb : va, hi = back ? va : vb;
+    F.strut([wu, h + 1.15, lo], [wu, h + FLOOR + 0.9, hi], 0.028, IRON);
     G.link([(a + b) / 2, h, back ? vb + 0.5 : va - 0.5], [(a + b) / 2, h + FLOOR, back ? va - 0.5 : vb + 0.5]);
   }
 }
 
-// ---------- furniture, all of it cover; the wood breaks ----------
-const WOOD = 0x8d6a44, DARKWOOD = 0x6b4a30;
-function desk(F, u, v, h, w = 0.9, d = 0.6, tall = 0.75) {
-  F.piece(u, h, v, 45, () => {
-    F.box(u - w / 2, h + tall - 0.05, v - d / 2, u + w / 2, h + tall, v + d / 2, WOOD, true, S.planks);
-    for (const k of [-1, 1]) F.box(u + k * (w / 2 - 0.05) - 0.02, h, v - d / 2 + 0.05, u + k * (w / 2 - 0.05) + 0.02, h + tall - 0.05, v + d / 2 - 0.05, DARKWOOD, true, S.planks);
-  });
+// ---------- furniture, all of it cover; the wood breaks (furnish.js has the things) ----------
+const WOOD = 0x8d6a44;
+const stand = (F, u, v, h, face) => A.stand(F.K, F.s, F.s.y + h, u, v, face);
+function desk(F, u, v, h, w = 0.9, d = 0.6, tall = 0.75) { A.desk(stand(F, u, v + d / 2, h, 0), w, d, tall); }
+// a chair at (u, v); face: where its back is
+const seat = (F, u, v, h, face = 3) => A.chair(stand(F, u - (face === 3 ? 0.21 : face === 1 ? -0.21 : 0), v - (face === 2 ? 0.21 : face === 0 ? -0.21 : 0), h, face), 0, 0, 0x8a7a5a);
+// open shelves in a box, their fronts away from the side given by face; no face: a stack read from both sides
+function shelves(F, u0, v0, u1, v1, h, face) {
+  const um = (u0 + u1) / 2, vm = (v0 + v1) / 2, n = Math.ceil((v1 - v0) / 2.2), w = (v1 - v0) / n;
+  for (let k = 0; k < n; k++) {
+    const v = v0 + (k + 0.5) * w;
+    if (face === 1) A.shelving(stand(F, u1, v, h, 1), w, 1.9, u1 - u0, false, 110);
+    else { A.shelving(stand(F, um, v, h, 1), w, 1.9, (u1 - u0) / 2, false, 110); A.shelving(stand(F, um, v, h, 3), w, 1.9, (u1 - u0) / 2, false, 110); }
+  }
 }
-const seat = (F, u, v, h) => F.piece(u, h, v, 25, () => {
-  F.box(u - 0.2, h + 0.38, v - 0.2, u + 0.2, h + 0.44, v + 0.2, 0x3f5a6a, true, S.plain);
-  F.box(u - 0.2, h + 0.44, v - 0.2, u - 0.15, h + 0.85, v + 0.2, 0x3f5a6a, true, S.plain);
-  if (F.rich) for (const [a, b] of [[-0.18, -0.18], [0.14, -0.18], [-0.18, 0.14], [0.14, 0.14]]) F.box(u + a, h, v + b, u + a + 0.04, h + 0.38, v + b + 0.04, IRON, false, S.metal);
-});
-function shelves(F, u0, v0, u1, v1, h) {
-  F.piece((u0 + u1) / 2, h, (v0 + v1) / 2, 110, () => {
-    F.box(u0, h, v0, u1, h + 1.9, v1, DARKWOOD, true, S.planks);
-    if (F.rich) for (const [k, c] of [0x8a3a30, 0x2f5a7a, 0x4b6a38].entries()) F.box(u0 - 0.02, h + 0.25 + k * 0.55, v0 - 0.02, u1 + 0.02, h + 0.6 + k * 0.55, v1 + 0.02, c, false, S.plain);
-  });
-}
-function lockers(F, u0, u1, v0, v1, h) {
-  F.box(u0, h, v0, u1, h + 1.9, v1, 0x5f7480, true, S.metal);
-  if (F.rich) for (let u = u0 + 0.45; u < u1; u += 0.45) F.box(u - 0.012, h + 0.08, v0 - 0.012, u + 0.012, h + 1.84, v1 + 0.012, 0x2f3a40, false, S.metal);
-}
+function lockers(F, u0, u1, v0, v1, h, face = 0) { A.lockers(stand(F, (u0 + u1) / 2, face ? v0 : v1, h, face), u1 - u0, v1 - v0, 1.9, 0x5f7480); }
+// a strip lamp under the ceiling, and litter over a floor
+const lamp = (F, u, v, h, tall = FLOOR - 0.12) => A.pendant(F.K, ...F.point(u, h, v), tall, true);
+function litter(F, u0, v0, u1, v1, h, n) { const [x0, z0, x1, z1] = span(F.s, u0, v0, u1, v1); A.litter(F.K, x0, z0, x1, z1, F.s.y + h, n); }
 
 // ---------- a school: three floors of rooms off a long corridor, two stair wells, a gym and the roof ----------
 function school(K, s0_, r) {
@@ -267,23 +278,43 @@ function school(K, s0_, r) {
     for (const [u, c] of [[-10, 0x2f4f3a], [8.6, 0x7a4a2a]]) if (F.rich) { box(u, h + 1.1, -C + 0.1, u + 1.8, h + 2.1, -C + 0.14, c, false, S.plain); for (let k = 0; k < 4; k++) box(u + 0.15 + k * 0.42, h + 1.3 + (k % 2) * 0.25, -C + 0.14, u + 0.45 + k * 0.42, h + 1.7 + (k % 2) * 0.25, -C + 0.15, 0xe8e2cc, false, S.plain); } // notice boards
     // lockers down the corridor, clear of the doors
     for (let k = 1; k < 5; k++) { lockers(F, BACK[k] + 2.4, BACK[k] + 6, C - 0.55, C - 0.1, h); }
-    for (const a of [-13, 4]) lockers(F, a + 2.6, a + 6.2, -C + 0.1, -C + 0.55, h);
+    for (const a of [-13, 4]) lockers(F, a + 2.6, a + 6.2, -C + 0.1, -C + 0.55, h, 2);
+    for (let u = -18; u <= 18; u += 7.2) lamp(F, u, 0, h);
+    litter(F, -W + 1, -C + 0.7, W - 1, C - 0.7, h, 40);
   }
   // the rooms: the corner ones are the library and the staff room, the rest teach
   const classroom = (a, b, side, h) => { // side -1: in front of the corridor, +1: behind it
     const v0 = side < 0 ? -D + 0.3 : C + 0.2;
     box(b - 0.14, h + 0.9, v0 + 1.6, b - 0.1, h + 2.2, v0 + 6, 0x24423a, false, S.plain); // the board
     box(b - 0.18, h + 0.85, v0 + 1.6, b - 0.1, h + 0.9, v0 + 6, TRIM, false, S.planks);
-    desk(F, b - 1.4, v0 + 3.8, h, 0.7, 1.4, 0.8);
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const u = a + 2.6 + i * 1.5, v = v0 + 1.3 + j * 2.4; desk(F, u, v, h, 0.6, 0.9, 0.72); seat(F, u - 0.55, v, h); }
+    A.desk(stand(F, b - 1.75, v0 + 3.8, h, 3), 1.4, 0.7, 0.8); seat(F, b - 0.6, v0 + 3.8, h, 1);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const u = a + 2.6 + i * 1.5, v = v0 + 1.3 + j * 2.4; A.desk(stand(F, u + 0.3, v, h, 1), 0.9, 0.6, 0.72); seat(F, u - 0.55, v, h); }
+    for (let row = 0; F.rich && row < 5; row++) for (let at = v0 + 1.9, k = 0; at < v0 + 4.6 + (row * 7 % 3) * 0.3; k++) { // chalk, a line of words at a time
+      const long = 0.07 + ((row * 13 + k * 7 + h) % 5) * 0.045;
+      box(b - 0.147, h + 1.98 - row * 0.19, at, b - 0.14, h + 2.01 - row * 0.19, at + long, 0xc4ccc4, false, S.plain); at += long + 0.07;
+    }
+    A.clock(stand(F, b - 0.1, v0 + 6.6, h, 1), 0, 2.45);
+    A.picture(stand(F, b - 0.1, v0 + 7.4, h, 1), 0, 1.55, 0.8, 0.6);
+    for (const u of [a + 3, b - 3]) lamp(F, u, v0 + 3.8, h);
+    litter(F, a + 0.5, v0 + 0.3, b - 0.5, v0 + 8, h, 16);
   };
-  const library = (a, h) => { for (let k = 0; k < 3; k++) shelves(F, a + 2.4 + k * 2.2, -D + 1.4, a + 2.9 + k * 2.2, -4.2, h); desk(F, a + 5, -2.8, h, 2.2, 0.8); };
-  const staff = (a, h) => { for (const [u, v] of [[3, -6.5], [6, -6.5], [4.5, -4]]) { desk(F, a + u, v, h, 1.6, 0.9); seat(F, a + u, v - 0.8, h); } shelves(F, a + 8.3, -8.5, a + 8.8, -4.5, h); };
+  const library = (a, h) => {
+    for (let k = 0; k < 3; k++) shelves(F, a + 2.4 + k * 2.2, -D + 1.4, a + 2.9 + k * 2.2, -4.2, h);
+    A.table(stand(F, a + 5, -2.4, h, 0), 2.2, 0.8, 0.75, 45); seat(F, a + 4.4, -3.4, h, 2); seat(F, a + 5.6, -3.4, h, 2);
+    for (const u of [a + 2.6, a + 6.6]) lamp(F, u, -5.5, h); litter(F, a + 0.5, -D + 0.6, a + 8.4, -C - 0.4, h, 24);
+  };
+  const staff = (a, h) => {
+    for (const [u, v] of [[3, -6.5], [6, -6.5], [4.5, -4]]) { desk(F, a + u, v, h, 1.6, 0.9); seat(F, a + u, v - 0.8, h, 2); }
+    shelves(F, a + 8.3, -8.5, a + 8.8, -4.5, h, 1);
+    A.counter(stand(F, a + 0.3, -8.3, h, 3), 1.6); A.sofa(stand(F, a + 0.3, -3.4, h, 3), 1.7);
+    A.rug(stand(F, a + 4.5, -5.8, h, 2), 3, 1.4); A.clock(stand(F, a + 4, -D + 0.25, h, 2), 0, 2.55);
+    lamp(F, a + 4.5, -5.5, h); litter(F, a + 0.5, -D + 0.6, a + 8.4, -C - 0.4, h, 14);
+  };
   for (let f = 0; f < 3; f++) {
     const h = f * FLOOR;
     for (let k = 1; k < 5; k++) classroom(BACK[k], BACK[k + 1], 1, h);
     classroom(-13, -4, -1, h); classroom(4, 13, -1, h);
-    if (f === 0) { library(-W, h); staff(13, h); desk(F, 2.6, -4.5, h, 1.8, 0.7, 1.05); }
+    if (f === 0) { library(-W, h); staff(13, h); A.counter(stand(F, 2.6, -4.15, h, 0), 1.8); lamp(F, 0, -5, h); A.bench(stand(F, -3.7, -6, h, 3), 2.4); A.picture(stand(F, 3.9, -6, h, 1), 0, 1.6, 1.4, 0.9); }
     else { if (f === 1) staff(-W, h); else library(-W, h); classroom(13, W, -1, h); classroom(-4, 4.6, -1, h); }
   }
   // stairs, the floors, and the roof the right hand well comes out on
@@ -338,6 +369,12 @@ function gym(F, G, r) {
     box(-32.75, 3.05, Math.min(at, at + k * 0.5), -32.25, 3.09, Math.max(at, at + k * 0.5), 0xd8622a, false, S.metal);
   }
   for (const v of [-6, 0, 5]) box(-37, 0.012, v - 0.04, -28, 0.016, v + 0.04, 0xe8e6dc, false, S.plain);
+  for (const u of [-36, -29]) for (const v of [-4.5, 4]) lamp(F, u, v, 0, H);
+  if (F.rich) for (const [at, k] of [[-D + 0.8, 1], [D - 0.9, -1]]) for (let j = 0; j <= 4; j++) { // the nets
+    const a = j / 4 * Math.PI * 2; F.strut([-32.5 + Math.cos(a) * 0.25, 3.06, at + Math.sin(a) * 0.25 * k], [-32.5 + Math.cos(a + 0.8) * 0.15, 2.62, at + Math.sin(a + 0.8) * 0.15 * k], 0.006, 0xd8d8d0);
+  }
+  litter(F, a + 2.5, -D + 0.6, b - 0.6, 6, 0, 18);
+  A.bench(stand(F, b - 0.3, -3.2, 0, 1), 2.2); A.bench(stand(F, b - 0.3, 3.2, 0, 1), 2.2);
   // a gallery along the far wall, up a ladder
   const g = 3.6;
   box(a + 0.25, g - 0.12, -D + 0.25, a + 1.9, g, 6, IRON, true, S.metal);
@@ -380,11 +417,9 @@ function prison(K, s, r) {
         G.link([(a + b) / 2, h, 5.25 * k], [(a + b) / 2, h, 6.75 * k]);
         ex('u', (D - 0.15) * k, u, u + CELL, h, [[mid, 0.8, 'high']]);
         if (F.rich) for (const e of [-0.2, 0, 0.2]) box(mid + e - 0.012, h + 1.8, (D - 0.1) * k - 0.03, mid + e + 0.012, h + 2.45, (D - 0.1) * k + 0.03, IRON, false, S.metal);
-        const near = Math.min(7.2 * k, 9.1 * k), far = Math.max(7.2 * k, 9.1 * k);
-        box(u + CELL - 0.95, h + 0.4, near, u + CELL - 0.12, h + 0.55, far, 0x6a7a8a, true, S.plain);
-        box(u + CELL - 0.95, h + 1.45, near, u + CELL - 0.12, h + 1.55, far, 0x55585a, true, S.metal);
-        if (F.rich) for (const v of [7.2, 9.06]) box(u + CELL - 0.97, h, v * k - 0.02, u + CELL - 0.91, h + 1.7, v * k + 0.02, IRON, false, S.metal);
-        box(u + 0.12, h, Math.min(8.6 * k, 9.1 * k), u + 0.6, h + 0.45, Math.max(8.6 * k, 9.1 * k), 0xd8d8d2, true, S.plain);
+        A.bunk(stand(F, u + CELL - 0.12, 8.15 * k, h, 1));
+        A.toilet(stand(F, u + 0.42, 9.18 * k, h, k > 0 ? 0 : 2)); A.basin(stand(F, u + 1.15, 9.18 * k, h, k > 0 ? 0 : 2), false);
+        if (i % 3 === 1) litter(F, u + 0.3, Math.min(6.4 * k, 8.4 * k), u + 1.5, Math.max(6.4 * k, 8.4 * k), h, 5);
       }
       for (let i = 1; i < 10; i++) inn('v', -13 + i * CELL, Math.min(6 * k, 9.2 * k), Math.max(6 * k, 9.2 * k), h, []);
     }
@@ -402,10 +437,16 @@ function prison(K, s, r) {
       ex('v', at(W - 0.15), -9.3, 9.3, h, [[-6.7, 1.2, 'win'], [0, 1, 'high'], [6.7, 1.2, 'win']]);
     }
     // what is in the end rooms: desks and arms lockers one end, washing and stores the other
-    desk(F, -17.6, -6.4, h, 1.3, 0.8); seat(F, -17.6, -7.3, h); lockers(F, -18.6, -16, 8.7, 9.2, h);
-    desk(F, 17.1, 6.6, h, 1, 1, 0.9); lockers(F, 16, 18.6, -9.2, -8.7, h); shelves(F, 17.9, 4.4, 18.5, 7, h);
+    desk(F, -17.6, -6.4, h, 1.3, 0.8); seat(F, -17.6, -7.3, h, 2); lockers(F, -18.6, -16, 8.7, 9.2, h);
+    A.bed(stand(F, -18.4, 5.3, h, 3), 0.95, 2); A.table(stand(F, -16.4, 7.4, h, 0), 1.2, 0.8, 0.8, 45);
+    lockers(F, 16, 18.6, -9.2, -8.7, h, 2); shelves(F, 17.9, 4.4, 18.5, 7, h, 1);
+    for (const u of [15.4, 16.3, 17.2]) { A.basin(stand(F, u, 4.1, h, 2)); A.toilet(stand(F, u + 0.3, -4.1, h, 0)); }
+    for (const e of [-16.5, 16.5]) { for (const v of [-6.5, 6.5]) { lamp(F, e, v, h); litter(F, e - 1.8, v - 2.3, e + 1.8, v + 2.3, h, 8); } }
+    for (const e of [-13.8, 13.8]) lamp(F, e, 0, h);
+    for (const u of [-8, 0, 8]) for (const k of [-1, 1]) { lamp(F, u, 5.3 * k, h); litter(F, u - 4, Math.min(4.6 * k, 5.8 * k), u + 4, Math.max(4.6 * k, 5.8 * k), h, 8); }
   }
-  for (const [u, v] of [[-8, -1.6], [-3, 1.6], [3, -1.6], [8, 1.6]]) { desk(F, u, v, 0, 2.2, 0.9, 0.78); for (const k of [-0.8, 0.8]) desk(F, u, v + k, 0, 2.2, 0.3, 0.45); } // mess tables
+  for (const [u, v] of [[-8, -1.6], [-3, 1.6], [3, -1.6], [8, 1.6]]) { A.table(stand(F, u, v + 0.45, 0, 0), 2.2, 0.9, 0.78, 60); for (const k of [-0.8, 0.8]) A.bench(stand(F, u, v + k + 0.15, 0, 0), 2.2); } // mess tables
+  litter(F, -12, -4, 12, 4, 0, 60);
   stairs(F, G, -18.7, -14.7, -3.9, 3.9, 2);
   stairs(F, G, 14.7, 18.7, -3.9, 3.9, 3);
   for (let f = 1; f <= FLOORS; f++) {

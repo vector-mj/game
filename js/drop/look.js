@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.js';
 export const SUN = new THREE.Vector3(0.55, 0.62, 0.4).normalize();
 export const HORIZON = new THREE.Color(0xb9d0e0), TOP = new THREE.Color(0x3f74b8), GLOW = new THREE.Color(0xffd9a0);
 // surface numbers: the first ones are the pictures in the strip, in order
-export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, leaf: 20, glass: 21 };
+export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, leaf: 20, glass: 21, grain: 22, cloth: 23, enamel: 24, glaze: 25 };
 const LAYERS = 16;
 export const time = { value: 0 }, cover = { value: 0 }, gloom = { value: 0 }; // how much of the sky is cloud, and how dark: see weather.js
 
@@ -100,8 +100,28 @@ if (sf > 0 && sf < 20) {
   if (sf == 4) diffuseColor.rgb *= 0.86 + 0.28 * abs(fract((an.x > an.z ? vWP.z : vWP.x) * 3.5) - 0.5) * 2.0;
   if (sf == 16) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.12, 0.025) * (0.5 + t.g * 1.6), smoothstep(0.35, 0.85, vWN.y) * smoothstep(0.42, 0.62, nz(vWP.xz * 0.21))); // moss
   if (an.y < 0.3 && sf <= 6) diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.8, nz(vec2(uv.x * 0.21, uv.y * 0.035)));
+  if (sf == 5 && an.y > 0.55) diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.52, 0.78, nz(vWP.xz * 0.19 + 0.6)) * (0.5 + nz(vWP.xz * 1.3)); // worn and trodden floors
+} else if (sf == 22) { // the grain of furniture wood
+  float g = nz(uv * vec2(0.23, 3.1)) + 0.25 * nz(uv * vec2(0.9, 9.0));
+  diffuseColor.rgb *= (0.7 + 0.45 * g) * (0.86 + 0.3 * abs(fract(g * 6.0) - 0.5)) * (0.9 + 0.2 * nz(uv * 0.37));
+  bumpH = g * 0.4;
+} else if (sf == 23) { // cloth: a speckled weave, creased
+  float w = nz(uv * 7.3), fold = nz(uv * vec2(0.9, 1.6));
+  diffuseColor.rgb *= (0.78 + 0.4 * w) * (0.75 + 0.5 * fold);
+  bumpH = fold;
+} else if (sf == 24) { // painted steel, chipped and streaked with rust
+  float c = nz(uv * 1.9 + 0.2) * 0.7 + nz(uv * 8.0) * 0.3;
+  diffuseColor.rgb *= 0.84 + 0.3 * nz(uv * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.05, 0.028), smoothstep(0.66, 0.72, c) * 0.85);
+  diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.55, 0.85, nz(vec2(uv.x * 2.3, uv.y * 0.16)));
+} else if (sf == 25) { // china and stone tops: smooth, a few stains
+  diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.68, 0.86, nz(uv * 1.1)) - 0.1 * nz(uv * 6.0);
 } else if (sf == 20) diffuseColor.rgb *= 0.5 + nz(uv * 0.43) * (0.5 + 1.1 * nz(uv * 1.7));
-`, `if (sf == 21) {
+`, `if (sf == 24 || sf == 25) { // a gloss
+  float g = pow(1.0 - abs(dot(normalize(vWP - cameraPosition), normalize(vWN))), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * (sf == 25 ? 0.1 : 0.03) + vec3(sf == 25 ? 0.09 : 0.04) * g;
+}
+if (sf == 21) {
   vec3 look = normalize(vWP - cameraPosition), back = reflect(look, normalize(vWN));
   float f = 0.12 + 0.55 * pow(1.0 - abs(dot(look, normalize(vWN))), 3.0);
   totalEmissiveRadiance += mix(vec3(0.05, 0.06, 0.05), skyAt(back.y) * (0.7 + 0.6 * nz(back.xz * 0.6 + vWP.xz * 0.02)), smoothstep(-0.1, 0.15, back.y)) * f;

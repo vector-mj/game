@@ -922,6 +922,18 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 {
   const w = makeWorld(7), low = makeWorld(7, { grass: 32, rich: false }), where = w => JSON.stringify([w.sites, w.ladders, w.spots]);
   assert.equal(where(w), where(low));
+  { // furniture: the same solid things on every quality; its fine parts go with a broken piece and come back
+    const solid = w => JSON.stringify(w.pieces.map(p => p.boxes.map(b => b.slice(0, 7))));
+    assert.equal(solid(w), solid(low), 'the same things stand on low and high');
+    w.detail(0, 0, 1e9);
+    for (const c of w.cells.values()) assert(c.mesh.geometry.attributes.position.array.every(Number.isFinite), 'furniture: bad corners');
+    const P = w.pieces.find(p => p.fine && p.boxes.length > 3), [c] = P.fine, seen = () => c.mesh.geometry.attributes.position.array.slice(...P.at.get(c).range);
+    const was = seen();
+    w.blast({ x: P.x, y: P.y, z: P.z }, 0.1);
+    assert(P.gone && seen().every(v => !v), 'a broken thing is still drawn');
+    w.reset();
+    assert.deepEqual(seen(), was);
+  }
   const big = w.sites.filter(s => s.kind !== 'tower');
   assert(big.length && w.sites.length > big.length, 'landmarks: ' + w.sites.map(s => s.kind));
   let got = 0, all = 0;
