@@ -450,11 +450,14 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       a.addUpdateRange(from, to - from); a.needsUpdate = true;
     }
   }
+  let told = () => {}; // who to tell when something gives way
+  const watch = f => told = f;
   const swing = (d, open = !d.open) => { if (d.broken) return; d.open = open; show(d.shut, !open); show(d.ajar, open); };
   const smash = (P, list) => {
     P.gone = true; show(P, false);
     if (P.door) { P.door.broken = true; show(P.door.shut, false); show(P.door.ajar, false); }
-    list.push({ x: P.x, y: P.y, z: P.z, mat: P.boxes[0]?.[6] });
+    const info = { x: P.x, y: P.y, z: P.z, mat: P.boxes[0]?.[6], box: P.boxes[0] };
+    list.push(info); told(info);
   };
   // a bullet's way, w from ray, stopped at t: it breaks the glass before that and wears at what it stops in
   function shot(w, t, dmg) {
@@ -467,6 +470,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   function blast(at, r) {
     const broke = [];
     for (const P of pieces) if (!P.gone && Math.abs(P.x - at.x) < r && Math.abs(P.z - at.z) < r && Math.hypot(P.x - at.x, P.y - at.y, P.z - at.z) < r) smash(P, broke);
+    for (const P of pieces) if (!P.gone && P.boxes[0]?.[6] === 'glass' && Math.hypot(P.x - at.x, P.y - at.y, P.z - at.z) < r * 2.2) told({ crack: true, box: P.boxes[0] }); // further off a pane only stars
     return broke;
   }
   function reset() { // as it was made
@@ -613,7 +617,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
-    rivers, bridges, moorings, harbour: site, height, floor, push, ray, shot, blast, ram, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
+    rivers, bridges, moorings, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }

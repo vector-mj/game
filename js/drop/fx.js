@@ -1,4 +1,4 @@
-// Effects: bullet trails, flashes, blood, dust, sparks, shells and marks, and every sound, all made by code.
+// Effects: bullet trails, flashes, smoke and fire, rubble, glass, marks, and every sound, all made by code.
 import * as THREE from '../../vendor/three.js';
 import { makeGunSounds } from './gunsound.js';
 
@@ -17,22 +17,241 @@ export function shotRoom(S, own, far, gain) {
   return true;
 }
 
-export function makeFx(scene) {
-  // small flying pieces: blood drops, dust, sparks, chips and shells
-  const MAX = 700, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), MAX), live = [], free = [];
-  bits.frustumCulled = false; bits.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V(), sc = new V(), c = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < MAX; i++) { free.push(i); bits.setMatrixAt(i, zero); bits.setColorAt(i, c.set(0xffffff)); }
-  function burst(at, n, color, { dir = null, speed = 3, spread = 1, size = 0.03, life = 0.7, g = 9.8, floor = -Infinity, shade = 0.25 } = {}) {
-    for (let k = 0; k < n && free.length; k++) {
-      const i = free.pop(), v = new V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(spread);
-      if (dir) v.add(dir);
-      v.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
-      live.push({ i, p: at.clone(), v, t: 0, life: life * (0.6 + Math.random() * 0.8), size: size * (0.6 + Math.random() * 0.8), g, floor, spin: new V(Math.random() * 9, Math.random() * 9, 0), r: new V(Math.random() * 6, Math.random() * 6, 0) });
-      bits.setColorAt(i, c.set(color).multiplyScalar(1 - shade / 2 + Math.random() * shade));
-    }
-    bits.instanceColor.needsUpdate = true;
+// ---------- pictures for the puffs and the marks, made once ----------
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const grain = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
+const step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// cells in a row, each drawn by f(x, y, cell) -> [shade, alpha], x and y from -1 to 1
+function sheet(cells, size, f) {
+  const d = new Uint8Array(cells * size * size * 4), w = cells * size;
+  for (let c = 0; c < cells; c++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const [v, a] = f((i + 0.5) / size * 2 - 1, (j + 0.5) / size * 2 - 1, c), o = (j * w + c * size + i) * 4;
+    d[o] = d[o + 1] = d[o + 2] = clamp(v, 0, 1) * 255; d[o + 3] = clamp(a, 0, 1) * 255;
   }
+  const t = new THREE.DataTexture(d, w, size);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+const lumps = (x, y, c) => grain(x * 3 + c * 17, y * 3) * 0.6 + grain(x * 7 + c * 31, y * 7 + 9) * 0.3 + grain(x * 15, y * 15 + c * 5) * 0.1;
+const puffSheet = () => sheet(4, 64, (x, y, c) => {
+  const r = Math.hypot(x, y), n = lumps(x, y, c);
+  return [0.72 + 0.28 * y + (n - 0.5) * 0.55, step(1, 0.35, r + (0.5 - n) * 0.9) * step(1, 0.85, r)];
+});
+// shade 0.5 is the mark's own colour, more is lighter
+const HOLE = 0, DENT = 1, SPLINTER = 2, CRACK = 3, SCORCH = 4, BLOOD = 5, CRATER = 6;
+const markSheet = () => sheet(7, 64, (x, y, c) => {
+  const r = Math.hypot(x, y), a = Math.atan2(y, x), n = lumps(x, y, c);
+  if (c === HOLE) { const q = r + (n - 0.5) * 0.7; return q < 0.3 ? [0.03, 1] : q < 0.55 ? [0.85 + n * 0.3, 0.95] : [0.3, step(1, 0.55, q) * (n > 0.45 ? 0.8 : 0.25)]; }
+  if (c === DENT) return r < 0.24 ? [0.05, 1] : r < 0.42 ? [1, 1] : [0.35, step(0.85, 0.42, r + (n - 0.5) * 0.3) * 0.8];
+  if (c === SPLINTER) { const q = Math.hypot(x * 2.2, y) + (grain(x * 14, y * 2) - 0.5) * 0.8; return q < 0.45 ? [0.05, 1] : [0.6 + grain(x * 16, y * 3) * 0.5, step(1, 0.8, q)]; }
+  if (c === CRACK) { // spokes and rings
+    const k = a / 6.283 * 11 + 11 + grain(r * 5, 3) * 0.7, spoke = Math.abs(k - Math.round(k)) * r * 0.57, ring = Math.min(Math.abs(r - 0.32 - grain(a * 3, 1) * 0.12), Math.abs(r - 0.62 - grain(a * 4, 7) * 0.16));
+    return r < 0.09 ? [0.2, 0.9] : [0.55, Math.max(step(0.035, 0.012, spoke) * step(1, 0.7, r), step(0.03, 0.01, ring) * 0.7, step(0.3, 0, r) * 0.35)];
+  }
+  if (c === SCORCH) { const q = r + (n - 0.5) * 0.9 - grain(a * 6, 2) * 0.18; return [0.15 + n * 0.7, step(1, 0.2, q) * 0.93 * step(1, 0.9, r)]; }
+  if (c === BLOOD) { const q = r + (grain(a * 4 + 9, 5) - 0.5) * 0.9 + (n - 0.5) * 0.5; return [0.4 + n * 0.2, step(0.75, 0.65, q) * step(1, 0.9, r)]; }
+  const q = r + (n - 0.5) * 0.8; return q < 0.35 ? [0.2, 0.95] : [0.55 + n * 0.5, step(1, 0.45, q) * step(1, 0.9, r)];
+});
+
+// every puff, flame and wisp is one of these squares, turned to the eye and drawn in one go: colour times alpha, plus light when add is 1
+const PUFF_VERT = `attribute vec3 iPos; attribute vec4 iA, iCol; attribute float iFloor;
+varying vec2 vUv; varying vec4 vCol; varying float vA, vY, vFloor, vSize, vNear;
+#include <fog_pars_vertex>
+void main() {
+  vec2 o = position.xy * iA.x; float c = cos(iA.y), s = sin(iA.y); o = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
+  vec4 mvPosition = viewMatrix * vec4(iPos, 1.0); mvPosition.xy += o;
+  gl_Position = projectionMatrix * mvPosition;
+  vUv = vec2((position.x * 0.5 + 0.5 + iA.w) / 4.0, position.y * 0.5 + 0.5);
+  vCol = iCol; vA = iA.z; vFloor = iFloor; vSize = iA.x; vY = iPos.y + dot(o, viewMatrix[1].xy); vNear = -mvPosition.z;
+  #include <fog_vertex>
+}`;
+const PUFF_FRAG = `uniform sampler2D map;
+varying vec2 vUv; varying vec4 vCol; varying float vA, vY, vFloor, vSize, vNear;
+#include <fog_pars_fragment>
+void main() {
+  vec4 t = texture2D(map, vUv);
+  float a = t.a * vA * smoothstep(vFloor - 0.05, vFloor + vSize * 0.45 + 0.01, vY) * smoothstep(0.15, 0.9, vNear);
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(vCol.rgb * mix(t.r * 1.25, 1.0, vCol.a * 0.6), a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vCol.a));
+}`;
+const MARK_VERT = `attribute float cell; varying vec2 vUv; varying vec3 vCol;
+#include <fog_pars_vertex>
+void main() {
+  vUv = vec2((uv.x + cell) / 7.0, uv.y); vCol = instanceColor;
+  vec4 mvPosition = viewMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const MARK_FRAG = `uniform sampler2D map; varying vec2 vUv; varying vec3 vCol;
+#include <fog_pars_fragment>
+void main() {
+  vec4 t = texture2D(map, vUv);
+  if (t.a < 0.02) discard;
+  gl_FragColor = vec4(vCol * t.r * 2.0, t.a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+// what each thing throws when hit: dust, chips, mark picture, mark colour and size
+const STUFF = {
+  plaster: [0xd8d0c0, 0xcfc6b4, HOLE, 0x6a6458, 0.09], brick: [0xb8765c, 0x99493a, HOLE, 0x5a2f24, 0.09], concrete: [0xa8a49a, 0x86827a, HOLE, 0x55524c, 0.085],
+  tiles: [0x9a6a58, 0x6e382c, HOLE, 0x3a201a, 0.08], wood: [0xb09066, 0xa87a44, SPLINTER, 0x7a5530, 0.09], metal: [0, 0x777b80, DENT, 0x8a9096, 0.055],
+};
+const TAU = Math.PI * 2, rand = (a = 1) => (Math.random() - 0.5) * a;
+
+export function makeFx(scene, { low = false } = {}) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V(), sc = new V(), c = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const up = new V(0, 0, 1), sky = new V(0, 1, 0), nrm = new V(), at2 = new V(), dirV = new V(), eject = new V();
+  const fog = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
+  const many = (n, f) => Array.from({ length: n }, f);
+
+  // flying pieces in one mesh each: nothing is made while the game runs, the oldest is used again
+  function pieces(n, geo, mat) {
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < n; i++) { mesh.setMatrixAt(i, zero); mesh.setColorAt(i, c.set(0xffffff)); }
+    scene.add(mesh);
+    let next = 0;
+    const list = many(n, () => ({ on: false, rest: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wz: 0, sx: 0, sy: 0, sz: 0, t: 0, life: 1, g: 9.8, floor: 0 }));
+    const put = (i, p, k) => mesh.setMatrixAt(i, m.compose(s.set(p.x, p.y, p.z), q.setFromEuler(e.set(p.rx, p.ry, p.rz)), sc.set(p.sx * k, p.sy * k, p.sz * k)));
+    return {
+      mesh,
+      add(x, y, z, color, sx, sy, sz, life, floor, g = 9.8) {
+        const i = next++ % n, p = list[i];
+        p.on = true; p.rest = false; p.x = x; p.y = y; p.z = z; p.sx = sx; p.sy = sy; p.sz = sz; p.t = 0; p.life = life * (0.6 + Math.random() * 0.8); p.g = g; p.floor = floor;
+        p.vx = p.vy = p.vz = 0; p.rx = Math.random() * TAU; p.ry = Math.random() * TAU; p.rz = Math.random() * TAU; p.wx = rand(14); p.wz = rand(14);
+        put(i, p, 1); mesh.setColorAt(i, c.set(color).multiplyScalar(0.85 + Math.random() * 0.3)); mesh.instanceColor.needsUpdate = true; mesh.instanceMatrix.needsUpdate = true;
+        return p;
+      },
+      clear() { for (let i = 0; i < n; i++) { list[i].on = false; mesh.setMatrixAt(i, zero); } mesh.instanceMatrix.needsUpdate = true; },
+      get live() { let k = 0; for (const p of list) if (p.on) k++; return k; },
+      update(dt) {
+        let moved = false;
+        for (let i = 0; i < n; i++) {
+          const p = list[i];
+          if (!p.on) continue;
+          if ((p.t += dt) > p.life) { p.on = false; mesh.setMatrixAt(i, zero); moved = true; continue; }
+          const fade = Math.min(1, (p.life - p.t) / (p.life * 0.25));
+          if (p.rest && fade >= 1) continue; // lying still costs nothing
+          if (!p.rest) {
+            p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rx += p.wx * dt; p.rz += p.wz * dt;
+            if (p.y <= p.floor) { // one small bounce, then it lies flat
+              p.y = p.floor + Math.min(p.sy, p.sz) * 0.5;
+              if (p.vy < -3) { p.vy *= -0.25; p.vx *= 0.5; p.vz *= 0.5; p.wx *= 0.5; p.wz *= 0.5; } else { p.rest = true; p.rx = p.sy > p.sz ? -Math.PI / 2 : 0; p.rz = 0; }
+            }
+          }
+          put(i, p, fade); moved = true;
+        }
+        if (moved) mesh.instanceMatrix.needsUpdate = true;
+      },
+    };
+  }
+  const bits = pieces(low ? 450 : 800, new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial()); // blood, chips, sparks, shells
+  const chunks = pieces(low ? 90 : 200, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial()); // rubble and planks that stay a while
+  const shardGeo = new THREE.BufferGeometry().setFromPoints([new V(-0.5, 0, 0), new V(0.5, 0, 0), new V(0.15, 1, 0)]);
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false });
+  const shards = pieces(low ? 100 : 240, shardGeo, glassMat);
+  const TE = low ? 120 : 260, teeth = new THREE.InstancedMesh(shardGeo, glassMat, TE); // what is left standing in a frame
+  let teNext = 0;
+  teeth.frustumCulled = false;
+  for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
+  scene.add(teeth);
+  const floorUnder = (x, y, z) => fx.floorAt ? fx.floorAt(x, z, y) : y - 1.5;
+  function burst(at, n, color, { dir = null, speed = 3, spread = 1, size = 0.03, life = 0.7, g = 9.8, floor, shade = 0.25, long = 1 } = {}) {
+    floor ??= floorUnder(at.x, at.y + 0.1, at.z);
+    for (let k = 0; k < n; k++) {
+      dirV.set(rand(), rand(), rand()).normalize().multiplyScalar(spread);
+      if (dir) dirV.add(dir);
+      dirV.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
+      const z = size * (0.6 + Math.random() * 0.8), thin = long > 1 ? 0.45 : 1;
+      const p = bits.add(at.x, at.y, at.z, color, z * thin, z * thin, z * long, life, floor, g);
+      p.vx = dirV.x; p.vy = dirV.y; p.vz = dirV.z;
+    }
+  }
+  // rubble thrown out: stuff lands on the floor under it and lies there
+  function rubble(x, y, z, n, color, { size = 0.09, speed = 3, out = null, plank = false, life = 22, spread = 0.6 } = {}) {
+    for (let k = 0; k < n; k++) {
+      const px = x + rand(spread), py = y + rand(spread), pz = z + rand(spread), w = size * (0.5 + Math.random());
+      const p = chunks.add(px, py, pz, color, plank ? w * 0.6 : w, plank ? w * 0.35 : w * 0.6, plank ? w * (3 + Math.random() * 4) : w, life, floorUnder(px, y, pz));
+      p.vx = rand(speed) + (out?.x ?? 0); p.vy = Math.random() * speed * 0.8 + (out?.y ?? 0); p.vz = rand(speed) + (out?.z ?? 0);
+    }
+  }
+
+  // ---------- puffs ----------
+  const PN = low ? 260 : 600, CLOUDS = 10, CK = low ? 22 : 40, ALL = PN + CLOUDS * CK;
+  const one = () => ({ d: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0, size: 1, grow: 0, r: 0, g: 0, b: 0, a: 0, add: 0, rot: 0, spin: 0, drag: 1, lift: 0, floor: -1e5, frame: 0, fire: false, seen: 0, sa: 0, ss: 0, ox: 0, oy: 0, oz: 0 });
+  const parts = many(PN, one), puffsIn = many(CLOUDS * CK, one), order = parts.concat(puffsIn);
+  let pNext = 0;
+  for (let i = 0; i < puffsIn.length; i++) { // where each puff of a smoke cloud sits in it, and keeps sitting
+    const p = puffsIn[i], k = i % CK, y = 1 - 2 * (k + 0.5) / CK, h = Math.sqrt(1 - y * y), a = k * 2.39996, r = k % 5 === 0 ? 0.15 : 0.62;
+    p.ox = Math.cos(a) * h * r; p.oy = y * r; p.oz = Math.sin(a) * h * r; p.frame = k % 4; p.rot = Math.random() * TAU; p.spin = rand(0.5); p.r = 0.8 + Math.random() * 0.35;
+  }
+  const geo = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
+  geo.index = quad.index; geo.setAttribute('position', quad.attributes.position);
+  const attr = (name, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(ALL * k), k).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
+  const iPos = attr('iPos', 3), iA = attr('iA', 4), iCol = attr('iCol', 4), iFloor = attr('iFloor', 1);
+  geo.instanceCount = 0;
+  const smokes = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: puffSheet() } }, vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, fog: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+  smokes.frustumCulled = false; smokes.renderOrder = 5; scene.add(smokes);
+  function puff(x, y, z, color, size, grow, life, a, { vx = 0, vy = 0, vz = 0, drag = 1, lift = 0, add = 0, delay = 0, fire = false, floor = -1e5 } = {}) {
+    const p = parts[pNext++ % PN];
+    c.set(color);
+    p.x = x; p.y = y; p.z = z; p.r = c.r; p.g = c.g; p.b = c.b; p.size = size; p.grow = grow; p.life = life; p.a = a; p.t = -delay;
+    p.vx = vx; p.vy = vy; p.vz = vz; p.drag = drag; p.lift = lift; p.add = add; p.fire = fire; p.floor = floor;
+    p.rot = Math.random() * TAU; p.spin = rand(0.8); p.frame = Math.random() * 4 | 0;
+  }
+  const HOT = [new THREE.Color(0xfff0c0).multiplyScalar(3), new THREE.Color(0xff7a18).multiplyScalar(2), new THREE.Color(0x6a1c04), new THREE.Color(0x2a2623)];
+  let drawn = 0;
+  function drawPuffs(dt) {
+    const eye = fx.ears;
+    for (const p of parts) {
+      p.d = -1;
+      if (p.t >= p.life) continue;
+      p.t += dt;
+      if (p.t < 0 || p.t >= p.life) continue;
+      const slow = Math.exp(-dt * p.drag), k = p.t / p.life;
+      p.vx *= slow; p.vz *= slow; p.vy = p.vy * slow + p.lift * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
+      p.ss = p.size * (1 + p.grow * Math.sqrt(k));
+      p.sa = p.a * Math.min(1, p.t * (p.fire ? 40 : 7)) * (1 - k * k);
+      p.d = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
+    }
+    const list = fx.clouds;
+    for (let j = 0; j < CLOUDS; j++) {
+      const cl = list?.[j], on = cl && cl.r > 0.4;
+      for (let k = 0; k < CK; k++) {
+        const p = puffsIn[j * CK + k];
+        if (!on) { p.d = -1; continue; }
+        // the cloud that is drawn is the ball the bots cannot see through
+        const t = fx.time * 0.25 + k, r = cl.r;
+        p.x = cl.x + (p.ox + Math.sin(t) * 0.04) * r; p.y = Math.max(cl.y - 1.1, cl.y + (p.oy + Math.sin(t * 1.3) * 0.04) * r); p.z = cl.z + (p.oz + Math.cos(t) * 0.04) * r;
+        p.rot += p.spin * dt; p.ss = r * (low ? 0.62 : 0.52); p.sa = 0.93 * Math.min(1, r / 2); p.floor = cl.y - 1.5;
+        p.d = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
+      }
+    }
+    order.sort(farFirst);
+    let n = 0;
+    const P = iPos.array, A = iA.array, C = iCol.array, F = iFloor.array;
+    for (; n < ALL && order[n].d >= 0; n++) {
+      const p = order[n];
+      P[n * 3] = p.x; P[n * 3 + 1] = p.y; P[n * 3 + 2] = p.z;
+      A[n * 4] = p.ss; A[n * 4 + 1] = p.rot; A[n * 4 + 2] = p.sa; A[n * 4 + 3] = p.frame; F[n] = p.floor;
+      let r = p.r, g = p.g, b = p.b, add = p.add;
+      if (p.oy || p.ox) { g = r * 0.99; b = r * 0.95; r *= 0.66; g *= 0.66; b *= 0.66; add = 0; } // cloud puffs: pale grey
+      else if (p.fire) { // white, orange, dull red, then soot
+        const k = p.t / p.life * 3, i = Math.min(2, k | 0), u = Math.min(1, k - i), a = HOT[i], z = HOT[i + 1];
+        r = a.r + (z.r - a.r) * u; g = a.g + (z.g - a.g) * u; b = a.b + (z.b - a.b) * u; add = p.add * clamp(1.6 - k * 0.7, 0, 1);
+      }
+      C[n * 4] = r; C[n * 4 + 1] = g; C[n * 4 + 2] = b; C[n * 4 + 3] = add;
+    }
+    geo.instanceCount = drawn = n;
+    if (n) for (const a of [iPos, iA, iCol, iFloor]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+  }
+  const farFirst = (a, b) => b.d - a.d;
 
   // bullet trails: short bright streaks that fly at bullet speed
   const TR = 96, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false }), TR), tr = [];
@@ -42,125 +261,219 @@ export function makeFx(scene) {
   // muzzle flashes: three crossed leaves, glowing
   const flashGeo = new THREE.BufferGeometry().setFromPoints([0, 1, 2].flatMap(k => { const a = k * Math.PI / 3, x = Math.cos(a) * 0.07, y = Math.sin(a) * 0.07; return [new V(0, 0, 0), new V(x, y, 0.16), new V(-x, -y, 0.16), new V(0, 0, 0), new V(x * 0.5, y * 0.5, 0.3), new V(-x * 0.5, -y * 0.5, 0.3)]; }));
   const flashMat = new THREE.MeshBasicMaterial({ color: 0xffc860, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flashes = Array.from({ length: 12 }, () => { const f = new THREE.Mesh(flashGeo, flashMat); f.visible = false; f.userData.t = 0; scene.add(f); return f; });
+  const flashes = many(12, () => { const f = new THREE.Mesh(flashGeo, flashMat); f.visible = false; f.userData.t = 0; scene.add(f); return f; });
   let fNext = 0;
   const light = new THREE.PointLight(0xffb050, 0, 9, 2); scene.add(light);
-  // marks on the ground and walls: blood pools and bullet holes
-  const MK = 240, marks = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 6), new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, opacity: 0.92 }), MK), mk = [];
+  // marks on the ground and walls: holes, cracks, scorch and blood
+  const MK = low ? 200 : 360, markGeo = new THREE.PlaneGeometry(2, 2), cells = new THREE.InstancedBufferAttribute(new Float32Array(MK), 1);
+  markGeo.setAttribute('cell', cells);
+  const marks = new THREE.InstancedMesh(markGeo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: markSheet() } }, vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, fog: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MK);
+  const mk = many(MK, () => ({ on: false, p: new V(), q: new THREE.Quaternion(), size: 0, grow: 0, t: 0, box: null }));
   marks.frustumCulled = false;
   let mNext = 0;
-  for (let i = 0; i < MK; i++) { marks.setMatrixAt(i, zero); marks.setColorAt(i, c.set(0)); mk.push(null); }
-  scene.add(bits, trails, marks);
-  const up = new V(0, 0, 1), sky = new V(0, 1, 0);
-  // blasts: a fireball, smoke that rises and spreads; smoke grenades and fire use the same puffs
-  const ballGeo = new THREE.IcosahedronGeometry(1, 2), puffGeo = new THREE.IcosahedronGeometry(1, 1), HOT = [new THREE.Color(0xfff2c0), new THREE.Color(0xff8a2a), new THREE.Color(0x3a1000)];
-  const pool = (n, geo, mat) => Array.from({ length: n }, () => { const b = new THREE.Mesh(geo, mat()); b.visible = false; b.frustumCulled = false; scene.add(b); return b; });
-  const balls = pool(24, ballGeo, () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-  const puffs = pool(160, puffGeo, () => new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, flatShading: true }));
-  let bNext = 0, pNext = 0;
-  function puff(at, { size = 1, grow = 2, life = 4, rise = 1, color = 0x56524a, opacity = 0.75, spread = 0, glow = 0, delay = 0 } = {}) {
-    const b = puffs[pNext++ % puffs.length];
-    b.position.copy(at); b.visible = true; b.rotation.set(Math.random() * 6, Math.random() * 6, 0); b.scale.setScalar(size);
-    b.material.color.set(color); b.material.emissive.set(glow); b.material.opacity = opacity;
-    b.userData = { t: -delay, life: life * (0.7 + Math.random() * 0.6), size, grow, op: opacity, v: new V((Math.random() - 0.5) * spread, rise * (0.6 + Math.random() * 0.8), (Math.random() - 0.5) * spread) };
+  for (let i = 0; i < MK; i++) { marks.setMatrixAt(i, zero); marks.setColorAt(i, c.set(0)); }
+  scene.add(trails, marks);
+  // box: the wall or pane the mark is on. It goes when that does
+  function mark(at, n, color, size, cell, grow = 0, box = null) {
+    const i = mNext++ % MK, k = mk[i];
+    k.on = true; k.p.copy(at).addScaledVector(n, 0.012 + Math.random() * 0.008); k.q.setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, cell === SPLINTER ? rand(0.5) : Math.random() * TAU));
+    k.size = size; k.grow = grow; k.t = 0; k.box = box;
+    marks.setColorAt(i, c.set(color)); marks.instanceColor.needsUpdate = true; cells.array[i] = cell; cells.needsUpdate = true;
+    marks.setMatrixAt(i, m.compose(k.p, k.q, sc.setScalar(size * (grow ? 0.3 : 1)))); marks.instanceMatrix.needsUpdate = true;
   }
-  function ball(at, size, life) {
-    const b = balls[bNext++ % balls.length];
-    b.position.copy(at); b.visible = true; b.scale.setScalar(0.01); b.userData = { t: 0, life, size };
+  // the face of a box that a point lies on, and how far it is from the edge of that face
+  function face(p, b) {
+    let best = 1e9, axis = 0, sign = 1;
+    for (let a = 0; a < 3; a++) {
+      const v = a ? a > 1 ? p.z : p.y : p.x;
+      if (Math.abs(v - b[a]) < best) { best = Math.abs(v - b[a]); axis = a; sign = -1; }
+      if (Math.abs(v - b[a + 3]) < best) { best = Math.abs(v - b[a + 3]); axis = a; sign = 1; }
+    }
+    nrm.set(0, 0, 0).setComponent(axis, sign);
+    let room = 1e9;
+    for (let a = 0; a < 3; a++) if (a !== axis) { const v = a ? a > 1 ? p.z : p.y : p.x; room = Math.min(room, v - b[a], b[a + 3] - v); }
+    return Math.max(0, room);
   }
-  function mark(at, n, color, size, grow = 0) {
-    const i = mNext++ % MK;
-    mk[i] = { p: at.clone().addScaledVector(n, 0.02), q: new THREE.Quaternion().setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, Math.random() * 6)), size, grow, t: 0 };
-    marks.setColorAt(i, c.set(color)); marks.instanceColor.needsUpdate = true;
-  }
-
-  // a thin wisp at the muzzle, apart from the big smoke so that shooting never uses it up
-  const wisps = pool(28, puffGeo, () => new THREE.MeshBasicMaterial({ color: 0xb9b6ae, transparent: true, depthWrite: false }));
-  let wNext = 0;
   const CASES = { short: [0xc8a24a, 0.007], long: [0xc8a24a, 0.009], big: [0xd4ac50, 0.015], hull: [0xb0291d, 0.013], clip: [0x8a8d90, 0.016] };
+  // a pane breaks: a jagged edge stays in the frame, the rest flies, falls and lies there
+  function shatter(b, out) {
+    const low_ = b.low ?? b[1], high = b.high ?? b[4], along = b[3] - b[0] > b[5] - b[2], a0 = along ? b[0] : b[2], w = (along ? b[3] : b[5]) - a0, h = high - low_, mid = along ? (b[2] + b[5]) / 2 : (b[0] + b[3]) / 2;
+    const X = a => along ? a : mid, Z = a => along ? mid : a, yaw = along ? 0 : -Math.PI / 2, n = low ? 3 : 5;
+    for (let side = 0; side < 4; side++) for (let k = 0; k < n; k++) {
+      const u = (k + 0.2 + Math.random() * 0.6) / n, flat = side < 2, span = flat ? w : h, a = a0 + (flat ? u * w : side === 2 ? 0 : w), y = flat ? (side ? high : low_) : low_ + u * h;
+      teeth.setMatrixAt(teNext++ % TE, m.compose(s.set(X(a), y, Z(a)), q.setFromEuler(e.set(0, yaw, [0, Math.PI, -Math.PI / 2, Math.PI / 2][side])), sc.set(span / n * (0.6 + Math.random() * 0.8), 0.04 + Math.random() ** 2 * 0.26, 1)));
+    }
+    teeth.instanceMatrix.needsUpdate = true;
+    for (let k = 0, N = low ? 10 : 24; k < N; k++) {
+      const a = a0 + Math.random() * w, y = low_ + Math.random() * h, size = 0.05 + Math.random() * 0.13;
+      const p = shards.add(X(a), y, Z(a), 0xcfe6ee, size * (0.6 + Math.random()), size, 0.01, 24, floorUnder(X(a), low_, Z(a)));
+      p.vx = rand(1.2) + (out?.x ?? 0) * (0.3 + Math.random()); p.vy = rand(1) + (out?.y ?? 0); p.vz = rand(1.2) + (out?.z ?? 0) * (0.3 + Math.random());
+    }
+    at2.set(X(a0 + w / 2), low_ + h / 2, Z(a0 + w / 2));
+    burst(at2, low ? 10 : 22, 0xeaf6fa, { dir: out, speed: 3, spread: 1, size: 0.014, life: 0.6, shade: 0.2 });
+    fx.play('glass', at2, 0.9, { far: 14 });
+  }
 
-  return {
+  const fx = {
     ears: new V(), right: new V(1, 0, 0), sound: null, blood: true, indoor: false,
+    floorAt: null, clouds: null, time: 0, // the floor under a point; the smoke grenade clouds to draw
+    get drawn() { return drawn; }, get rubble() { return { bits: bits.live, chunks: chunks.live, shards: shards.live }; },
     tracer(a, b, color = 0xffe0a0, w = 0.012) { const i = trNext++ % TR, t = tr[i]; t.a.copy(a); t.b.copy(b); t.len = a.distanceTo(b); t.t = 0; t.w = w; t.on = true; trails.setColorAt(i, c.set(color)); trails.instanceColor.needsUpdate = true; },
     flash(at, quat, near, size = 1) {
       const f = flashes[fNext++ % flashes.length];
       f.position.copy(at); f.quaternion.copy(quat).multiply(q.setFromEuler(e.set(0, 0, Math.random() * 3))); f.scale.setScalar(size * (0.8 + Math.random() * 0.6)); f.visible = true; f.userData.t = 0.045;
       if (near) { light.position.copy(at); light.distance = 9; light.intensity = 6 * size; }
     },
-    shell(at, quat, type) { const k = CASES[type]; if (k) burst(at, 1, k[0], { dir: new V(-1, type === 'clip' ? 1.8 : 0.6, -0.2).applyQuaternion(quat), speed: type === 'clip' ? 3.5 : 2.6, spread: 0.3, size: k[1], life: 1.1, floor: at.y - 1.5, shade: 0.1 }); },
-    gunSmoke(at, quat, n = 1) {
-      const fwd = s.set(0, 0, 1).applyQuaternion(quat);
+    shell(at, quat, type) { const k = CASES[type]; if (k) burst(at, 1, k[0], { dir: eject.set(-1, type === 'clip' ? 1.8 : 0.6, -0.2).applyQuaternion(quat), speed: type === 'clip' ? 3.5 : 2.6, spread: 0.3, size: k[1], life: 1.4, shade: 0.1, long: 2.2 }); },
+    gunSmoke(at, quat, n = 1) { // a thin wisp at the muzzle
+      const f = at2.set(0, 0, 1).applyQuaternion(quat);
       for (let k = 0; k < Math.min(3, n); k++) {
-        const b = wisps[wNext++ % wisps.length];
-        b.position.copy(at).addScaledVector(fwd, 0.08 + k * 0.12); b.visible = true;
-        b.userData = { t: 0, life: 0.35 + n * 0.12, size: 0.02 + n * 0.004, v: fwd.clone().multiplyScalar(1.5 - k * 0.3) };
+        const d = 0.08 + k * 0.12, v = 1.5 - k * 0.3;
+        puff(at.x + f.x * d, at.y + f.y * d, at.z + f.z * d, 0xb9b6ae, 0.035 + n * 0.008, 5, 0.35 + n * 0.12, 0.34, { vx: f.x * v, vy: f.y * v, vz: f.z * v, drag: 5, lift: 0.5 });
       }
     },
-    impact(at, n, what) {
-      if (what === 'ground') { burst(at, 7, 0x8d7d62, { dir: n, speed: 2.4, spread: 0.7, size: 0.035, life: 0.6, floor: at.y - 0.05 }); mark(at, n, 0x3e3628, 0.05); }
-      else if (what === 'tree') burst(at, 6, 0x6b4f33, { dir: n, speed: 2.5, spread: 0.8, size: 0.03, life: 0.6, floor: at.y - 3 });
-      else { burst(at, 5, 0xffd27a, { dir: n, speed: 5, spread: 0.9, size: 0.012, life: 0.25, g: 4 }); burst(at, 4, 0xa8a090, { dir: n, speed: 1.6, spread: 0.6, size: 0.03, life: 0.5, floor: at.y - 3 }); mark(at, n, 0x2a2a2a, 0.035); }
+    // a bullet in something. n faces out; for a wall, mat and box say what and which
+    impact(at, n, what, mat, box) {
+      if (what === 'ground') {
+        burst(at, 7, 0x8d7d62, { dir: n, speed: 2.6, spread: 0.6, size: 0.03, life: 0.6, floor: at.y - 0.05 });
+        for (let k = 0; k < 2; k++) puff(at.x + rand(0.1), at.y + 0.08, at.z + rand(0.1), 0x9a8a6c, 0.1, 2.5, 0.7 + k * 0.3, 0.6, { vx: rand(0.4), vy: 0.9 + k * 0.7, vz: rand(0.4), drag: 4, floor: at.y - 0.02 });
+        mark(at, n, 0x57492f, 0.09, CRATER);
+        return;
+      }
+      if (what === 'tree') { mat = 'wood'; box = null; }
+      const [dust, chip, cell, dark, size] = STUFF[mat] ?? STUFF.concrete;
+      let room = 1;
+      if (box) { room = face(at, box); n = nrm; }
+      if (mat === 'metal') {
+        burst(at, 9, 0xffd27a, { dir: n, speed: 6, spread: 0.8, size: 0.011, life: 0.3, g: 6, long: 4 });
+        puff(at.x, at.y, at.z, 0xfff0c0, 0.09, 0.6, 0.08, 1, { add: 1 });
+      } else {
+        burst(at, mat === 'wood' ? 6 : 7, chip, { dir: n, speed: 2.4, spread: 0.7, size: 0.022, life: 0.9, long: mat === 'wood' ? 3.5 : 1 });
+        puff(at.x + n.x * 0.08, at.y + n.y * 0.08, at.z + n.z * 0.08, dust, 0.09, 3, 0.9 + Math.random() * 0.5, 0.6, { vx: n.x * 1.6, vy: n.y * 1.6 + 0.2, vz: n.z * 1.6, drag: 4, lift: -0.25 });
+        if (mat === 'brick' || mat === 'concrete' || mat === 'plaster') if (Math.random() < 0.35) rubble(at.x + n.x * 0.1, at.y, at.z + n.z * 0.1, 1, chip, { size: 0.035, speed: 1.4, life: 12, spread: 0 });
+      }
+      if (what !== 'tree') mark(at, n, dark, Math.min(size * (0.8 + Math.random() * 0.45), Math.max(0.035, room + 0.02)), cell, 0, box);
+    },
+    // what a blast does to a wall it reaches: soot, pits and dust. size 1 is a grenade close by
+    scar(at, box, size) {
+      const room = face(at, box), n = nrm, mat = box[6], [dust, chip, cell, dark] = STUFF[mat] ?? STUFF.concrete;
+      mark(at, n, 0x1c1814, Math.max(0.15, Math.min(1.3 * size, room + 0.15)), SCORCH, 0, box);
+      for (let k = 0; k < (low ? 3 : 6) * size; k++) { // pits thrown round it
+        s.copy(at); s.x += rand(1.4) * (1 - Math.abs(n.x)); s.y += rand(1.2) * (1 - Math.abs(n.y)); s.z += rand(1.4) * (1 - Math.abs(n.z));
+        if (s.x >= box[0] && s.x <= box[3] && s.y >= box[1] && s.y <= box[4] && s.z >= box[2] && s.z <= box[5]) mark(s, n, dark, 0.05 + Math.random() * 0.08, cell, 0, box);
+      }
+      if (mat !== 'metal') {
+        rubble(at.x + n.x * 0.2, at.y, at.z + n.z * 0.2, Math.round((low ? 4 : 9) * size), chip, { size: 0.07, speed: 2.5, out: dirV.set(n.x * 2, 0.5, n.z * 2), plank: mat === 'wood' });
+        for (let k = 0; k < 3; k++) puff(at.x + n.x * 0.3 + rand(0.6), at.y + rand(0.6), at.z + n.z * 0.3 + rand(0.6), dust, 0.35, 2.5, 2 + Math.random(), 0.55, { vx: n.x * 2, vy: rand(0.6), vz: n.z * 2, drag: 2.5, lift: -0.15 });
+      }
+    },
+    // something gave way (from the world): a pane, a door, a crate, a fence. dir pushes the pieces
+    broke(what, dir) {
+      const b = what.box;
+      if (!b) return;
+      const low_ = b.low ?? b[1], high = b.high ?? b[4], x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, y = (low_ + high) / 2;
+      if (what.crack) { // still standing, starred
+        const along = b[3] - b[0] > b[5] - b[2], w = along ? b[3] - b[0] : b[5] - b[2], size = Math.min(w, high - low_) * 0.3;
+        for (const k of [-1, 1]) {
+          at2.set(x, y + rand(0.3), z); if (along) { at2.z += k * 0.02; at2.x += rand(w - size * 2); } else { at2.x += k * 0.02; at2.z += rand(w - size * 2); }
+          mark(at2, dirV.set(along ? 0 : k, 0, along ? k : 0), 0xc4d8e0, size, CRACK, 0, b);
+        }
+        fx.play('glass', at2, 0.25, { far: 10, rate: 1.7 });
+        return;
+      }
+      if (b[6] === 'glass') return shatter(b, dir);
+      const wood = b[6] === 'wood', [dust, chip] = STUFF[b[6]] ?? STUFF.concrete, wx = b[3] - b[0], wz = b[5] - b[2];
+      const n = Math.round(clamp((wx + wz) * (high - low_) * 5, 6, 22) * (low ? 0.5 : 1));
+      for (let k = 0; k < n; k++) {
+        const px = b[0] + Math.random() * wx, pz = b[2] + Math.random() * wz;
+        rubble(px, low_ + Math.random() * (high - low_), pz, 1, chip, { size: 0.11, speed: 2.5, out: dir && dirV.copy(dir).multiplyScalar(0.6), plank: wood, spread: 0 });
+      }
+      for (let k = 0; k < (low ? 3 : 6); k++) puff(x + rand(wx), low_ + Math.random() * (high - low_), z + rand(wz), dust, 0.3, 2.5, 1.5 + Math.random(), 0.55, { vx: rand(1.5), vy: rand(0.8), vz: rand(1.5), drag: 2 });
+      burst(at2.set(x, y, z), 10, chip, { speed: 3.5, size: 0.025, life: 1, long: wood ? 3.5 : 1 });
+      fx.play('crunch', at2, 0.9, { far: 14 });
     },
     hurt(at, dir, floorY, big) { // blood when on, a grey puff when off
       if (!this.blood) { burst(at, 6, 0x9a9a92, { dir, speed: 1.5, spread: 0.8, size: 0.03, life: 0.4, g: 1 }); return; }
       burst(at, big ? 16 : 9, 0x8a0f0f, { dir, speed: big ? 3.5 : 2.6, spread: 0.6, size: 0.028, life: 0.8, floor: floorY, shade: 0.4 });
       burst(at, 4, 0xb01818, { dir: dir.clone().negate(), speed: 1.2, spread: 0.5, size: 0.022, life: 0.5, floor: floorY });
-      if (Math.random() < 0.6) mark(new V(at.x + dir.x * 0.6, floorY, at.z + dir.z * 0.6), new V(0, 1, 0), 0x5c0a0a, 0.12 + Math.random() * 0.12, 0.25);
+      puff(at.x, at.y, at.z, 0x7a0d0d, 0.08, 2.5, 0.3, 0.55, { vx: dir.x, vy: dir.y, vz: dir.z, drag: 6 });
+      if (Math.random() < 0.6) mark(s.set(at.x + dir.x * 0.6, floorY, at.z + dir.z * 0.6), sky, 0x5c0a0a, 0.14 + Math.random() * 0.14, BLOOD, 0.25);
     },
-    drip(at, floorY) { if (!this.blood) return; burst(at, 1, 0x7a0c0c, { speed: 0.3, size: 0.018, life: 1, floor: floorY }); if (Math.random() < 0.3) mark(new V(at.x, floorY, at.z), new V(0, 1, 0), 0x5c0a0a, 0.05 + Math.random() * 0.05); },
-    pool(at) { if (this.blood) mark(at, new V(0, 1, 0), 0x560909, 0.3, 0.9); },
+    drip(at, floorY) { if (!this.blood) return; burst(at, 1, 0x7a0c0c, { speed: 0.3, size: 0.018, life: 1, floor: floorY }); if (Math.random() < 0.3) mark(s.set(at.x, floorY, at.z), sky, 0x5c0a0a, 0.06 + Math.random() * 0.06, BLOOD); },
+    pool(at) { if (this.blood) mark(at, sky, 0x500808, 0.45, BLOOD, 0.9); },
     blast(at, size = 1, floorY = at.y) { // size 1 is a grenade
-      for (let k = 0; k < 4; k++) ball(s.set(at.x + (Math.random() - 0.5) * size, at.y + Math.random() * size * 0.7, at.z + (Math.random() - 0.5) * size), size * (1.4 + Math.random()), 0.4 + Math.random() * 0.3);
-      for (let k = 0; k < 7; k++) puff(s.set(at.x + (Math.random() - 0.5) * size * 2, at.y + Math.random() * size, at.z + (Math.random() - 0.5) * size * 2), { size: size * 0.9, grow: 2.5, life: 5, rise: 1.6, color: 0x857c70, opacity: 0.6, spread: 2 * size, delay: 0.25 });
-      burst(at, Math.round(36 * size), 0x6b5a42, { dir: sky, speed: 13 * Math.sqrt(size), spread: 0.9, size: 0.08, life: 1.8, floor: floorY, shade: 0.4 });
-      burst(at, Math.round(14 * size), 0xffb050, { dir: sky, speed: 10, spread: 1.2, size: 0.025, life: 0.7, g: 5 });
-      if (at.y - floorY < 1.5) mark(s.set(at.x, floorY, at.z), sky, 0x14110e, 1.5 * size);
+      const near = at.y - floorY < 1.5, r = Math.sqrt(size), x = at.x, y = at.y, z = at.z, floor = near ? floorY : -1e5;
+      puff(x, y + 0.3, z, 0xffe8b0, 2.6 * size, 0.5, 0.1, 1, { add: 1 }); // the flash
+      for (let k = 0, n = low ? 7 : 14; k < n; k++) { // fire that rolls out and turns to soot
+        const vx = rand(9 * r), vy = Math.random() * 5 * r, vz = rand(9 * r);
+        puff(x + vx * 0.06, y + vy * 0.06, z + vz * 0.06, 0xffffff, (0.4 + Math.random() * 0.4) * size, 1.6, 0.4 + Math.random() * 0.45, 0.95, { vx, vy, vz, drag: 5, lift: 1.5, add: 0.9, fire: true, floor });
+      }
+      for (let k = 0, n = low ? 7 : 14; k < n; k++) // the dark cloud that goes up after
+        puff(x + rand(1.6 * size), y + Math.random() * 1.2 * size, z + rand(1.6 * size), k % 3 ? 0x3c3732 : 0x6a6058, (0.6 + Math.random() * 0.5) * size, 2.2, 3 + Math.random() * 3, 0.75, { vx: rand(3 * size), vy: (0.8 + Math.random() * 2.2) * r, vz: rand(3 * size), drag: 1.2, lift: 0.15, delay: 0.12 + Math.random() * 0.2, floor });
+      if (near) {
+        for (let k = 0, n = low ? 8 : 16; k < n; k++) { // dust that runs out along the ground
+          const a = k / n * TAU + rand(0.4), v = (6 + Math.random() * 4) * r;
+          puff(x, floorY + 0.25, z, 0x9c8c70, 0.45 * size, 3, 1.6 + Math.random(), 0.6, { vx: Math.cos(a) * v, vy: 0.3, vz: Math.sin(a) * v, drag: 3.5, floor: floorY - 0.05 });
+        }
+        mark(s.set(x, floorY, z), sky, 0x15120e, 1.9 * size, SCORCH);
+        mark(s.set(x, floorY, z), sky, 0x2c241a, 0.8 * size, CRATER);
+        for (let k = 0; k < 5; k++) mark(s.set(x + rand(3.5 * size), floorY, z + rand(3.5 * size)), sky, 0x221d16, (0.15 + Math.random() * 0.25) * size, SCORCH);
+        rubble(x, floorY + 0.3, z, Math.round((low ? 8 : 18) * size), 0x5a4a34, { size: 0.08 * r, speed: 7 * r, out: dirV.set(0, 2.5 * r, 0), life: 14 });
+      }
+      burst(at, Math.round((low ? 16 : 34) * size), 0x6b5a42, { dir: sky, speed: 12 * r, spread: 0.9, size: 0.06, life: 1.8, floor: floorY, shade: 0.4 });
+      burst(at, Math.round((low ? 12 : 26) * size), 0xffb050, { dir: sky, speed: 11, spread: 1.3, size: 0.016, life: 0.8, g: 6, floor: floorY, long: 5 });
       light.position.copy(at); light.position.y += 1; light.distance = 40 * size; light.intensity = 60;
     },
-    bang(at) { burst(at, 24, 0xffffff, { speed: 8, spread: 1, size: 0.02, life: 0.4, g: 2 }); puff(at, { size: 0.5, grow: 3, life: 2.5, rise: 0.4, color: 0xdedede, opacity: 0.55 }); light.position.copy(at); light.distance = 30; light.intensity = 50; },
-    trail(at) { puff(at, { size: 0.3, grow: 2.4, life: 1.4, rise: 0.15, color: 0xdedad2, opacity: 0.55, spread: 0.15 }); }, // behind a rocket
-    smoke(at, color, size = 1.5) { puff(at, { size, grow: 1.6, life: 7, rise: 0.35, color, opacity: 0.92, spread: 2.5 }); },
-    fire(at) { puff(at, { size: 0.8, grow: 1.8, life: 0.9, rise: 2.5, color: 0xff7a20, opacity: 0.85, glow: 0xff5a10, spread: 0.6 }); if (Math.random() < 0.4) puff(s.copy(at).setY(at.y + 1), { size: 0.7, grow: 2, life: 3, rise: 1.8, color: 0x2e2a26, opacity: 0.5, spread: 1 }); },
+    bang(at) {
+      burst(at, 24, 0xffffff, { speed: 8, spread: 1, size: 0.02, life: 0.4, g: 2 });
+      puff(at.x, at.y, at.z, 0xffffff, 1.8, 0.4, 0.12, 1, { add: 1 });
+      for (let k = 0; k < 4; k++) puff(at.x + rand(0.4), at.y + rand(0.4), at.z + rand(0.4), 0xdedede, 0.4, 3, 2 + Math.random(), 0.5, { vx: rand(2), vy: 0.4, vz: rand(2), drag: 2.5 });
+      light.position.copy(at); light.distance = 30; light.intensity = 50;
+    },
+    trail(at) { puff(at.x + rand(0.15), at.y, at.z + rand(0.15), 0xdedad2, 0.28, 2.4, 1.4, 0.55, { vy: 0.15 }); }, // behind a rocket
+    // one puff of coloured smoke: flares, damaged machines
+    smoke(at, color, size = 1.5) {
+      for (let k = 0; k < 2; k++) puff(at.x + rand(size * 0.6), at.y + rand(size * 0.4), at.z + rand(size * 0.6), color, size * (0.55 + Math.random() * 0.25), 1.8, 5 + Math.random() * 3, 0.7, { vx: rand(1), vy: 0.3 + Math.random() * 0.5, vz: rand(1), drag: 0.8 });
+    },
+    fire(at) { // flames, a spark now and then, and soot over them
+      for (let k = 0; k < 2; k++) puff(at.x + rand(0.6), at.y + rand(0.2), at.z + rand(0.6), 0xffffff, 0.3 + Math.random() * 0.35, 1, 0.5 + Math.random() * 0.4, 0.85, { vx: rand(0.5), vy: 1.2 + Math.random() * 1.6, vz: rand(0.5), add: 0.85, fire: true });
+      if (Math.random() < 0.3) burst(at, 1, 0xffc060, { dir: sky, speed: 3, spread: 0.6, size: 0.014, life: 1.2, g: -1, floor: at.y - 1 });
+      if (Math.random() < 0.4) puff(at.x + rand(0.5), at.y + 1.2, at.z + rand(0.5), 0x2e2a26, 0.55, 2.4, 3 + Math.random() * 2, 0.5, { vx: rand(0.8), vy: 1.6, vz: rand(0.8), drag: 0.5 });
+    },
+    clear() { // a new match: nothing left lying about
+      for (const p of parts) p.t = p.life;
+      for (const k of [bits, chunks, shards]) k.clear();
+      for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
+      for (let i = 0; i < MK; i++) { mk[i].on = false; marks.setMatrixAt(i, zero); }
+      teeth.instanceMatrix.needsUpdate = marks.instanceMatrix.needsUpdate = true; geo.instanceCount = drawn = 0;
+    },
     update(dt) {
-      for (let k = live.length - 1; k >= 0; k--) {
-        const b = live[k]; b.t += dt;
-        if (b.t > b.life) { bits.setMatrixAt(b.i, zero); free.push(b.i); live.splice(k, 1); continue; }
-        if (b.p.y > b.floor) { b.v.y -= b.g * dt; b.p.addScaledVector(b.v, dt); b.r.addScaledVector(b.spin, dt); if (b.p.y < b.floor) { b.p.y = b.floor; b.v.set(0, 0, 0); b.spin.set(0, 0, 0); } }
-        bits.setMatrixAt(b.i, m.compose(b.p, q.setFromEuler(e.set(b.r.x, b.r.y, 0)), sc.setScalar(b.size * (1 - (b.t / b.life) ** 3))));
-      }
-      bits.instanceMatrix.needsUpdate = true;
-      tr.forEach((t, i) => {
-        if (!t.on) return;
+      this.time += dt;
+      bits.update(dt); chunks.update(dt); shards.update(dt);
+      drawPuffs(dt);
+      for (let i = 0; i < TR; i++) {
+        const t = tr[i];
+        if (!t.on) continue;
         t.t += dt;
         const gone = t.t * 700, head = Math.min(t.len, gone), tail = Math.max(0, gone - 6); // the tail runs out past the end
-        if (tail >= t.len) { t.on = false; trails.setMatrixAt(i, zero); return; }
+        if (tail >= t.len) { t.on = false; trails.setMatrixAt(i, zero); trails.instanceMatrix.needsUpdate = true; continue; }
         const d = s.subVectors(t.b, t.a).normalize();
-        trails.setMatrixAt(i, m.compose(sc.copy(t.a).addScaledVector(d, tail), q.setFromUnitVectors(up, d), new V(t.w, t.w, Math.max(0.01, head - tail))));
-      });
-      trails.instanceMatrix.needsUpdate = true;
+        trails.setMatrixAt(i, m.compose(sc.copy(t.a).addScaledVector(d, tail), q.setFromUnitVectors(up, d), at2.set(t.w, t.w, Math.max(0.01, head - tail))));
+        trails.instanceMatrix.needsUpdate = true;
+      }
       for (const f of flashes) if (f.visible && (f.userData.t -= dt) <= 0) f.visible = false;
-      for (const b of wisps) if (b.visible) {
-        const u = b.userData, k = (u.t += dt) / u.life;
-        if (k >= 1) { b.visible = false; continue; }
-        b.position.addScaledVector(u.v, dt); b.position.y += dt * 0.25; u.v.multiplyScalar(Math.exp(-dt * 5));
-        b.scale.setScalar(u.size * (1 + 6 * Math.sqrt(k))); b.material.opacity = 0.3 * (1 - k);
-      }
-      for (const b of balls) if (b.visible) {
-        const u = b.userData, k = (u.t += dt) / u.life;
-        if (k >= 1) { b.visible = false; continue; }
-        b.scale.setScalar(u.size * (k < 0.2 ? 0.2 + 4 * k : 1 + (k - 0.2) * 0.5)); b.position.y += dt * 2;
-        b.material.color.lerpColors(k < 0.3 ? HOT[0] : HOT[1], k < 0.3 ? HOT[1] : HOT[2], k < 0.3 ? k / 0.3 : (k - 0.3) / 0.7); b.material.opacity = 1 - k * k;
-      }
-      for (const b of puffs) if (b.visible) {
-        const u = b.userData, k = Math.max(0, u.t += dt) / u.life;
-        if (k >= 1) { b.visible = false; continue; }
-        if (u.t < 0) { b.material.opacity = 0; continue; }
-        b.position.addScaledVector(u.v, dt); u.v.x *= Math.exp(-dt); u.v.z *= Math.exp(-dt);
-        b.scale.setScalar(u.size * (1 + u.grow * Math.sqrt(k))); b.material.opacity = u.op * Math.min(1, u.t * 5) * (1 - k);
-      }
       light.intensity = Math.max(0, light.intensity - dt * 160);
-      mk.forEach((k, i) => { if (!k) return; k.t += dt; const g = k.grow ? Math.min(1, k.t / (k.grow * 4)) : 1, r = k.size * (0.3 + 0.7 * g); marks.setMatrixAt(i, m.compose(k.p, k.q, sc.set(r, r, 1))); if (g >= 1) { if (k.grow) k.grow = 0; else mk[i] = null; } });
-      marks.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < MK; i++) {
+        const k = mk[i];
+        if (!k.on) continue;
+        const gone = k.box && k.box[4] < -9e3; // its wall broke, or its door swung away
+        if (!gone && !k.grow) continue;
+        k.t += dt;
+        const g = Math.min(1, k.t / ((k.grow || 1) * 4));
+        if (gone) { k.on = false; marks.setMatrixAt(i, zero); }
+        else { marks.setMatrixAt(i, m.compose(k.p, k.q, sc.setScalar(k.size * (0.3 + 0.7 * g)))); if (g >= 1) k.grow = 0; }
+        marks.instanceMatrix.needsUpdate = true;
+      }
     },
     // ---------- sound ----------
     async start() {
@@ -234,6 +547,7 @@ export function makeFx(scene) {
       l.gain.setTargetAtTime(vol, S.ac.currentTime, 0.25); l.src.playbackRate.setTargetAtTime(rate, S.ac.currentTime, 0.2);
     },
   };
+  return fx;
 }
 
 // which recording each gun is, and how much faster or slower it is played
@@ -305,5 +619,10 @@ async function makeSounds(rate) {
     one(1.3, o => { const b = filt(o, 'bandpass', 380, 0.8); b.frequency.setValueAtTime(380, 0); b.frequency.exponentialRampToValueAtTime(2600, 1); play(noise(o, 1.3), b, env(o, 0, 0.9, 1.1, 0.02), o.destination); play(noise(o, 0.35), filt(o, 'lowpass', 280), env(o, 0, 1.3, 0.3, 0.004), o.destination); }), // a rocket leaves the tube
     one(0.09, o => play(tone(o, 'sine', 1250, 1250, 0.09), env(o, 0, 0.3, 0.07, 0.004), o.destination)), // the lock beep
   ]);
-  return { blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor, launcher, beep, step, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
+  // a pane: the crack, then a shower of small ringing bits. Wood and stone: a dull snap and a clatter
+  const [glass, crunch] = await Promise.all([
+    many(3, () => one(1.3, o => { click(o, 0, 3200, 1.4, 0.03); play(noise(o, 0.3), filt(o, 'highpass', 2500), env(o, 0, 0.7, 0.07), o.destination); for (let k = 0; k < 28; k++) { const at = 0.02 + Math.random() ** 2 * 0.9, f = 2200 + Math.random() * 5500; play(tone(o, 'sine', f, f * 0.98, 1.3), env(o, at, 0.03 + Math.random() * 0.09 * (1 - at), 0.02), o.destination); } })),
+    many(2, () => one(0.7, o => { play(noise(o, 0.2), filt(o, 'lowpass', 900), env(o, 0, 1.3, 0.05), o.destination); for (let k = 0; k < 9; k++) click(o, Math.random() ** 2 * 0.5, 500 + Math.random() * 1600, 0.5 + Math.random(), 0.012); })),
+  ]);
+  return { glass, crunch, blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor, launcher, beep, step, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
 }

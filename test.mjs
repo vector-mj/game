@@ -1310,3 +1310,24 @@ console.log('all ok');
   assert.equal(lootPick('Digit0', 0, 9, 12), 'page');
   assert.equal(lootPick('KeyQ', 0, 9, 12), null);
 }
+
+{ // Deadzone effects: a smoke cloud is drawn as it is tested, glass falls and lies, marks go with their wall, all from fixed pools
+const scene = new THREE.Scene(), fx = makeFx(scene), m = new THREE.Matrix4(), meshes = scene.children.length;
+const run = n => { for (let i = 0; i < n; i++) fx.update(1 / 30); };
+fx.clouds = [{ x: 0, y: 1.5, z: 0, r: 6 }]; fx.ears.set(20, 2, 0); run(1);
+const puffs = scene.children.find(o => o.geometry?.isInstancedBufferGeometry), at = puffs.geometry.attributes.iPos.array, n = puffs.geometry.instanceCount;
+assert(n >= 30, 'a cloud of puffs: ' + n);
+for (let i = 0; i < n; i++) assert(Math.hypot(at[i * 3], at[i * 3 + 1] - 1.5, at[i * 3 + 2]) < 6, 'no puff outside the ball the bots test');
+fx.clouds = [];
+const box = [1, 0, -0.02, 2.2, 2, 0.02, 'glass'];
+fx.floorAt = () => 0; run(1); fx.broke({ box }, null); run(90);
+assert(fx.rubble.shards > 5, 'shards lie about');
+for (let i = 0; i < 40; i++) { fx.blast(new THREE.Vector3(0, 0.2, 0), 1, 0); fx.impact(new THREE.Vector3(1.5, 1, 0.02), null, 'wall', 'glass', box); }
+run(400);
+assert.equal(scene.children.length, meshes, 'nothing new in the scene');
+assert.equal(puffs.geometry.instanceCount, 0, 'the smoke clears');
+fx.clear(); fx.scar(new THREE.Vector3(1.5, 1, 0.02), box, 1);
+const marks = scene.children.find(o => o.geometry?.attributes.cell), shown = () => { let k = 0; for (let i = 0; i < marks.count; i++) { marks.getMatrixAt(i, m); if (m.determinant()) k++; } return k; };
+assert(shown() > 0, 'soot on the wall'); box[1] = box[4] = -1e4; run(1); assert.equal(shown(), 0, 'gone with the wall');
+console.log('deadzone effects ok');
+}
