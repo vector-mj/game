@@ -731,7 +731,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   const ui = new Proxy({}, { get: (_, k) => k === 'feed' ? e => feed.push(e) : () => {} });
   const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
   const t0 = Date.now(), G = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui });
-  for (let f = 0; f < 30 * 150; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
+  for (let f = 0; f < 30 * 180; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
   const kills = feed.filter(e => !e.down).length, downs = feed.length - kills;
   assert(kills > 20 && downs > 5 && G.zone.stage >= 1 && G.agents.some(a => a.jailed), `squad: ${kills} kills, ${downs} downs, stage ${G.zone.stage}`);
   assert(G.agents.every(a => Number.isFinite(a.s.pos.x + a.s.pos.y + a.s.pos.z)));
@@ -941,6 +941,19 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(take('Box: Med') && take('Box: Ammo') && take('Box: Frag') && !D.items.some(i => i.kind === 'crate'), 'an empty box is gone');
     D.dispose();
   }
+  { // deep water is swum in: the head stays out, and no gun
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    D.judgeT = 1e9;
+    let x = -900; while (w.height(x, 0) > -4) x++;
+    me.s.pos.set(x, -1.3, 0); Object.assign(me, { state: 'ground', hp: 100, guns: ['rifle', null], slot: 0, mag: { rifle: 30 } }); me.s.mode = 'stand'; me.s.setGun('rifle'); me.p.grounded = true;
+    tick(5);
+    Object.assign(pc, { fire: true, firePressed: true, crouch: true, prone: true, mz: 1 }); tick(60); Object.assign(pc, { fire: false, firePressed: false, crouch: false, prone: false, mz: 0 });
+    assert(me.swim && !me.crouch && !me.prone && me.mag.rifle === 30, 'it swims, and cannot shoot, duck or lie down');
+    assert(me.s.eye.y > 0.05 && D.eyeOf(me, new THREE.Vector3()).y > 0, `the head is out of the water: ${me.s.eye.y.toFixed(2)}`);
+    assert(!me.s.gun.obj.visible && Math.min(...me.s.feet.map(f => f.at.y)) > w.height(me.s.pos.x, me.s.pos.z) + 1, 'gun away, feet off the sea bed');
+    D.dispose();
+  }
   { // lying down is low and slow; a grenade goes where its line in the air showed
   const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 60, pc); } };
   for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
@@ -984,7 +997,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.wanted?.a === me, 'you are the most wanted');
     D.dispose();
   }
-  console.log(`deadzone match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
+  console.log(`deadzone match: ${kills} kills and ${downs} downs in 180 s of squads, run in ${Date.now() - t0} ms`);
 }
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();

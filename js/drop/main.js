@@ -130,7 +130,7 @@ function controls(dt) {
   if (m < 0.3) padRun = false;
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   // the grenade: first press shows where it would go, then throw or fire sends it, aim puts it away
-  const me = G?.me, able = on && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && Object.values(me.nades).some(Boolean);
+  const me = G?.me, able = on && !me.swim && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && Object.values(me.nades).some(Boolean);
   const fireIn = fireHeld || held('fire') || b(7), aimIn = aimHeld || held('aim') || b(6);
   let toss = false;
   if (!able) aiming = false;
@@ -193,13 +193,14 @@ function view(dt) {
         camera.position.set(e.x, camY, e.z);
         fov = lerp(74, zoom ? 74 / zoom : 56, ads);
       } else {
-        const h = st === 'down' ? 0.9 : lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone) - 0.15 * w.s.slide;
+        const h = st === 'down' ? 0.9 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35);
         dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
         const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t, k = clamp((ads - 0.15) / 0.7, 0, 1);
         tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.3, len));
         camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
+        if (w.swim) camera.position.y = Math.max(camera.position.y, 0.35);
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
       }
       camera.lookAt(dir.copy(camera.position).add(cf));
@@ -279,9 +280,9 @@ function drawMap() {
   for (const R of G.rides) if (!R.dead) { const t = R.crew.find(Boolean)?.team; dot(R.pos.x, R.pos.z, (R.kind === 'heli' ? 3.5 : 2.5) * f, t === undefined ? '#e8e2c8' : t === me.team ? '#6cb8ff' : '#ff4b3a'); } // cars and helicopters
   const z = G.zone;
   if (z) {
-    mg.fillStyle = 'rgba(255,110,60,.28)'; mg.beginPath(); mg.rect(0, 0, W, W); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7, true); mg.fill();
-    mg.lineWidth = 2 * f; mg.strokeStyle = '#fff'; mg.beginPath(); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7); mg.stroke();
-    if (z.to) { mg.setLineDash([5 * f, 4 * f]); mg.lineWidth = 1.5 * f; mg.beginPath(); mg.arc(X(z.to.x), Z(z.to.z), Math.max(0, z.to.r * k), 0, 7); mg.stroke(); mg.setLineDash([]); }
+    mg.fillStyle = 'rgba(50,110,255,.34)'; mg.beginPath(); mg.rect(0, 0, W, W); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7, true); mg.fill();
+    mg.lineWidth = 2 * f; mg.strokeStyle = '#4f8cff'; mg.beginPath(); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7); mg.stroke();
+    if (z.to) { mg.lineWidth = 1.5 * f; mg.strokeStyle = '#fff'; mg.beginPath(); mg.arc(X(z.to.x), Z(z.to.z), Math.max(0, z.to.r * k), 0, 7); mg.stroke(); }
   }
   if (G.plane) {
     const P = G.plane; mg.strokeStyle = 'rgba(255,230,120,.8)'; mg.lineWidth = 1.5 * f; mg.setLineDash([6 * f, 5 * f]); mg.beginPath();
@@ -337,7 +338,7 @@ function hud(dt) {
   if ((bannerT -= dt) <= 0) $('banner').textContent = '';
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
   const ads = w === me ? me.s.ads : 0, ground = w.state === 'ground';
-  $('cross').hidden = !ground || ads > 0.5;
+  $('cross').hidden = !ground || ads > 0.5 || w.swim;
   if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
   $('scope').hidden = !(g.zoom && ads > 0.85);
   $('gas').hidden = !w.outside;
@@ -368,18 +369,20 @@ function hud(dt) {
     set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
     set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1);
-    if (driver) fireHeld = false;
+    if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'swap', 'prone', 'crouch', 'jump']) $(id).hidden = true;
+    if (driver || w.swim) fireHeld = false;
   }
   const M = G.M, z = G.zone;
   show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
-  show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
+  show($('zone'), z ? (w.outside ? '<b style="color:#8fbcff">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
+  const wet = st === 'ground' && me.swim;
   const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
-  show($('prompt'), tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
+  show($('prompt'), wet && !pr ? 'Swimming: guns come out again on land' : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch); $('prone').classList.toggle('on', prone); $('throw').classList.toggle('on', aiming);
 }
