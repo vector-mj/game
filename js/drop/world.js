@@ -417,6 +417,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     block(tx - 4.3, y + 8.8, tz - 4.3, tx + 4.3, y + 9.1, tz + 4.3, 0x5b5b5b);
     block(tx + 0.3, y + 9.1, tz + 0.3, tx + 0.45, y + 13, tz + 0.45, 0x9a9a9a, false);
     block(tx + 1.6, y + 6, tz - 1.2, tx + 3.2, y + 6.9, tz + 1.2, 0x4a4f55); // the desk
+    ST.airTrim(K, tx, y + 9.1, tz);
+    ST.towerTrim(K, tx, tz, y);
     block(tx + 2.4, y + 6.9, tz - 0.9, tx + 2.5, y + 7.4, tz + 0.9, 0x5fd38a, false);
     field.desk = { x: tx + 1, y: y + 6, z: tz };
     field.tower = { x: tx, z: tz };
