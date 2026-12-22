@@ -28,6 +28,7 @@ function stage() {
   if (!studio) {
     const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.5);
     r.setSize(384, 144, false); sun.position.set(-3, 4, 2); scene.add(new THREE.HemisphereLight(0xffffff, 0x55504a, 2.6), sun);
+    const rim = new THREE.DirectionalLight(0xdfe8ff, 3.5); rim.position.set(3, 2.5, -3); scene.add(rim); // picks dark things out from dark tiles
     studio = { r, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20) };
   }
   return studio;
