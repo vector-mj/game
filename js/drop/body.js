@@ -8,7 +8,7 @@ const bump = (x, y, cx, cy, rx, ry) => exp(-(((x - cx) / rx) ** 2) - ((y - cy) /
 const pow = (x, e) => sign(x) * abs(x) ** e;
 
 // ---------- cloth: patterns painted by the graphics card, from where a point is on the standing body ----------
-// aCloth: kind (0 smooth, 1 blotches, 2 small squares, 3 stripes, 4 plain cloth, 5 webbing, 6 skin), where the pattern starts
+// aCloth: kind (0 smooth, 1 blotches, 2 small squares, 3 stripes, 4 plain cloth, 5 webbing, 6 skin, 7 leather), where the pattern starts
 export const BODYMAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 BODYMAT.onBeforeCompile = s => {
   s.vertexShader = 'attribute vec2 aCloth; varying vec2 vCloth; varying vec3 vBind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = aCloth; vBind = position;');
@@ -28,7 +28,8 @@ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       diffuseColor.rgb *= a > 0.7 && vn(p * 19.0) > 0.45 ? vec3(0.64, 0.62, 0.55) : a < -0.85 && vn(p * 23.0) > 0.4 ? vec3(1.18, 1.13, 0.98) : vec3(1.0); }
     if (k >= 1.0 && k <= 4.0) { float crease = vn(p * vec3(16.0, 58.0, 16.0)) - 0.5; diffuseColor.rgb *= 1.0 + 0.26 * crease + fine * 0.16 * (vn(p * 420.0) - 0.5); }
     if (k == 5.0) diffuseColor.rgb *= 1.0 + 0.2 * (vn(p * 60.0) - 0.5) + fine * (0.2 * sin(p.y * 900.0) * sin((p.x + p.z) * 900.0));
-    if (k == 6.0) diffuseColor.rgb *= 1.0 + 0.1 * (vn(p * 90.0) - 0.5) + 0.07 * (vn(p * 25.0) - 0.5);
+    if (k == 6.0) diffuseColor.rgb *= (1.0 + 0.1 * (vn(p * 90.0) - 0.5) + 0.07 * (vn(p * 25.0) - 0.5) + fine * 0.14 * (vn(p * 520.0) - 0.5)) * mix(vec3(1.0), vec3(1.07, 0.93, 0.9), smoothstep(0.45, 0.8, vn(p * 48.0 + 5.0)));
+    if (k == 7.0) diffuseColor.rgb *= 1.0 + 0.3 * (vn(p * 75.0) - 0.5) + fine * (0.45 * (vn(p * 480.0) - 0.5) + 0.25 * (vn(p * vec3(260.0, 90.0, 260.0)) - 0.5));
   }`);
 };
 
@@ -328,12 +329,14 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
   const thin = P.female ? 0.87 : P.build === 'muscular' || P.build === 'heavy' ? 1.08 : 1;
   const bind = ([x, y, z]) => { q.set(x, y, z).applyQuaternion(inv); return [at[0] + q.x, at[1] + q.y, at[2] + q.z]; }; // from the wrist, in the gun's frame
   const glove = { black: 0x1f1f1e, tan: 0x8a7452, fingerless: 0x2c2b27, leather: 0x4a2f1c, none: null }[P.gloves];
-  const palm = glove === null ? [look.skin, 6] : [glove, 5], tips = glove === null || P.gloves === 'fingerless' ? [look.skin, 6] : [glove, 5];
+  const palm = glove === null ? [look.skin, 6] : [glove, 7], tips = glove === null || P.gloves === 'fingerless' ? [look.skin, 6] : [glove, 5];
   const flatN = () => { q.set(s ? 1 : 0, s ? 0 : 1, 0).applyQuaternion(inv); return [q.x, q.y, q.z]; }; // which way the palm is thin
   // where the gun is from each wrist: the pistol grip for the right hand, the fore-end for the left
   const C = s ? [0.03, -0.052, -0.01] : [-0.04, 0.008, 0.055], rel = (x, y, z) => [C[0] + x, C[1] + y, C[2] + z];
   const palmLine = s ? [[0, 0, 0], rel(-0.025, 0.028, -0.006), rel(-0.028, 0.012, 0.01)] : [[0, 0, 0], rel(0.02, -0.027, -0.024), rel(0.002, -0.042, 0.002)];
-  const n = [8, 6, 4][lod];
+  const n = [10, 6, 4][lod], between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // a smooth curve through the joints: each stretch gets a point in its middle
+  const curl = p => p.slice(0, -1).flatMap((a, i) => [a, a.map((v, k) => 0.5625 * (v + p[i + 1][k]) - 0.0625 * (p[max(0, i - 1)][k] + p[min(p.length - 1, i + 2)][k]))]).concat([p.at(-1)]);
   sweep(palmLine.map(bind), [[0.023 * thin, 0.016 * thin], [0.036 * thin, 0.015 * thin], [0.038 * thin, 0.012 * thin]], W, palm, { n: n + 2, flat: flatN() });
   const fingers = [0, 1, 2, 3].map(i => {
     const r = (i === 3 ? 0.0082 : 0.0097) * thin;
@@ -347,14 +350,37 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
     sweep(mid.map(bind), [0.022, 0.016], W, palm, { n: 4 });
   } else for (const { r, line } of fingers) {
     const pts = line.map(bind);
-    sweep(pts.slice(0, 3), [[r * 1.12, r * 1.12], [r, r], [r * 0.93, r * 0.93]], W, palm, { n, flat: flatN(), round: 0.5 });
-    sweep(pts.slice(2), [[r * 0.9, r * 0.9], [r * 0.76, r * 0.76]], W, tips, { n, flat: flatN(), round: 1.2 });
-    if (!lod && glove !== null && P.gloves !== 'leather') blob(pts[0], r * 1.15, r * 1.15, r * 1.15, W, [mix(glove, 0x000000, 0.3), 5], { nu: 7, nv: 5 });
+    if (lod) {
+      sweep(pts.slice(0, 3), [[r * 1.12, r * 1.12], [r, r], [r * 0.93, r * 0.93]], W, palm, { n, flat: flatN(), round: 0.5 });
+      sweep(pts.slice(2), [[r * 0.9, r * 0.9], [r * 0.76, r * 0.76]], W, tips, { n, flat: flatN(), round: 1.2 });
+      continue;
+    }
+    const c = curl(pts), thick = [1.14, 0.96, 1.08, 0.9, 1, 0.83, 0.74].map(k => [r * k, r * k]); // swelling at each joint
+    sweep(c.slice(0, 5), thick.slice(0, 5), W, palm, { n, flat: flatN(), round: 0.5 });
+    sweep(c.slice(4), thick.slice(4), W, tips, { n, flat: flatN(), round: 1.2 });
+    const grip = bind(C), out = v => { const d = v.map((x, i) => x - grip[i]), l = Math.hypot(...d) || 1; return d.map(x => x / l); }; // the back of a finger looks away from what it holds
+    if (tips[1] === 6) { // a nail
+      const o = out(c[5]);
+      sweep([between(c[4], c[6], 0.45), between(c[4], c[6], 0.95)].map(p => p.map((v, i) => v + o[i] * r * 0.68)), [r * 0.55, r * 0.22], W, [mix(look.skin, 0xe8b0a8, 0.45), 0], { n: 6, flat: o });
+    } else { const o = out(c[4]); sweep([c[4], c[5]], [r * 1.04, r * 1.04], W, [mix(glove, 0x000000, 0.35), 5], { n, flat: o, round: 0.2 }); } // the hem of a glove's finger
+  }
+  if (!lod && glove !== null) { // a padded guard over the knuckles and a seam down to the wrist
+    const knuckles = fingers.map(f => bind(f.line[0])), grip = bind(C), lift = p => { const d = p.map((x, i) => x - grip[i]), l = Math.hypot(...d) || 1; return p.map((x, i) => x + d[i] / l * 0.008); };
+    const guard = [mix(glove, 0x000000, 0.45), 7];
+    sweep(knuckles.map(lift), [0.0095, 0.0048], W, guard, { n: 8, flat: lift(knuckles[1]).map((v, i) => v - knuckles[1][i]) });
+    for (const p of knuckles) blob(lift(p), 0.0072, 0.0072, 0.0072, W, guard, { nu: 8, nv: 5 });
+    for (const i of [0, 2]) sweep([at, between(at, lift(knuckles[i]), 0.55), lift(knuckles[i])], 0.0019, W, [mix(glove, 0x9a9a90, 0.25), 5], { n: 4 });
   }
   const thumb = s ? [[0.008, -0.012, -0.008], rel(0.002, 0.052, -0.03), rel(0.026, 0.042, -0.008), rel(0.027, 0.03, 0.02)] : [[-0.004, 0.006, 0.02], rel(0.03, -0.012, -0.014), rel(0.032, 0.008, 0.016), rel(0.03, 0.018, 0.045)];
   const t = thumb.map(bind);
+  if (!lod && tips[1] === 6) { const d = [0, 1, 2].map(i => t[3][i] - bind(C)[i]), l = Math.hypot(...d) || 1, o = d.map(v => v / l); sweep([0.45, 0.95].map(k => between(t[2], t[3], k).map((v, i) => v + o[i] * 0.0054 * thin)), [0.0046 * thin, 0.0019], W, [mix(look.skin, 0xe8b0a8, 0.45), 0], { n: 6, flat: o }); }
   sweep(t.slice(0, 3), [[0.015 * thin, 0.014 * thin], [0.012 * thin, 0.011 * thin], [0.01 * thin, 0.0098 * thin]], W, palm, { n, flat: flatN(), round: 0.6 });
   sweep(t.slice(2), [[0.0094 * thin, 0.0094 * thin], [0.0076 * thin, 0.007 * thin]], W, tips, { n, flat: flatN() });
+  if (lod > 1 || glove === null) return;
+  // the glove's cuff round the wrist, its strap and tab
+  const arm = [bone - 1, bone - 1, 0], ring = (y, rx, rz) => [...Array(13)].map((_, i) => { const a = i / 12 * PI * 2; return [at[0] + rx * sin(a), y, rz * cos(a)]; });
+  sweep(ring(0.962, 0.0285 * thin, 0.0235 * thin), [0.0025, 0.012], arm, [mix(glove, 0x808078, 0.12), 5], { n: 6, flat: [0, 1, 0], round: 0 });
+  if (!lod) { blob([at[0] + 0.031 * k * thin, 0.962, 0.002], 0.004, 0.011, 0.017, arm, [mix(glove, 0x808078, 0.35), 5], { e: 0.3, nu: 10, nv: 6 }); }
 }
 
 // ---------- boots ----------
@@ -440,12 +466,16 @@ export function buildBody(look, seed, lod) {
     const rows2 = rows.map(r => [r[0], r[1] * k, r[2] * arm * (r[0] < 1.0 ? (F ? 1.02 : 1) / limb ** 0.5 : 1), r[3] * arm * (r[0] < 1.0 ? (F ? 1.02 : 1) / limb ** 0.5 : 1), r[4]]);
     const hem = 1.235, ay = far ? [1.565, 1.515, 1.4, 1.22, 1.11, 0.98, 0.925] : lod ? [1.565, 1.55, 1.515, 1.44, 1.36, 1.28, hem + 0.001, hem - 0.001, 1.19, 1.12, 1.04, 0.98, 0.945, 0.925]
       : [1.565, 1.555, 1.54, 1.515, 1.48, 1.44, 1.4, 1.36, 1.32, 1.29, 1.265, hem + 0.001, hem - 0.001, 1.215, 1.195, 1.17, 1.14, 1.1, 1.06, 1.025, 1.0, 0.975, 0.96, 0.945, 0.925];
-    grid(round(18), ay.length - 1, (u, v) => {
+    grid(round(22), ay.length - 1, (u, v) => {
       const y = ay[Math.round(v * (ay.length - 1))], [, cx, rx, rz, cz] = profile(rows2, y), t = u * PI * 2, sleeve = !rolled || y > hem;
-      const loose = sleeve ? 1.07 + 0.02 * bump(y, 0, 0.99, 0, 0.012, 1) * 6 : 0.97, f = 1 + (hi && sleeve ? fold(y, t, 0.07, 1.22) + fold(y, t, 0.035, 1.5) : 0);
+      const loose = sleeve ? 1.07 + 0.02 * bump(y, 0, 0.99, 0, 0.012, 1) * 6 : 0.97, f = 1 + (hi && sleeve ? fold(y, t, 0.07, 1.22) + fold(y, t, 0.035, 1.5) + fold(y, t, 0.06, 1.045) : 0);
       return [cx + rx * loose * f * sin(t), y, cz + rz * loose * f * cos(t)];
     }, p => w(p[1]), ([, y]) => rolled && y <= hem ? [skin, 6] : y < (rolled ? hem : 0.958) ? [skin, 6] : y < 0.995 && !rolled ? [look.shirt, P.camo, 0.72] : shirt);
     if (rolled && lod < 2) sweep([...Array(11)].map((_, i) => { const t = i / 10 * PI * 2; return [x + 0.043 * arm * sin(t), 1.24, -0.002 + 0.044 * arm * cos(t)]; }), [0.017, 0.009], w(1.24), [look.shirt, P.camo, 0.85], { n: round(8), flat: [0, 1, 0], round: 0 });
+    if (!rolled && lod < 2) { // the sleeve's hem at the wrist, with its tab
+      sweep([...Array(13)].map((_, i) => { const t = i / 12 * PI * 2; return [x + 0.0305 * arm * sin(t), 0.99, 0.0255 * arm * cos(t)]; }), [0.0028, 0.009], w(0.99), [look.shirt, P.camo, 0.86], { n: round(8), flat: [0, 1, 0], round: 0 });
+      if (hi) { blob([x + 0.034 * k * arm, 0.992, -0.004], 0.004, 0.011, 0.015, w(0.99), [look.shirt, 5, 0.78], { e: 0.3, nu: 8, nv: 4 }); }
+    }
     // shoulder patch: a small flag of our own, and a stripe or two
     if (lod < 2) {
       const px = x + (0.056 * arm * 1.07 + 0.002 - sh) * k;

@@ -567,7 +567,7 @@ export class Soldier {
     if (held && this._held?.userData.kind !== this.act.nk) { if (this._held) this.obj.remove(this._held); const n = this.act.nk; this._held = inHand(n, GUNS[n] ? [0, 0, n === 'pan' ? -0.02 : -0.04] : [0, -0.07, 0]); this._held.userData.kind = n; this.obj.add(this._held); }
     if (this._held) { this._held.visible = held; if (held) this._held.position.set(0, -0.075, 0.02).applyQuaternion(Wq[11]).add(Wp[11]).sub(pos); }
     const prop = PROPS[this.act?.kind], shows = prop && this.act.t > prop[0] && this.act.t < prop[1], what = shows && (this.act.gear ?? prop[2]);
-    if (shows && this._prop?.userData.kind !== what) { if (this._prop) this.obj.remove(this._prop); this._prop = this.act.gear ? inHand(what, [0, -0.2, 0.03]) : inHand(what, prop[3], prop[4]); this._prop.userData.kind = what; this.obj.add(this._prop); }
+    if (shows && this._prop?.userData.kind !== what) { if (this._prop) this.obj.remove(this._prop); this._prop = this.act.gear ? inHand(what, [0, -0.2, 0.03]) : inHand(what, prop[3], prop[4]); if (what === 'plate') this._prop.children[0].rotation.y = Math.PI; else if (what === 'syringe') this._prop.children[0].scale.setScalar(1.3); this._prop.userData.kind = what; this.obj.add(this._prop); }
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
     const { feed, loads, how = 'mag' } = GUNS[G.kind];
