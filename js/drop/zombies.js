@@ -8,10 +8,10 @@ export const KINDS = {
   runner: { name: 'Sprinter', hp: 55, speed: 5.1, dmg: 9, size: 0.96, wide: 0.85, pay: 80, moves: ['swipe', 'grab'], voice: 'shriek' },
   crawler: { name: 'Crawler', hp: 60, speed: 3.2, dmg: 11, size: 1, wide: 1, pay: 80, moves: ['swipe'], voice: 'snarl', low: true },
   half: { name: 'Half-body', hp: 50, speed: 1.6, dmg: 12, size: 1, wide: 1, pay: 60, moves: ['swipe'], voice: 'gurgle', low: true },
-  wielder: { name: 'Butcher', hp: 140, speed: 3.4, dmg: 26, size: 1.06, wide: 1.1, pay: 140, moves: ['overhead', 'overhead', 'swipe'], voice: 'growl' },
+  wielder: { name: 'Butcher', hp: 140, speed: 3.4, dmg: 22, size: 1.06, wide: 1.1, pay: 140, moves: ['overhead', 'overhead', 'swipe'], voice: 'growl' },
   spitter: { name: 'Spitter', hp: 110, speed: 1.9, dmg: 10, size: 1.03, wide: 1.1, pay: 160, moves: ['swipe'], voice: 'gurgle' },
   brute: { name: 'Brute', hp: 480, speed: 2.7, dmg: 30, size: 1.45, wide: 1.4, pay: 250, moves: ['overhead', 'swipe'], voice: 'growl' },
-  giant: { name: 'Colossus', hp: 2200, speed: 3.1, dmg: 55, size: 2.4, wide: 1.3, pay: 1500, moves: ['overhead', 'swipe'], voice: 'roar' },
+  giant: { name: 'Colossus', hp: 2200, speed: 3.1, dmg: 45, size: 2.4, wide: 1.3, pay: 1500, moves: ['overhead', 'swipe'], voice: 'roar' },
 };
 export const LAST = 10, BREAK = 25;
 export function roundOf(n) { // who comes in round n
@@ -45,6 +45,7 @@ function meets(o, d, a, b, r) {
 export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, hurt, addItem, restock }) {
   const low = Q.ratio <= 1, list = [], gibs = [], globs = [], pools = [], cap = Q.horde ?? 40;
   const U = makeUndead(scene, { low, shadows: !low, room: ROOM });
+  U.warm();
   const H = { list, gibs, globs, pools, round: 0, phase: 'break', t: 10, queue: [], spawnT: 0, hot: false };
   Object.defineProperty(H, 'meshes', { get: () => U.meshes() });
   const up = a => a.state === 'ground' || a.state === 'down';
@@ -256,7 +257,8 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
     if ((z.stuckT += dt) > 0.7) {
       if ((mx || mz) && p.distanceTo(z.last) < 0.5) { z.detour = 0.8 + rnd() * 1.2; z.side = rnd() < 0.5 ? 1 : -1; }
       z.last.copy(p); z.stuckT = 0;
-      if (d < z.near - 2 || d < reach + 1 || see) { z.near = d; z.since = 0; } else z.since += 0.7;
+      const at = d < reach + 1 && clear(z.joints.chest, _w.set(t.s.pos.x, t.s.pos.y + 1, t.s.pos.z).clone()); // near with a wall between is not there
+      if (d < z.near - 2 || at || see) { z.near = d; z.since = 0; } else z.since += 0.7;
       // lost or caught behind something: it turns up elsewhere, where you are not looking
       if ((z.since > 15 || d > 90) && unseen(z) && findSpot(p, t.s.pos)) { z.since = 0; z.near = Infinity; z.last.copy(p); }
     }

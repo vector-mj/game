@@ -16,7 +16,7 @@ const PIVOT = [[0, 0.95, 0], [0, 1.1, 0], [0, 1.55, 0], [0, 1.665, 0.01], [0.21,
 
 // kinds of surface, read by the shader
 const CLOTH = 4, SKIN = 7, FLESH = 8, EYE = 9, SAC = 10, BONE = 11, METAL = 12;
-const BONEC = 0xc9bd96, DARK = 0x14100e, RED = 0x5a0d0c, MEAT = 0x7d1a14, NAIL = 0x2a221a, TOOTH = 0xb9a878;
+const BONEC = 0xc9bd96, DARK = 0x14100e, RED = 0x2a0706, MEAT = 0x4c100c, NAIL = 0x2a221a, TOOTH = 0x8f7c4e;
 
 // every look: skin and cloth colours, wounds and what it carries
 const LOOKS = {
@@ -27,7 +27,7 @@ const LOOKS = {
     { seed: 4, skin: 0x8c8494, shirt: 0x3c4a34, pants: 0x2a2622, wound: 'back', hair: 18, hairCol: 0x6a675e, bone: 0 },
   ],
   runner: [
-    { seed: 5, skin: 0xa0887a, shirt: 0x8a2c22, pants: 0x222428, wound: 'face', hair: 10, hairCol: 0x241a10, thin: 0.84, maw: true },
+    { seed: 5, skin: 0xa0887a, shirt: 0x4e2a26, pants: 0x222428, wound: 'face', hair: 10, hairCol: 0x241a10, thin: 0.84, maw: true },
     { seed: 6, skin: 0x93998a, shirt: 0x26282a, pants: 0x55482e, wound: 'ribs', hair: 55, long: true, female: true, hairCol: 0x0e0d0d, thin: 0.8, maw: true },
   ],
   brute: [{ seed: 7, skin: 0x7c7a84, shirt: 0x4a4238, pants: 0x23201c, wound: 'guts', hair: 0, thick: 1.55, wide: 1.4, apron: true, stitches: true, maw: true }],
@@ -39,7 +39,7 @@ const LOOKS = {
   wielder: [
     { seed: 11, skin: 0x92887c, shirt: 0x2f3c4c, pants: 0x3a3428, wound: 'face', hair: 14, hairCol: 0x17120e, tool: 'pipe' },
     { seed: 12, skin: 0x7e8a72, shirt: 0xb4ab9c, pants: 0x2c2c30, wound: 'guts', hair: 0, apron: true, stitches: true, tool: 'cleaver', thick: 1.15 },
-    { seed: 13, skin: 0x988478, shirt: 0x6a2a20, pants: 0x34363a, wound: 'ribs', hair: 22, hairCol: 0x6b4a26, tool: 'axe' },
+    { seed: 13, skin: 0x988478, shirt: 0x47302a, pants: 0x34363a, wound: 'ribs', hair: 22, hairCol: 0x6b4a26, tool: 'axe' },
   ],
   spitter: [{ seed: 14, skin: 0x8f9a5c, shirt: 0x3a3c30, pants: 0x2a2a22, wound: 'guts', hair: 12, hairCol: 0x2a2a1a, sacs: true, maw: true }],
 };
@@ -51,7 +51,7 @@ function build(L, lod) {
   const wide = L.wide ?? 1, thick = (L.thick ?? 1) * (L.thin ?? 1), limb = (L.thick ?? 1) ** 0.8 * (L.thin ?? 1);
   const skin = [L.skin, SKIN], meat = [MEAT, FLESH], deep = [RED, FLESH], bone = [BONEC, BONE];
   const W = b => [b, b, 0];
-  const n = [20, 12, 7][lod], few = (a, b, c) => [a, b, c][lod];
+  const n = [34, 16, 8][lod], few = (a, b, c) => [a, b, c][lod];
   const tube = (pts, rad, w, paint, more) => sweep(pts, rad, w, paint, { n: few(9, 6, 4), ...more });
   const ragged = (x, y, z, s) => hash(Math.floor(x * s), Math.floor(y * s), Math.floor(z * s));
 
@@ -65,7 +65,7 @@ function build(L, lod) {
   const surf = (t, y, out = 0) => {
     const [rx, rz] = at(y), c = cos(t), s = sin(t), w = hurtAt(t, y);
     const belly = (L.thick ?? 1) > 1.3 ? bump(y, 0, 1.1, 0, 0.14, 1) * max(0, c) * 0.07 : 0;
-    const sink = -w * 0.035 + (hi ? (ragged(t, y, 1, 24) - 0.5) * 0.008 : 0);
+    const sink = -w * 0.045 + (lod < 2 ? (ragged(t, y, 1, 14) - 0.5) * 0.012 + sin(t * 7 + y * 40 + L.seed) * 0.004 + sin(y * 75 + t * 3) * 0.003 : 0);
     return [s * (rx * wide + sink + out), y, c * (rz * thick + sink + out) + belly + (y > 1.3 ? 0.012 : 0)];
   };
   const ys = few([1.565, 1.545, 1.52, 1.49, 1.46, 1.43, 1.4, 1.37, 1.34, 1.31, 1.28, 1.25, 1.22, 1.19, 1.16, 1.13, 1.1, 1.07, 1.04, 1.01, 0.98, 0.95, 0.91, 0.87, 0.83], [1.565, 1.52, 1.46, 1.4, 1.34, 1.28, 1.22, 1.16, 1.1, 1.04, 0.98, 0.93, 0.87, 0.83], [1.565, 1.46, 1.3, 1.15, 1.0, 0.83]);
@@ -73,17 +73,16 @@ function build(L, lod) {
     const t = u * PI * 2, y = p[1], w = hurtAt(t, y);
     if (w > 0.45) return w > 0.8 ? [DARK, FLESH] : deep;
     if (w > 0.12) return meat;
-    const torn = ragged(p[0], y * 0.6, p[2], 17) > 0.86 || (y < 1.1 && y > 1.0 && ragged(p[0], y, p[2], 30) > 0.5);
-    return torn ? skin : y > 0.99 ? [L.shirt, CLOTH] : [L.pants, CLOTH];
+    return y > 0.99 ? [L.shirt, CLOTH] : [L.pants, CLOTH];
   });
   if (L.wound === 'ribs' && !far) for (let i = 0; i < few(5, 4, 0); i++) { // bare ribs across the hole
     const y = 1.41 - i * 0.045;
-    tube([0.05, 0.4, 0.75, 1.1, 1.5].map(t => surf(t, y - (t - 0.75) ** 2 * 0.02, 0.026 - 0.008 * abs(t - 0.75))), [0.0085, 0.0085], W(CHEST), bone, { n: few(6, 4, 3) });
+    tube([0.05, 0.4, 0.75, 1.1, 1.5].map(t => surf(t, y - (t - 0.75) ** 2 * 0.02, 0.022 - 0.014 * abs(t - 0.75))), [0.0065, 0.0065], W(CHEST), bone, { n: few(6, 4, 3) });
   }
   if (L.wound === 'guts') for (let k = 0; k < few(3, 2, 1); k++) { // the insides coming out
     const x0 = -0.08 + k * 0.07, len = 0.22 + r() * 0.3;
     tube([...Array(few(12, 7, 4))].map((_, i, a) => { const f = i / (a.length - 1); return [x0 + sin(f * 9 + k * 2) * 0.05, 1.12 - f * len + sin(f * 13 + k) * 0.02, 0.085 * thick + sin(f * PI) * 0.07 + cos(f * 11) * 0.015]; }),
-      [0.022, 0.022], p => trunkW(p[1]), [k % 2 ? 0x8a3a36 : 0x74201c, FLESH], { n: few(8, 5, 4) });
+      [0.022, 0.022], p => trunkW(p[1]), [k % 2 ? 0x5e2a28 : 0x46100e, FLESH], { n: few(8, 5, 4) });
   }
   if (L.spine || L.wound === 'back') for (let i = 0; i < few(10, 6, 3); i++) { // knobs of the spine standing out
     const y = 1.5 - i * few(0.052, 0.085, 0.17), p = surf(PI, y, 0.004);
@@ -121,7 +120,8 @@ function build(L, lod) {
         - 0.016 * bump(k, y, 0.047, 1.665, 0.017, 0.02) - 0.022 * bump(x, y, 0, 1.692, 0.008, 0.011) - (y < 1.66 ? 0.045 : 0); // hollow cheeks, nose hole, open mouth
       if (rot(x, y)) z -= 0.008;
     }
-    return [x, max(y, 1.628), HC[2] + z];
+    const lump = 1 + (lod < 2 ? (ragged(t * 3, f * 4, L.seed, 1.6) - 0.5) * 0.07 + sin(t * 9 + f * 13 + L.seed) * 0.018 : 0);
+    return [x * lump, max(y, 1.628), HC[2] + z * lump];
   };
   grid(few(30, 18, 9), few(26, 15, 8), skullAt, W(HEAD), ([x, y, z]) => {
     const k = abs(x), front = z > 0.05;
@@ -133,8 +133,8 @@ function build(L, lod) {
   });
   for (const s of [1, -1]) { // eyes, deep in their sockets and lit from within
     if (half && s > 0 && L.seed % 2) continue;
-    blob([0.03 * s, 1.721, 0.074], 0.0085, 0.0075, 0.006, W(HEAD), [0xd8d2b8, EYE], { nu: 8, nv: 6 });
-    if (hi) blob([0.03 * s, 1.721, 0.0802], 0.0028, 0.0028, 0.0015, W(HEAD), [0x100808], { nu: 6, nv: 4 });
+    blob([0.031 * s, 1.72, 0.0715], 0.0068, 0.0052, 0.0045, W(HEAD), [0xb9bba4, EYE], { nu: 8, nv: 6 });
+    if (hi) blob([0.031 * s, 1.72, 0.076], 0.002, 0.002, 0.001, W(HEAD), [0x100808], { nu: 6, nv: 4 });
     if (!far) blob([0.085 * s, 1.712, 0], 0.008, 0.024, 0.014, W(HEAD), skin, { nu: 8, nv: 6 });
   }
   if (!far) for (const s of [1, -1]) tube([[0.004 * s, 1.716, 0.09], [0.009 * s, 1.697, 0.097]], [[0.004, 0.004], [0.0055, 0.005]], W(HEAD), skin, { n: 5 }); // what is left of the nose
@@ -142,16 +142,20 @@ function build(L, lod) {
   const teeth = (y, dir, b, z0) => {
     const count = few(12, 8, 0);
     for (let i = 0; i < count; i++) {
-      const a = (i / (count - 1) - 0.5) * 1.9, fang = (L.maw && (i === 2 || i === count - 3)) ? 1.9 : 0.65 + r() * 0.6;
-      if (r() < 0.12) continue;
-      const x = sin(a) * 0.037, z = z0 + cos(a) * 0.034;
-      tube([[x, y, z], [x * 1.02, y + dir * 0.016 * fang, z + 0.002]], [[0.0042, 0.0035], [0.0008, 0.0008]], W(b), [TOOTH, BONE, 0.75 + r() * 0.35], { n: 4, round: 0.3 });
+      const a = (i / (count - 1) - 0.5) * 1.9, fang = (L.maw && (i === 2 || i === count - 3)) ? 1.9 : 0.3 + r() * r() * 1.3;
+      if (r() < 0.25) continue;
+      const x = sin(a) * 0.037 + (r() - 0.5) * 0.004, z = z0 + cos(a) * 0.034;
+      tube([[x, y, z], [x * 1.02 + (r() - 0.5) * 0.007, y + dir * 0.016 * fang, z + (r() - 0.5) * 0.006]], [[0.0038, 0.0032], [0.0008, 0.0008]], W(b), [TOOTH, BONE, 0.75 + r() * 0.35], { n: 4, round: 0.3 });
     }
   };
   teeth(1.66, -1, HEAD, 0.043); teeth(L.maw ? 1.625 : 1.636, 1, JAW, 0.04);
   const drop = L.maw ? 0.012 : 0;
   tube([[0.062, 1.675, 0.005], [0.046, 1.63 - drop, 0.045], [0.022, 1.615 - drop, 0.08], [-0.022, 1.615 - drop, 0.08], [-0.046, 1.63 - drop, 0.045], [-0.062, 1.675, 0.005]],
     [[0.009, 0.012], [0.012, 0.015], [0.014, 0.016], [0.014, 0.016], [0.012, 0.015], [0.009, 0.012]], W(JAW), [L.skin, SKIN, 0.85]);
+  if (!far) for (const k of [1, -1]) if (!(half && k > 0)) {
+    tube([[0.064 * k, 1.705, 0.035], [0.058 * k, 1.668, 0.046], [0.047 * k, 1.63 - drop, 0.048]], [[0.012, 0.016], [0.007, 0.013], [0.01, 0.014]], p => p[1] > 1.67 ? W(HEAD) : W(JAW), [L.skin, SKIN, 0.7], { n: 6 }); // what is left of a cheek
+    tube([[0.052 * k, 1.69, 0.062], [0.04 * k, 1.628 - drop, 0.07]], [0.0028, 0.0028], p => p[1] > 1.66 ? W(HEAD) : W(JAW), [MEAT, FLESH], { n: 4 });
+  }
   blob([0, 1.622 - drop, 0.048], 0.028, 0.008, 0.036, W(JAW), deep, { nu: 8, nv: 5 }); // tongue and floor of the mouth
   if (L.maw && !far) tube([[0, 1.625, 0.05], [0.008, 1.6, 0.095], [-0.004, 1.565, 0.102]], [[0.015, 0.006], [0.012, 0.005], [0.002, 0.002]], W(JAW), [0x6a2830, FLESH], { n: 5 });
   // hair in clumps and strings, with bare patches
@@ -166,11 +170,11 @@ function build(L, lod) {
   // ----- arms
   for (const s of [0, 1]) {
     const k = s ? -1 : 1, up = s ? RARM : LARM, lo = s ? RFORE : LFORE, x = 0.215 * k * (wide > 1.2 ? wide * 0.93 : 1);
-    const fat = limb * (L.huge && !s ? 1.9 : 1) * (L.claws ? 0.9 : 1), bare = L.bone === s || (L.huge && !s), sleeve = !bare && ragged(L.seed, s, 0, 1) > 0.45 && !L.sacs;
+    const fat = 1.16 * limb * (L.huge && !s ? 1.8 : 1) * (L.claws ? 0.9 : 1), bare = L.bone === s || (L.huge && !s), sleeve = !bare && ragged(L.seed, s, 0, 1) > 0.2 && !L.sacs;
     {
       tube([[x * 0.82, 1.49, 0], [x, 1.44, 0], [x * 1.02, 1.3, 0.004], [x * 1.04, 1.16, 0]], [[0.045 * fat, 0.05 * fat], [0.055 * fat, 0.056 * fat], [0.042 * fat, 0.042 * fat], [0.031 * fat, 0.031 * fat]], p => p[1] > 1.47 ? [CHEST, up, 0.5] : W(up), sleeve ? [L.shirt, CLOTH] : skin);
-      blob([x * 0.92, 1.455, 0], 0.042 * limb, 0.042 * limb, 0.042 * limb, W(CHEST), meat, { nu: 8, nv: 5 }); // stump
-      blob([x * 1.04, 1.165, 0], 0.024 * fat, 0.018, 0.024 * fat, W(up), meat, { nu: 7, nv: 4 });
+      blob([x * 0.92, 1.45, 0], 0.03 * limb, 0.03 * limb, 0.03 * limb, W(CHEST), meat, { nu: 8, nv: 5 }); // stump
+      blob([x * 1.04, 1.165, 0], 0.017 * fat, 0.014, 0.017 * fat, W(up), meat, { nu: 7, nv: 4 });
       const wrist = [x * 1.08, 0.87, 0.02];
       if (bare) { // flesh gone from the middle of the forearm
         tube([[x * 1.04, 1.16, 0], [x * 1.05, 1.08, 0.004]], [[0.033 * fat, 0.033 * fat], [0.025 * fat, 0.024 * fat]], W(lo), meat);
@@ -202,15 +206,15 @@ function build(L, lod) {
     tube([[0, 0.92, -0.03], [0.02, 0.76, -0.03], [-0.01, 0.6, -0.02]], [0.018, 0.012], W(PELVIS), bone);
     for (let i = 0; i < few(7, 4, 2); i++) {
       const a = i * 2.4, len = 0.22 + r() * 0.42;
-      tube([...Array(few(9, 6, 3))].map((_, j, l) => { const f = j / (l.length - 1); return [cos(a) * 0.075 * (1 - f * 0.4) + sin(f * 8 + i) * 0.035, 0.88 - f * len, sin(a) * 0.055 + cos(f * 7 + i) * 0.03]; }), [0.019 - (i % 3) * 0.004, 0.008], W(PELVIS), [i % 3 ? MEAT : 0x8a3a36, FLESH], { n: few(7, 5, 3) });
+      tube([...Array(few(9, 6, 3))].map((_, j, l) => { const f = j / (l.length - 1); return [cos(a) * 0.075 * (1 - f * 0.4) + sin(f * 8 + i) * 0.035, 0.88 - f * len, sin(a) * 0.055 + cos(f * 7 + i) * 0.03]; }), [0.019 - (i % 3) * 0.004, 0.008], W(PELVIS), [i % 3 ? MEAT : 0x5e2a28, FLESH], { n: few(7, 5, 3) });
     }
   } else for (const s of [0, 1]) {
-    const k = s ? -1 : 1, up = s ? RTHIGH : LTHIGH, lo = s ? RSHIN : LSHIN, x = 0.095 * k * (wide > 1.2 ? 1.25 : 1), fat = limb, shoe = ragged(L.seed, s, 5, 1) > 0.4;
-    tube([[x, 0.93, 0], [x * 1.05, 0.72, 0.008], [x * 1.1, 0.5, 0.006]], [[0.082 * fat, 0.088 * fat], [0.066 * fat, 0.07 * fat], [0.044 * fat, 0.048 * fat]], p => p[1] > 0.86 ? [PELVIS, up, 0.6] : W(up), [L.pants, CLOTH]);
-    tube([[x * 1.1, 0.5, 0.006], [x * 1.11, 0.36, -0.012], [x * 1.12, 0.09, -0.006]], [[0.047 * fat, 0.051 * fat], [0.048 * fat, 0.052 * fat], [0.03 * fat, 0.032 * fat]], W(lo), ([, y]) => y < 0.3 + ragged(s, L.seed, y * 9, 1) * 0.15 ? skin : [L.pants, CLOTH]);
-    blob([x, 0.875, 0], 0.058 * fat, 0.022, 0.058 * fat, W(PELVIS), meat, { nu: 8, nv: 4 });
-    blob([x * 1.1, 0.515, 0.006], 0.034 * fat, 0.018, 0.034 * fat, W(up), meat, { nu: 7, nv: 4 });
-    if (!far && ragged(L.seed, s, 7, 1) > 0.5) { blob([x * 1.1, 0.51, 0.045 * fat], 0.026, 0.038, 0.018, W(lo), meat, { nu: 7, nv: 5 }); blob([x * 1.1, 0.515, 0.058 * fat], 0.012, 0.02, 0.01, W(lo), bone, { nu: 6, nv: 4 }); }
+    const k = s ? -1 : 1, up = s ? RTHIGH : LTHIGH, lo = s ? RSHIN : LSHIN, x = 0.095 * k * (wide > 1.2 ? 1.25 : 1), fat = 1.14 * limb, shoe = ragged(L.seed, s, 5, 1) > 0.4;
+    tube([[x, 0.93, 0], [x * 1.05, 0.72, 0.008], [x * 1.1, 0.5, 0.006]], [[0.084 * fat, 0.092 * fat], [0.072 * fat, 0.078 * fat], [0.052 * fat, 0.056 * fat]], p => p[1] > 0.86 ? [PELVIS, up, 0.6] : W(up), [L.pants, CLOTH]);
+    tube([[x * 1.1, 0.5, 0.006], [x * 1.11, 0.36, -0.012], [x * 1.12, 0.09, -0.006]], [[0.054 * fat, 0.058 * fat], [0.052 * fat, 0.056 * fat], [0.04 * fat, 0.042 * fat]], W(lo), [L.pants, CLOTH]);
+    blob([x, 0.875, 0], 0.04 * fat, 0.018, 0.04 * fat, W(PELVIS), meat, { nu: 8, nv: 4 });
+    blob([x * 1.1, 0.515, 0.006], 0.022 * fat, 0.014, 0.022 * fat, W(up), meat, { nu: 7, nv: 4 });
+    if (!far && ragged(L.seed, s, 7, 1) > 0.5) { blob([x * 1.1, 0.51, 0.045 * fat], 0.026, 0.038, 0.018, W(lo), meat, { nu: 7, nv: 5 }); }
     if (shoe) blob([x * 1.12, 0.045, 0.045], 0.052 * fat, 0.046, 0.12 * fat, W(lo), [0x1c1a18, CLOTH], { e: 0.6, nu: few(12, 9, 6), nv: few(8, 6, 4) });
     else {
       blob([x * 1.12, 0.035, 0.035], 0.042 * fat, 0.034, 0.095 * fat, W(lo), skin, { nu: few(10, 8, 5), nv: few(7, 5, 4) });
@@ -218,9 +222,12 @@ function build(L, lod) {
     }
   }
   if (L.sacs) { // swollen with what it spits
-    for (const [p, s, b] of [[[0, 1.585, 0.058], 0.05, HEAD], [[0.11, 1.5, 0.075], 0.062, CHEST], [[-0.07, 1.12, 0.1], 0.09, CHEST], [[0.09, 1.2, 0.09], 0.055, CHEST], [[-0.14, 1.42, -0.09], 0.085, CHEST], [[0.04, 1.33, -0.14], 0.07, CHEST]]) {
-      blob(p, s, s * 1.15, s * 0.9, W(b), [0x9ad22c, SAC], { nu: few(14, 9, 6), nv: few(10, 7, 4) });
-      if (!far) for (let i = 0; i < 3; i++) tube([[p[0] - s, p[1] + (i - 1) * s * 0.6, p[2]], [p[0], p[1] + (i - 1) * s * 0.5, p[2] + s * 0.93], [p[0] + s, p[1] + (i - 1) * s * 0.3, p[2]]], [0.004, 0.004], W(b), [0x44521c, SKIN], { n: 4 });
+    for (const [[x, y, z], size, b] of [[[0, 1.583, 0.042], 0.042, HEAD], [[0.1, 1.49, 0.062], 0.044, CHEST], [[-0.06, 1.12, 0.07], 0.065, CHEST], [[0.08, 1.2, 0.068], 0.038, CHEST], [[-0.13, 1.42, -0.07], 0.06, CHEST], [[0.04, 1.33, -0.11], 0.05, CHEST]]) {
+      for (let i = 0; i < few(5, 3, 1); i++) { // a cluster of swellings, not one ball
+        const k = i ? 0.35 + r() * 0.3 : 0.9, o = () => (r() - 0.5) * size * 1.5 * (i ? 1 : 0);
+        blob([x + o(), y + o(), z + o() * 0.4], size * k, size * k * (0.7 + r() * 0.7), size * k * 0.75, W(b), [i % 2 ? 0x8a9a2a : 0x6c7a20, SAC], { nu: few(11, 8, 6), nv: few(8, 6, 4), turn: [r(), r(), r()] });
+      }
+      if (!far) for (let i = 0; i < 4; i++) tube([[x - size, y + (i - 1.5) * size * 0.45, z], [x + (r() - 0.5) * size, y + (i - 1.5) * size * 0.4, z + size * 0.72], [x + size, y + (i - 1.5) * size * 0.2, z]], [0.0035, 0.0035], W(b), [0x33200f, FLESH], { n: 4 });
     }
     tube([[0.012, 1.63, 0.096], [0.02, 1.57, 0.112], [0.015, 1.5, 0.12]], [[0.006, 0.006], [0.004, 0.004], [0.002, 0.002]], W(JAW), [0xa8e030, SAC], { n: 4 }); // drool
   }
@@ -246,32 +253,37 @@ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 const PAINT = `#include <color_fragment>
   { float k = floor(vCloth.x + 0.5); vec3 p = vBind + vCloth.y;
     float big = vn(p * 9.0), mid = vn(p * 27.0 + 3.0), small = vn(p * 90.0);
-    vec3 blood = mix(vec3(0.09, 0.075, 0.06), vec3(0.11, 0.004, 0.002), uGore);
+    vec3 blood = mix(vec3(0.05, 0.043, 0.035), vec3(0.042, 0.0035, 0.002), uGore);
+    float fbm = 0.55 * vn(p * 13.0 + 31.0) + 0.3 * vn(p * 37.0 + 7.0) + 0.15 * small;
     if (k == 7.0) { // rotting skin: bruises, mould, veins, sores
-      diffuseColor.rgb *= 0.72 + 0.5 * mid + 0.16 * (small - 0.5);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.45, 0.78), smoothstep(0.55, 0.75, big));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), 0.35) * (0.4 + 0.55 * mid + 0.3 * (small - 0.5));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.36, 0.55), smoothstep(0.55, 0.75, big));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.025), smoothstep(0.66, 0.8, vn(p * 15.0 + 11.0)) * 0.8);
-      diffuseColor.rgb *= 1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.035, abs(vn(p * 34.0 + 5.0) - 0.5))) * step(0.42, big);
-      diffuseColor.rgb = mix(diffuseColor.rgb, blood, smoothstep(0.7, 0.76, vn(p * 21.0 + 31.0) + 0.12 * small));
+      diffuseColor.rgb *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.06, abs(vn(p * 34.0 + 5.0) - 0.5))) * step(0.42, big);
+      diffuseColor.rgb = mix(diffuseColor.rgb, blood, smoothstep(0.6, 0.68, fbm));
     }
     if (k == 4.0) { // filthy cloth, soaked in places
       diffuseColor.rgb *= 0.55 + 0.6 * big + 0.3 * (small - 0.5) + 0.25 * (vn(p * vec3(20.0, 70.0, 20.0)) - 0.5);
-      diffuseColor.rgb = mix(diffuseColor.rgb, blood, smoothstep(0.58, 0.68, vn(p * 7.0 + 17.0) + 0.2 * mid - 0.1));
+      diffuseColor.rgb *= 0.75;
+      diffuseColor.rgb = mix(diffuseColor.rgb, blood, smoothstep(0.5, 0.66, vn(p * 6.0 + 17.0) * 0.7 + fbm * 0.3));
+      float hole = vn(p * vec3(19.0, 11.0, 19.0) + 41.0) + 0.25 * (vn(p * 70.0) - 0.5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.05, 0.032) * (0.5 + mid), smoothstep(0.76, 0.78, hole));
+      diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.72, 0.76, hole) * (1.0 - smoothstep(0.76, 0.78, hole));
     }
     if (k == 8.0) { // raw meat: fibres and a wet shine
       float fibre = vn(p * vec3(160.0, 28.0, 160.0));
       diffuseColor.rgb *= 0.5 + 0.7 * mid + 0.5 * (fibre - 0.5);
-      diffuseColor.rgb += vec3(0.35, 0.18, 0.15) * smoothstep(0.72, 0.86, vn(p * 75.0 + 9.0));
+      diffuseColor.rgb += vec3(0.16, 0.07, 0.06) * smoothstep(0.74, 0.86, vn(p * 75.0 + 9.0));
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.1, 0.12, 0.05))) * vec3(1.0, 0.95, 0.85), diffuseColor.rgb, uGore);
     }
     if (k == 11.0) diffuseColor.rgb = mix(diffuseColor.rgb * (0.6 + 0.55 * mid), blood * 1.6, smoothstep(0.55, 0.72, vn(p * 40.0)) * 0.8);
     if (k == 12.0) diffuseColor.rgb = mix(diffuseColor.rgb * (0.75 + 0.5 * mid), blood, smoothstep(0.62, 0.72, big));
-    if (k == 10.0) diffuseColor.rgb *= 0.6 + 0.9 * mid;
+    if (k == 10.0) { diffuseColor.rgb *= 0.35 + 1.1 * vn(p * 55.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.02, 0.01), smoothstep(0.55, 0.75, mid)); }
   }`;
 const LAST = `#include <dithering_fragment>
   { float k = floor(vCloth.x + 0.5);
-    if (k == 9.0) gl_FragColor = vec4(mix(vColor.rgb * vec3(0.8, 0.7, 0.45), vec3(1.0, 0.24, 0.08) * 1.6, uNight), 1.0); // eyes
-    if (k == 10.0) gl_FragColor.rgb += vec3(0.12, 0.28, 0.0) * (0.4 + uNight);
+    if (k == 9.0) gl_FragColor = vec4(mix(vColor.rgb * vec3(0.55, 0.55, 0.5), vec3(1.0, 0.24, 0.08) * 1.6, uNight), 1.0); // eyes
+    if (k == 10.0) gl_FragColor.rgb += diffuseColor.rgb * (0.15 + 1.4 * uNight);
     if (uHot > 0.5) gl_FragColor = vec4(vec3(min(1.0, vColor.g * 6.0)), 1.0); }`;
 
 // ---------- how they move: the angle of every bone, from what the creature is doing ----------
@@ -306,13 +318,13 @@ function pose(z) {
   } else {
     // the shamble: one good leg, one that is dragged, and a head too heavy to hold up
     const lame = seed % 2 ? 1 : -1, g = moving;
-    y += 0.035 * s * g * lame - 0.03 - 0.02 * abs(c) * g; roll = 0.1 * s * g * lame;
-    set(CHEST, 0.32 + 0.09 * sin(ph * 2) * g, 0.14 * s, 0.1 * sin(ph + 1) * lame); set(HEAD, -0.05 + 0.12 * sin(ph * 0.6 + seed), 0.25 * sin(ph * 0.33 + seed) + twitch, 0.38 * lame + 0.08 * s); set(JAW, 0.22 + 0.2 * max(0, sin(ph * 0.8 + seed)) + 0.4 * reach);
-    const good = [-0.55 * s * g - 0.12, 0.15 + 0.85 * max(0, c) * g], bad = [0.3 * s * g - 0.05, 0.12];
+    y += 0.035 * s * g * lame - 0.07 - 0.02 * abs(c) * g; roll = 0.1 * s * g * lame;
+    set(CHEST, 0.55 + 0.09 * sin(ph * 2) * g, 0.14 * s, 0.12 * sin(ph + 1) * lame); set(HEAD, -0.42 + 0.12 * sin(ph * 0.6 + seed), 0.25 * sin(ph * 0.33 + seed) + twitch, 0.32 * lame + 0.08 * s); set(JAW, 0.36 + 0.2 * max(0, sin(ph * 0.8 + seed)) + 0.4 * reach);
+    const good = [-0.55 * s * g - 0.3, 0.45 + 0.85 * max(0, c) * g], bad = [0.3 * s * g - 0.12, 0.3];
     const [l, r] = lame > 0 ? [good, bad] : [bad, good];
     set(LTHIGH, l[0], 0, 0.05); set(LSHIN, l[1]); set(RTHIGH, r[0], 0, lame > 0 ? -0.16 : -0.05); set(RSHIN, r[1]);
-    set(LARM, lerp(seed % 3 ? -1.15 + 0.14 * s : -0.15 + 0.3 * s, -1.6 + 0.1 * s, reach), 0, 0.14); set(LFORE, lerp(-0.4, -0.25, reach), 0, -0.15);
-    set(RARM, lerp(-0.2 - 0.3 * s, -1.45 - 0.1 * s, reach), 0, -0.14); set(RFORE, lerp(-0.3, -0.3, reach), 0, 0.15);
+    set(LARM, lerp(seed % 3 ? -1.45 + 0.14 * s : -0.55 + 0.3 * s, -1.95 + 0.1 * s, reach), 0, 0.2); set(LFORE, lerp(-0.4, -0.25, reach), 0, -0.15);
+    set(RARM, lerp(-0.6 - 0.3 * s, -1.8 - 0.1 * s, reach), 0, -0.22); set(RFORE, lerp(-0.3, -0.3, reach), 0, 0.15);
     if (z.kind === 'wielder') { set(RARM, -0.55 - 0.3 * s * g - 0.5 * reach, 0, -0.3); set(RFORE, -0.85); set(CHEST, 0.3 + 0.25 * g, 0.2 * s, 0); set(HEAD, -0.3, twitch, 0.15 * lame); }
     if (z.kind === 'spitter') { set(CHEST, 0.45 + 0.05 * sin(ph), 0.1 * s, 0); set(HEAD, -0.35, twitch, 0.18 * lame); set(JAW, 0.5 + 0.15 * sin(ph * 1.3)); set(LARM, -0.3 + 0.2 * s, 0, 0.45); set(RARM, -0.3 - 0.2 * s, 0, -0.45); }
   }
@@ -385,7 +397,7 @@ export function makeUndead(scene, { low = false, shadows = true, room = 64 } = {
   depth.onBeforeCompile = s => skinPatch(s, U); depth.customProgramCacheKey = () => 'undead-depth';
   // eye beams, brightest at the eye and gone at the far end (they add light, so black is nothing)
   const beam = x => {
-    const g = new THREE.ConeGeometry(0.34, 3.4, 7, 1, true).translate(0, -1.7, 0).rotateX(-PI / 2 + 0.07).translate(x, 1.721, 0.085).toNonIndexed(), p = g.attributes.position, c = [];
+    const g = new THREE.ConeGeometry(0.2, 2.6, 7, 1, true).translate(0, -1.3, 0).rotateX(-PI / 2 + 0.07).translate(x, 1.721, 0.085).toNonIndexed(), p = g.attributes.position, c = [];
     for (let i = 0; i < p.count; i++) { const k = p.getZ(i) < 0.6 ? 1 : 0; c.push(k, k * 0.22, k * 0.06); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
     return g;
@@ -417,7 +429,7 @@ export function makeUndead(scene, { low = false, shadows = true, room = 64 } = {
     draw(list, eye, o) {
       for (const x of meshes.values()) x.count = 0;
       U.uGore.value = o.gore ? 1 : 0; U.uNight.value = o.night; U.uHot.value = o.hot ? 1 : 0;
-      shine.opacity = 0.09 * o.night * (o.dim ?? 1); beams.visible = o.night > 0.1;
+      shine.opacity = 0.055 * o.night * (o.dim ?? 1); beams.visible = o.night > 0.1;
       let row = 0, lit = 0, close = 0;
       for (const z of list) {
         if (row >= ROWS) break;
@@ -452,6 +464,7 @@ export function makeUndead(scene, { low = false, shadows = true, room = 64 } = {
       for (const x of meshes.values()) if (x.count) { x.userData.row.needsUpdate = true; x.instanceColor.needsUpdate = true; }
     },
     pose: bones,
+    warm() { for (const [kind, a] of Object.entries(LOOKS)) a.forEach((_, v) => { for (let lod = low ? 1 : 0; lod < 3; lod++) mesh(kind, v, lod); }); }, // built before the first round, not in it
     dispose() {
       for (const x of meshes.values()) { scene.remove(x); x.geometry.dispose(); x.dispose(); }
       scene.remove(beams); beams.dispose(); beamGeo.dispose(); shine.dispose(); mat.dispose(); depth.dispose(); tex.dispose();
