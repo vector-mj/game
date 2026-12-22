@@ -350,7 +350,7 @@ function hud(dt) {
   if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
   $('scope').hidden = !(g.zoom && ads > 0.85);
   $('gas').hidden = !w.outside;
-  const act = me.s.act?.t ?? (me.s.reload !== null && st === 'ground' ? me.s.reload : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
+  const act = (me.s.act?.kind === 'heal' ? me.s.act.t : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
   $('bar').hidden = act === null; if (act !== null) $('bar').firstChild.style.width = act * 100 + '%';
   flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT / 1.2);
   if ((hudT -= dt) > 0 || document.body.classList.contains('editing')) return;
