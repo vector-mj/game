@@ -5,7 +5,7 @@ import { makeSky, SUN, HORIZON } from './look.js';
 import { GUNS, makeGun } from './soldier.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
-import { makeGame, MODES, NADES } from './game.js';
+import { makeGame, MODES, NADES, MAX } from './game.js';
 import { SEATS } from './ship.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 loadLayout();
@@ -395,16 +395,26 @@ function showBag(on) {
   looting = on; $('bagbox').hidden = !on;
   if (on) { fillBag(); document.exitPointerLock?.(); } else lock();
 }
+// backpack: every thing is a card with its picture; the colour says what it is, or how good a gun is
+const tier = g => { const r = GUNS[g].rank; return g === 'launcher' || r >= 4.7 ? 5 : r >= 4.2 ? 4 : r >= 3.5 ? 3 : r >= 2 ? 2 : 1; };
+const CLASS = { pistol: 'Sidearm', smg: 'Submachine gun', shotgun: 'Shotgun', rifle: 'Rifle', dmr: 'Marksman rifle', lmg: 'Machine gun', sniper: 'Sniper rifle', launcher: 'Launcher' };
+const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['cash', 'Cash']];
+const stat = (name, v) => `<i>${name}<u><s style="width:${Math.round(clamp(v, 0.06, 1) * 100)}%"></s></u></i>`;
 function fillBag() {
   near = G.nearby(); kept = G.carried();
-  const me = G.me, icon = e => e.kind === 'gun' ? `<img alt="" src="${gunIcon(e.v)}">` : itemIcon(e.kind, e.v);
-  const row = (e, i) => `<button class="row" data-take="${i}">${icon(e)}<span>${e.name.replace('Box: ', '')}</span></button>`;
-  const loose = near.map((e, i) => e.box ? '' : row(e, i)).join(''), boxed = near.map((e, i) => e.box ? row(e, i) : '').join('');
-  show($('nearby'), loose + (boxed ? `<h4>In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
-  show($('carried'), kept.map((e, i) => e.kind === 'gun' ? '' : `<button class="tile" data-drop="${i}">${icon(e)}<b>${e.kind === 'cash' ? '$' + e.n : e.n}</b><span>${e.kind === 'nade' ? NADES[e.v].name : { ammo: 'Ammo', plate: 'Plates', med: 'Med kits', cash: 'Cash' }[e.kind]}</span>${e.max ? `<i><u style="width:${Math.min(1, e.n / e.max) * 100}%"></u></i>` : ''}</button>`).join('') || '<p class="none">Empty</p>');
+  const me = G.me, gun = g => `<img class="gun" alt="" src="${gunIcon(g)}">`;
+  const card = (e, i) => e.kind === 'gun' ? `<button class="card wide t${tier(e.v)}" data-take="${i}">${gun(e.v)}<span>${e.name}</span><small>${CLASS[GUNS[e.v].cls]}</small></button>`
+    : `<button class="card k-${e.kind}" data-take="${i}">${itemIcon(e.kind, e.v)}<span>${e.name.replace('Box: ', '')}</span></button>`;
+  const loose = near.map((e, i) => e.box ? '' : card(e, i)).join(''), boxed = near.map((e, i) => e.box ? card(e, i) : '').join('');
+  show($('nearby'), loose + (boxed ? `<h4>${itemIcon('crate')}In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
+  show($('carried'), POCKETS.map(([kind, label, nk]) => {
+    const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (nk ? MAX.nades : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
+    const inside = `${itemIcon(kind, nk)}<b>${kind === 'cash' ? '$' + n : max ? `${n}<small>/${max}</small>` : n}</b><span>${label}</span>${max ? `<em><u style="width:${Math.min(1, n / max) * 100}%"></u></em>` : ''}`;
+    return e ? `<button class="card k-${kind}" data-drop="${i}">${inside}</button>` : `<div class="card k-${kind} empty">${inside}</div>`;
+  }).join(''));
   show($('slots'), [0, 1].map(k => {
-    const i = kept.findIndex(e => e.slot === k), g = me.guns[k];
-    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em>${icon(kept[i])}<span>${kept[i].name}</span><small>${me.mag[g] ?? 0} in the gun</small></button>`;
+    const i = kept.findIndex(e => e.slot === k), g = me.guns[k], w = GUNS[g];
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g)}<small>${CLASS[w.cls]} · <b>${me.mag[g] ?? 0}/${w.mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button>`;
   }).join(''));
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
