@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
-import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
+import { makeRide, reset as resetRide, point as ridePoint, drive, fly, sail, BURNT } from './rides.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
@@ -627,8 +627,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (F) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
     const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
     if (far) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
+    for (const m of world.moorings) { const R = makeRide('boat', m.x, 0, m.z, m.yaw, G.rides.length); G.rides.push(R); scene.add(R.mesh); }
   }
-  const RIDE_KILL = { car: 'Car', heli: 'Helicopter' };
+  const RIDE_KILL = { car: 'Car', heli: 'Helicopter', boat: 'Boat' };
   function rideHit(o, d, max, own) { // the nearest body a bullet meets, below the windows
     let best = null;
     for (const R of G.rides) {
@@ -668,6 +669,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const R = a.ride, k = a.seat, s = a.s, side = R.T.seatAt[k][0] > 0 ? 1 : -1;
     R.crew[k] = null; a.ride = null; s.wheel = null; s.placed = false;
     const p = s.pos.copy(R.pos).add(_r.set(Math.cos(R.yaw) * side * 2.3, 0, -Math.sin(R.yaw) * side * 2.3));
+    if (R.kind === 'boat') { // over whichever side has something to stand on, else into the water
+      const at = k => [R.pos.x + Math.cos(R.yaw) * k, R.pos.z - Math.sin(R.yaw) * k], high = k => world.floor(...at(k), 2.2), k = high(2.3 * side) >= high(-2.3 * side) ? 2.3 * side : -2.3 * side;
+      [p.x, p.z] = at(k); p.y = Math.max(high(k), -1.3); a.state = 'ground'; s.mode = 'stand'; Object.assign(a.p, { vx: R.vel.x * 0.3, vz: R.vel.z * 0.3, vy: 0, grounded: true });
+      return;
+    }
     if (R.kind === 'heli' && R.pos.y - ground(R.pos.x, R.pos.z) > 4) { p.y = R.pos.y; Object.assign(a, { state: 'fall', cut: false }); s.mode = 'fall'; Object.assign(a.p, { vx: R.vel.x * 0.6, vz: R.vel.z * 0.6, vy: 0, grounded: false }); }
     else { place(a, p.x, p.z); a.state = 'ground'; s.mode = 'stand'; Object.assign(a.p, { vx: R.vel.x * 0.3, vz: R.vel.z * 0.3, vy: 0, grounded: true }); }
   }
@@ -705,7 +711,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       const D = R.going ? null : R.crew[0], c = D ? (D === me ? pc : D.c) : null;
       if (R.going) { R.spin = Math.min(R.spin, 0.3); R.yaw += dt * 2.6; }
-      const hit = R.kind === 'car' ? drive(R, dt, c, world) : fly(R, dt, c, D, world);
+      const hit = R.kind === 'car' ? drive(R, dt, c, world) : R.kind === 'boat' ? sail(R, dt, c, world) : fly(R, dt, c, D, world);
       if (R.going && R.landed) { wreckRide(R, R.going.by); continue; }
       if (hit) rideHurt(R, (hit - (R.kind === 'car' ? 6 : 8)) * 16, null);
       if (R.dead) continue;
@@ -1030,7 +1036,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a.team === me.team && M.br && R0 && !R0.dead && R0.crew.indexOf(null, 1) > 0 && p.distanceTo(R0.pos) < 45) { b.join = true; return R0; }
     if (Math.hypot(b.goal.x - p.x, b.goal.z - p.z) < 220) return null;
     let best = null, bd = 35;
-    for (const R of G.rides) { const d = R.pos.distanceTo(p); if (d < bd && !R.dead && !R.going && !R.crew.some(Boolean) && world.height(R.pos.x, R.pos.z) > 0.3 && (R.kind === 'car' || b.skill > 0.6)) { bd = d; best = R; } }
+    for (const R of G.rides) { const d = R.pos.distanceTo(p); if (d < bd && !R.dead && !R.going && !R.crew.some(Boolean) && world.height(R.pos.x, R.pos.z) > 0.3 && R.kind !== 'boat' && (R.kind === 'car' || b.skill > 0.6)) { bd = d; best = R; } }
     b.join = false; return best;
   }
   function leg(b, p) { // along the road it is on, to the town that brings it nearer where it goes; null: straight there

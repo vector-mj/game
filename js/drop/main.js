@@ -177,7 +177,7 @@ function view(dt) {
       const R = w.ride, heli = R.kind === 'heli';
       piv.copy(R.pos); piv.y += heli ? 2.4 : 1.7;
       camera.position.copy(piv).addScaledVector(cf, heli ? -13 : -7.5); camera.position.y += heli ? 2.5 : 1.4;
-      camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5);
+      camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5, 0.9); // nor under the sea
       camera.lookAt(dir.copy(piv).addScaledVector(cf, 6));
       fov = 70 + Math.min(14, Math.abs(R.speed) * 0.35); camY = null;
     } else if (st === 'fall' || st === 'chute') {
@@ -509,7 +509,7 @@ function frame(dt) {
     for (const R of G.rides) { // the loudest car engine and rotor near you
       if (R.dead) continue;
       const k = G.me.ride === R ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
-      if (R.kind === 'car' && R.crew[0] && k > car) { car = k; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind !== 'heli' && R.crew[0] && k > car) { car = k; carRate = 0.75 + Math.abs(R.speed) / 28; }
       if (R.kind === 'heli') rotor = Math.max(rotor, k * 1.3 * R.spin);
     }
     fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));

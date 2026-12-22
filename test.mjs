@@ -22,6 +22,7 @@ import { makeWorld } from './js/drop/world.js';
 import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
+import { makeRide, sail } from './js/drop/rides.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
@@ -751,6 +752,15 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
   assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
   console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
+{
+  const w = makeWorld(7), R = makeRide('boat', w.moorings[0].x, 0, w.moorings[0].z, w.moorings[0].yaw);
+  assert(w.moorings.length >= 4 && w.moorings.every(m => w.height(m.x, m.z) < -1), 'moorings on water');
+  for (let f = 0; f < 60 * 4; f++) sail(R, 1 / 60, { az: 1, ax: 0 }, w);
+  assert(Math.hypot(R.pos.x - R.home.x, R.pos.z - R.home.z) > 20, 'it sails out from the harbour');
+  R.yaw += Math.PI;
+  for (let f = 0; f < 60 * 20; f++) { sail(R, 1 / 60, { az: 1, ax: 0 }, w); assert(w.height(R.pos.x, R.pos.z) < -0.6, 'never onto the land'); }
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {

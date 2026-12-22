@@ -323,6 +323,11 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   }
 
   for (const b of bridges) drawBridge(K, b);
+  for (const b of bridges) { // a boat tied up in the river a little way from each bridge
+    const [line, k] = rivers.flatMap(l => l.map((p, k) => [l, k])).reduce((a, c) => Math.hypot(c[0][c[1]][0] - b.x, c[0][c[1]][1] - b.z) < Math.hypot(a[0][a[1]][0] - b.x, a[0][a[1]][1] - b.z) ? c : a);
+    const spot = [3, -3, 4, -4].map(n => line[k + n] && [line[k + n], line[k + n - 1]]).find(q => q && height(...q[0]) < -1.5);
+    if (spot) moorings.push({ x: spot[0][0], z: spot[0][1], yaw: Math.atan2(spot[0][0] - spot[1][0], spot[0][1] - spot[1][1]) });
+  }
   if (site) harbour(K, random(seed + 557), site);
 
   // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
