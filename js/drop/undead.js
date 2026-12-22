@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.js';
 import { builder, person, profile, head, hand, boots } from './body.js';
 
-const V = THREE.Vector3, { sin, cos, PI, abs, max, min, exp, sign } = Math;
+const V = THREE.Vector3, { sin, cos, PI, ceil, abs, max, min, exp, sign } = Math;
 const clamp = (x, a, b) => min(b, max(a, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const bump = (x, y, cx, cy, rx, ry) => exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
 const rand = seed => { let s = (Math.imul(seed + 1, 2654435761) >>> 0) % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
@@ -188,31 +188,40 @@ export function build(kind, variant, lod) {
     ...M,
     grid: (nu, nv, at, w, paint, closed) => grid(lod ? nu : 48, lod ? nv : 46, at, w, (p, u, v) => inMouth(...p) || (L.wound === 'face' && hurt(...p) > 0.55) ? null : paint(p, u, v), closed),
     sweep: (pts, ...more) => { if (!(noseless && pts.length === 5 && pts.every(([x, y, z]) => !x && y > 1.715 && y < 1.785 && z > 0.06)) && !pts.every(([, y, z]) => z > 0.05 && ((y > 1.686 && y < 1.718) || (y > 1.784 && y < 1.8)))) sweep(pts, ...more); },
-    blob: (c, rx, ry, rz, w, paint, opt) => { if (rx === 0.0125) { blob([c[0], c[1], c[2] - 0.006], 0.01, 0.0074, 0.009, w, paint, opt); blob([c[0] * 0.97, c[1] - 0.001, c[2] + 0.0041], 0.0028, 0.0028, 0.0016, w, [PUPIL, METAL], { nu: 7, nv: 5 }); } else if (!(c[2] > 0.06 && c[1] > 1.76 && rx < 0.006) && !(noseless && c[2] > 0.08 && c[1] > 1.72 && c[1] < 1.74 && rx < 0.008)) blob(c, rx, ry, rz, w, paint, opt); },
+    blob: (c, rx, ry, rz, w, paint, opt) => { if (rx === 0.0125) {
+      if (L.seed % 5 < 2 && c[0] * side > 0) return blob([c[0], c[1], c[2] - 0.004], 0.009, 0.0065, 0.004, w, [PUPIL, METAL], { nu: 9, nv: 6 }); // gone
+      const small = c[0] > 0 ? 1 : 0.82;
+      blob([c[0], c[1] - (c[0] > 0 ? 0 : 0.0016), c[2] - 0.0065], 0.0088 * small, 0.0052 * small, 0.0085, w, paint, { ...opt, turn: [0, 0, (r() - 0.5) * 0.5] });
+      blob([c[0] * 0.96 + (r() - 0.5) * 0.003, c[1] - 0.0012, c[2] + 0.002], 0.0019, 0.0021, 0.0012, w, [PUPIL, METAL], { nu: 6, nv: 4 });
+      grid(6, 2, (u, v) => [c[0] + (u - 0.5) * 0.024, c[1] + 0.0062 - v * (0.004 + 0.0022 * sin(u * PI) * (c[0] > 0 ? 1 : 1.7)), c[2] - 0.001 + 0.0042 * sin(u * PI)], () => w, [L.skin, SKIN, 0.55], false); // the lid hangs
+    } else if (!(c[2] > 0.06 && c[1] > 1.76 && rx < 0.006) && !(noseless && c[2] > 0.08 && c[1] > 1.72 && c[1] < 1.74 && rx < 0.008)) blob(c, rx, ry, rz, w, paint, opt); },
   };
   const H = head(cut, P, { ...look }, lod);
-  if (noseless && !far) for (const x of [-1, 1]) blob(H.front(0.006 * x, 1.737, 0.0005), 0.0045, 0.008, 0.003, [5, 5, 0], [PUPIL, METAL], { nu: 7, nv: 5 }); // the holes where it was
+  if (noseless && !far) for (const x of [-1, 1]) blob(H.front(0.0042 * x, 1.737, -0.0006), 0.0022, 0.0072, 0.0026, [5, 5, 0], [0x070202, CLOTH], { nu: 7, nv: 5, turn: [0, 0, 0.35 * x] }); // the holes where it was
   blob([0, 1.697, 0.032], 0.03, 0.024, 0.03, [5, 5, 0], [0x120303, FLESH], { nu: 12, nv: 8 }); // the dark of the mouth
   if (L.wound === 'face') blob([0.034, 1.716, 0.058], 0.026, 0.034, 0.03, [5, 5, 0], deep, { nu: 12, nv: 10 });
   const teeth = (y, dir) => { // long, crooked, some gone
     const count = Y(lod, 11, 7, 0);
     for (let i = 0; i < count; i++) {
-      const a = (i / (count - 1) - 0.5) * 2, fang = L.maw && (i === 2 || i === count - 3) ? 1.25 : 0.35 + r() * r() * 0.6;
-      if (r() < 0.16) continue;
-      const q = H.front(sin(a) * 0.026, y, -0.0035), x = q[0], z = q[2];
-      sweep([[x, y, z], [x + (r() - 0.5) * 0.004, y + dir * 0.0095 * fang, z + 0.002 + (r() - 0.5) * 0.003]], [[0.0033, 0.0028], [0.0007, 0.0007]], [5, 5, 0], [dir < 0 ? TOOTH : LOWER, METAL, 0.85 + r() * 0.35], { n: 5, round: 0.2 });
+      const a = ((i + (r() - 0.5) * 0.8) / (count - 1) - 0.5) * 2, broken = r() < 0.3, long = (broken ? 0.25 : 0.45 + r() * r() * 0.7) * (L.maw && (i === 2 || i === count - 3) ? 1.8 : 1);
+      if (r() < 0.24) continue;
+      const q = H.front(sin(a) * 0.026, y, -0.0035 - r() * 0.003), x = q[0], z = q[2], wd = 0.0018 + r() * 0.0024, lean = (r() - 0.5) * 0.007;
+      sweep([[x, y - dir * 0.001, z], [x + lean * 0.5, y + dir * 0.0055 * long, z + 0.0015], [x + lean, y + dir * 0.0095 * long, z + (r() - 0.5) * 0.004]], [[wd, wd * 0.8], [wd * 0.8, wd * 0.65], broken ? [wd * 0.65, wd * 0.5] : [wd * 0.2, wd * 0.2]], [5, 5, 0], [dir < 0 ? TOOTH : LOWER, METAL, 0.45 + r() * 0.75], { n: 5, round: 0.15 });
     }
     sweep([-0.026, -0.013, 0, 0.013, 0.026].map(x => H.front(x, y - dir * 0.001, -0.008)), [0.0035, 0.003], [5, 5, 0], [0x3a0a08, FLESH], { n: 5 }); // gums
   };
   teeth(L.maw ? 1.716 : 1.71, -1); teeth(L.maw ? 1.681 : 1.686, 1);
-  if (L.maw && !far) sweep([[0, 1.688, 0.07], [0.006, 1.66, 0.11], [-0.004, 1.615, 0.112]], [[0.012, 0.005], [0.01, 0.004], [0.0015, 0.0015]], [5, 5, 0], [0x57222a, FLESH], { n: 6 });
+  if (L.maw && !far) sweep([[0, 1.688, 0.065], [0.007, 1.672, 0.096], [0.002, 1.652, 0.098]], [[0.012, 0.005], [0.01, 0.004], [0.0015, 0.0015]], [5, 5, 0], [0x3a1418, FLESH], { n: 6 });
   // hair in lank strips that hang in clumps, with the scalp showing between
-  const locks = L.hair ? Y(lod, L.hair * 3, L.hair, 7) : 0;
-  for (let i = 0; i < locks; i++) {
-    const t = PI * (0.32 + r() * 1.36), f = 0.12 + r() * 1.05, root = H.point(t, f, 0.004), len = L.long ? 0.14 + r() * 0.2 : 0.03 + r() * 0.06;
-    const wd = (0.008 + r() * 0.011) * (1 + lod * 0.8), nx = sin(t), nz = cos(t), sway = (r() - 0.5) * 0.04, drop = [1, 0.55, 0.3];
-    const line = [0, 0.33, 0.66, 1].map(k => [root[0] + nx * 0.02 * sin(k * 2) + sway * k * k, root[1] - len * k * k - len * 0.1 * k, root[2] + nz * 0.022 * sin(k * 2) + (r() - 0.5) * 0.008]);
-    grid(2, 3, (u, v) => { const p = line[Math.round(v * 3)], k = 1 - v * v * 0.8, o = (u - 0.5) * 2 * wd * k; return [p[0] + nz * o, p[1] + (u - 0.5) * 0.004, p[2] - nx * o]; }, () => [5, 5, 0], [P.hairCol, HAIR, 0.6 + r() * 0.8], false);
+  const clumps = L.hair ? Y(lod, ceil(L.hair * 1.2), ceil(L.hair * 0.45), 6) : 0;
+  for (let i = 0; i < clumps; i++) {
+    const t = PI * (0.34 + r() * 1.32), f = 0.14 + r() * 1.02, len = L.long ? 0.12 + r() * 0.2 : 0.025 + r() * 0.055, sway = (r() - 0.5) * 0.06;
+    for (let j = 0; j < Y(lod, 3, 2, 1); j++) {
+      const root = H.point(t + (r() - 0.5) * 0.16, f + (r() - 0.5) * 0.1, 0.001), nx = sin(t), nz = cos(t), own = len * (0.55 + r() * 0.6), loose = L.long ? 1 : 0.2, kink = (r() - 0.5) * 0.018 * loose, shade = 0.5 + r() * 0.9;
+      const line = [0, 0.3, 0.65, 1].map(k => [root[0] + nx * 0.018 * loose * sin(k * 2) + sway * loose * k * k + kink * sin(k * 7), root[1] - own * (L.long ? k * k + 0.12 * k : k) + 0.004 * sin(k * PI), root[2] + nz * 0.02 * loose * sin(k * 2) + kink * sin(k * 5 + j)]);
+      const wd = 0.0025 * (1 + lod * 1.6);
+      sweep(line, [[wd, wd], [wd * 0.85, wd * 0.85], [wd * 0.6, wd * 0.6], [wd * 0.1, wd * 0.1]], [5, 5, 0], [P.hairCol, HAIR, shade], { n: 3, round: 0 });
+    }
   }
 
   // ----- what a butcher swings, held in the right fist and lying forward from it
@@ -233,13 +242,17 @@ export function build(kind, variant, lod) {
 
 // What makes it dead: the face falls in, wounds sink, the frame goes crooked; then the bones are ours.
 function spoil(g, L, hurt) {
-  const pos = g.attributes.position.array, c = g.attributes.color.array, k = g.attributes.aCloth.array, ind = g.attributes.skinIndex.array, wt = g.attributes.skinWeight.array;
+  const hairTint = new THREE.Color(L.hairCol ?? 0x1a1612), pos = g.attributes.position.array, c = g.attributes.color.array, k = g.attributes.aCloth.array, ind = g.attributes.skinIndex.array, wt = g.attributes.skinWeight.array;
   for (let v = 0, i = 0; v < pos.length / 3; v++, i += 3) {
     let x = pos[i], y = pos[i + 1], z = pos[i + 2], kind = k[v * 2], shade = 1;
     const head = ind[v * 4] === 5 && y > 1.64, ax = abs(x);
-    if (kind === 6 || kind === 0) { if (same(c, i, 0xc9c3bc)) { kind = EYE; col.set(0xb4ae92); c.set([col.r, col.g, col.b], i); } else kind = kind === 6 || ind[v * 4] === 5 ? SKIN : CLOTH; }
+    if (kind === 6 || kind === 0) { if (same(c, i, 0xc9c3bc)) { kind = EYE; col.set(0x8d866c); c.set([col.r, col.g, col.b], i); } else kind = kind === 6 || ind[v * 4] === 5 ? SKIN : CLOTH; }
     else if (kind < CLOTH) kind = CLOTH;
     const w = kind === SKIN ? hurt(x, y, z) : -1;
+    if (head && L.hair && kind === SKIN && (y > 1.835 || z < -0.02 && y > 1.74)) { // what is left growing on the scalp
+      const m = smooth(0.38, 0.7, noise(x * 34 + L.seed, y * 34, z * 34)) * 0.85;
+      c[i] = lerp(c[i], hairTint.r, m); c[i + 1] = lerp(c[i + 1], hairTint.g, m); c[i + 2] = lerp(c[i + 2], hairTint.b, m);
+    }
     if (head && kind !== EYE && !same(c, i, PUPIL)) {
       const front = smooth(0.02, 0.07, z);
       const socket = bump(ax, y, 0.031, 1.772, 0.019, 0.016) * front, cheek = bump(ax, y, 0.047, 1.718, 0.019, 0.024) * front, temple = bump(ax, y, 0.074, 1.795, 0.02, 0.03);
@@ -345,98 +358,187 @@ const BUMP = `#include <normal_fragment_maps>
     normal = normalize(abs(det) * normal - sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2)); }`;
 const LAST = `#include <dithering_fragment>
   { float k = floor(vCloth.x + 0.5);
-    if (k == 9.0) gl_FragColor = vec4(mix(vColor.rgb * 0.8, vec3(1.0, 0.24, 0.08) * 1.6, uNight), 1.0); // eyes
+    if (k == 9.0) gl_FragColor = vec4(mix(gl_FragColor.rgb * vec3(1.0, 0.82, 0.7), vec3(0.6, 0.16, 0.06), uNight), 1.0); // eyes: lit like the rest by day, a dull coal at night
     if (k == 10.0) gl_FragColor.rgb += diffuseColor.rgb * (0.05 + 0.6 * uNight);
     if (uHot > 0.5) gl_FragColor = vec4(vec3(min(1.0, vColor.g * 6.0)), 1.0); }`;
 
 // ---------- how they move: the angle of every bone, from what the creature is doing ----------
+// How each kind goes. len: ground covered in one cycle of both limbs (at size 1); duty: share of it a foot is down;
+// lift and wide: how high and how far apart; off: when the second limb comes down (0.5 is even, less is a limp);
+// lame: the dragged limb stays low and takes shorter turns. Crawlers go on their hands the same way.
+const GAITS = {
+  walker: { len: 1.05, duty: 0.66, lift: 0.11, wide: 0.13, off: 0.42, lame: 1 }, runner: { len: 2.1, duty: 0.36, lift: 0.3, wide: 0.09, off: 0.5 },
+  wielder: { len: 1.3, duty: 0.6, lift: 0.14, wide: 0.15, off: 0.5 }, spitter: { len: 0.95, duty: 0.7, lift: 0.07, wide: 0.17, off: 0.46 },
+  brute: { len: 1.2, duty: 0.66, lift: 0.12, wide: 0.19, off: 0.5 }, giant: { len: 1.25, duty: 0.65, lift: 0.14, wide: 0.17, off: 0.5 },
+  crawler: { len: 0.9, duty: 0.6, lift: 0.16, wide: 0.3, off: 0.5 }, half: { len: 0.8, duty: 0.62, lift: 0.15, wide: 0.33, off: 0.38, lame: 1 },
+};
+const low = z => z.crawl || z.kind === 'crawler' || z.kind === 'half';
+const fract = x => x - Math.floor(x), wave = (x, k = 0) => sin((x + k) * PI * 2);
+
+// Counts the cycle by the ground covered, so the limbs keep time with the body whatever its speed.
+function stride(z) {
+  const p = z.s.pos, g = z.g ??= { u: fract((z.seed ?? 0) * 0.317), x: p.x, z: p.z, yaw: z.yaw, dx: sin(z.yaw), dz: cos(z.yaw), feet: [0, 1].map(() => ({ p: new V(), from: new V(), down: false, set: false })) };
+  const G = GAITS[z.crawl ? 'half' : z.kind], k = z.K.size, lame = (z.seed ?? 0) % 2;
+  g.len = G.len * k * (0.9 + 0.2 * hash(z.seed ?? 0, 1, 2)); // nobody steps quite like the next
+  const mx = p.x - g.x, mz = p.z - g.z, d = Math.hypot(mx, mz), turn = Math.atan2(sin(z.yaw - g.yaw), cos(z.yaw - g.yaw));
+  if (d > 1.5) g.feet.forEach(f => f.set = false); // it turned up somewhere else
+  else if (d > 1e-4) { g.dx = mx / d; g.dz = mz / d; g.u += (d + abs(turn) * 0.2 * k) / g.len; }
+  else g.u += abs(turn) * 0.3 / g.len; // shuffling round on the spot
+  g.x = p.x; g.z = p.z; g.yaw = z.yaw;
+  g.G = G; g.off = G.lame && !lame ? 1 - G.off : G.off;
+  return g;
+}
+// Where limb i (0 left, 1 right) is: planted on the ground while it bears the body, lifted and swung on while it does not.
+function step(z, g, i, ground, ahead) {
+  const G = g.G, f = g.feet[i], p = z.s.pos, k = z.K.size, lame = G.lame && i === ((z.seed ?? 0) % 2 ? 1 : 0);
+  const duty = lame ? min(0.85, G.duty + 0.1) : G.duty, u = fract(g.u - (i ? g.off : 0)), travel = duty * g.len;
+  const side = (i ? -1 : 1) * G.wide * k * (z.K.wide ?? 1), rx = cos(z.yaw) * side + sin(z.yaw) * ahead, rz = -sin(z.yaw) * side + cos(z.yaw) * ahead;
+  const spot = (out, along) => out.set(p.x + rx + g.dx * along, ground, p.z + rz + g.dz * along);
+  if (!f.set || Math.hypot(f.p.x - p.x - rx, f.p.z - p.z - rz) > travel * 0.75 + 0.45 * k) { spot(f.p, travel * (0.5 - min(u, duty) / duty)); f.from.copy(f.p); f.down = u < duty; f.set = true; }
+  if (u < duty) { if (!f.down) { f.down = true; spot(f.p, travel * (0.5 - u / duty)); } f.p.y = ground; }
+  else {
+    if (f.down) { f.down = false; f.from.copy(f.p); }
+    const s = (u - duty) / (1 - duty), e = s * s * (3 - 2 * s), to = spot(at, (1 - u) * g.len + travel / 2); // where the body will be when it lands
+    f.p.set(lerp(f.from.x, to.x, e), ground, lerp(f.from.z, to.z, e));
+    f.lift = G.lift * k * sin(PI * s) * (lame ? 0.3 : 1) * min(1, (z.v ?? 0) / 0.5); // standing still, both are down
+  }
+  return f;
+}
+
 const rot = Array.from({ length: BONES }, () => new THREE.Euler());
 const set = (b, x = 0, y = 0, z = 0) => rot[b].set(x, y, z);
-// z: { kind, K, yaw, s: { pos }, phase, v, reach, wind (1 to 0), style, flinch, dead, fall, crawl, seed }. Returns how the hips sit.
+const keep = rot.map(() => new THREE.Euler()), USED = [CHEST, HEAD, JAW, LARM, LFORE, RARM, RFORE];
+// z: { kind, K, yaw, s: { pos }, phase, v, reach, wind (1 to 0), style, flinch, hit, dead, fall, crawl, seed, g (stride) }. Returns how the hips sit.
 function pose(z) {
-  const ph = z.phase, s = sin(ph), c = cos(ph), moving = min(1, (z.v ?? 0) / 0.6), reach = z.reach ?? 0, seed = z.seed ?? 0, low = z.crawl || z.kind === 'crawler' || z.kind === 'half';
-  const twitch = sin(ph * 0.7 + seed * 7) > 0.93 ? sin(ph * 23) * 0.22 : 0;
-  let y = 0.95, pitch = 0, roll = 0, fwd = 0;
-  const w = z.wind > 0 ? 1 - z.wind : 0, up = smooth(0, 0.55, w), hit = smooth(0.6, 0.85, w); // an attack: draw back, then strike
-  if (low) {
-    y = 0.2 + 0.03 * abs(s) + (z.kind === 'crawler' && !z.crawl ? 0.1 : 0); pitch = 1.42; roll = 0.12 * s; fwd = -0.1;
-    set(CHEST, -0.22 + 0.06 * c, 0.2 * s, 0); set(HEAD, -1.05, -0.15 * s + twitch, 0.2 * sin(seed)); set(JAW, 0.4 + 0.3 * abs(sin(ph * 1.7)));
-    for (const [arm, fore, k] of [[LARM, LFORE, 1], [RARM, RFORE, -1]]) {
-      const a = s * k; // one hand reaches while the other drags the body on
-      set(arm, -2.35 - 0.5 * a * moving, 0, k * (0.42 - 0.15 * a)); set(fore, -0.35 - 0.7 * max(0, -c * k) * moving, 0, -k * 0.2);
-    }
-    set(LTHIGH, 0.15 * s, 0, 0.18); set(RTHIGH, -0.15 * s - (z.kind === 'crawler' ? 0.5 * max(0, s) : 0), 0, -0.2); set(LSHIN, 0.25 + 0.5 * max(0, c)); set(RSHIN, 0.25 + 0.5 * max(0, -c));
-    if (w) { y += 0.12 * up; pitch -= 0.55 * up - 0.25 * hit; set(RARM, lerp(-2.3, -3.5, up) + 2.1 * hit, 0, -0.3 + 0.4 * hit); set(LARM, lerp(-2.3, -3.2, up) + 1.9 * hit, 0, 0.3 - 0.4 * hit); set(JAW, 0.9 * up); }
+  const ph = z.phase, g = z.g, u = g.u, moving = min(1, (z.v ?? 0) / 0.5), reach = z.reach ?? 0, seed = z.seed ?? 0, flat = low(z), odd = hash(seed, 3, 4), lame = seed % 2 ? -1 : 1;
+  // the head: slow wandering, and now and then a sharp jerk
+  const tick = fract(ph * 0.043 + odd), twitch = tick < 0.05 ? sin(tick * 700) * 0.3 * (1 - tick / 0.05) : 0, jerk = fract(ph * 0.029 + odd * 7) < 0.18 ? 0.3 * (odd - 0.5) : 0;
+  const s = wave(u), c = wave(u, 0.25), dip = abs(c); // s swings once a cycle, dip twice (once a step)
+  let y = 0.93, pitch = 0, roll = 0, fwd = 0, sway = 0, yaw = 0;
+  const w = z.wind > 0 ? 1 - z.wind : 0, up = smooth(0, 0.55, w), hit = smooth(0.6, 0.78, w), ease = smooth(0, 0.18, w) * (1 - smooth(0.82, 1, w)); // draw back, strike, recover
+  if (flat) {
+    y = 0.22 + 0.05 * dip * moving + (z.kind === 'crawler' && !z.crawl ? 0.09 : 0); pitch = 1.4 - 0.08 * dip * moving; roll = 0.16 * s * moving; fwd = -0.1; yaw = 0.14 * c * moving;
+    set(CHEST, -0.24 + 0.1 * dip, 0.22 * s * moving, 0); set(HEAD, -1.05 + jerk, -0.2 * s + twitch, 0.25 * (odd - 0.5)); set(JAW, 0.4 + 0.3 * abs(sin(ph * 1.7)));
+    for (const arm of [LARM, RARM]) set(arm, -2.4, 0, arm === LARM ? 0.4 : -0.4);
+    set(LFORE, -0.4); set(RFORE, -0.4);
+    set(LTHIGH, 0.12 * s, 0.1, 0.2); set(RTHIGH, -0.12 * s - (z.kind === 'crawler' ? 0.55 * max(0, c) : 0), -0.1, -0.22); set(LSHIN, 0.25 + 0.6 * max(0, s)); set(RSHIN, 0.25 + 0.6 * max(0, -s));
   } else if (z.kind === 'runner') {
-    const g = moving;
-    y += 0.06 * abs(c) * g - 0.05; fwd = 0.02;
-    set(CHEST, 0.55 * g + 0.1, 0.3 * s * g, 0.06 * c); set(HEAD, -0.55 * g, twitch, 0.2 * sin(ph * 0.5 + seed)); set(JAW, 0.55 + 0.25 * sin(ph * 2));
-    set(LTHIGH, -1.05 * s * g - 0.1); set(LSHIN, max(0.15, 1.7 * c) * g); set(RTHIGH, 1.05 * s * g - 0.1); set(RSHIN, max(0.15, -1.7 * c) * g);
-    set(LARM, lerp(1.3 * s - 0.2, -1.5 + 0.2 * s, reach), 0, 0.3); set(LFORE, lerp(-1.3, -0.35, reach)); set(RARM, lerp(-1.3 * s - 0.2, -1.5 - 0.2 * s, reach), 0, -0.3); set(RFORE, lerp(-1.3, -0.35, reach));
-  } else if (z.kind === 'brute' || z.kind === 'giant') {
-    y += 0.04 * abs(c) - 0.06; roll = 0.11 * s * moving;
-    set(CHEST, 0.3 + 0.05 * c, 0.16 * s, 0); set(HEAD, -0.2 + twitch, 0.15 * sin(ph * 0.3), 0.1); set(JAW, 0.35 + 0.2 * abs(s));
-    set(LTHIGH, -0.5 * s * moving - 0.12, 0, 0.12); set(LSHIN, 0.25 + 0.7 * max(0, c) * moving); set(RTHIGH, 0.5 * s * moving - 0.12, 0, -0.12); set(RSHIN, 0.25 + 0.7 * max(0, -c) * moving);
-    set(LARM, -0.25 + 0.35 * s - 0.7 * reach, 0, 0.42); set(LFORE, -0.6); set(RARM, -0.25 - 0.35 * s - 0.7 * reach, 0, -0.42); set(RFORE, -0.6);
-  } else {
-    // the shamble: one good leg, one that is dragged, and a head too heavy to hold up
-    const lame = seed % 2 ? 1 : -1, g = moving;
-    y += 0.035 * s * g * lame - 0.07 - 0.02 * abs(c) * g; roll = 0.1 * s * g * lame;
-    set(CHEST, 0.55 + 0.09 * sin(ph * 2) * g, 0.14 * s, 0.12 * sin(ph + 1) * lame); set(HEAD, -0.42 + 0.12 * sin(ph * 0.6 + seed), 0.25 * sin(ph * 0.33 + seed) + twitch, 0.32 * lame + 0.08 * s); set(JAW, 0.36 + 0.2 * max(0, sin(ph * 0.8 + seed)) + 0.4 * reach);
-    const good = [-0.55 * s * g - 0.3, 0.45 + 0.85 * max(0, c) * g], bad = [0.3 * s * g - 0.12, 0.3];
-    const [l, r] = lame > 0 ? [good, bad] : [bad, good];
-    set(LTHIGH, l[0], 0, 0.05); set(LSHIN, l[1]); set(RTHIGH, r[0], 0, lame > 0 ? -0.16 : -0.05); set(RSHIN, r[1]);
-    set(LARM, lerp(seed % 3 ? -1.45 + 0.14 * s : -0.55 + 0.3 * s, -1.95 + 0.1 * s, reach), 0, 0.2); set(LFORE, lerp(-0.4, -0.25, reach), 0, -0.15);
-    set(RARM, lerp(-0.6 - 0.3 * s, -1.8 - 0.1 * s, reach), 0, -0.22); set(RFORE, lerp(-0.3, -0.3, reach), 0, 0.15);
-    if (z.kind === 'wielder') { set(RARM, -0.55 - 0.3 * s * g - 0.5 * reach, 0, -0.3); set(RFORE, -0.85); set(CHEST, 0.3 + 0.25 * g, 0.2 * s, 0); set(HEAD, -0.3, twitch, 0.15 * lame); }
-    if (z.kind === 'spitter') { set(CHEST, 0.45 + 0.05 * sin(ph), 0.1 * s, 0); set(HEAD, -0.35, twitch, 0.18 * lame); set(JAW, 0.5 + 0.15 * sin(ph * 1.3)); set(LARM, -0.3 + 0.2 * s, 0, 0.45); set(RARM, -0.3 - 0.2 * s, 0, -0.45); }
-  }
-  if (w && !low) {
-    if (z.style === 'overhead') { // both hands, or the tool, high and then down
-      set(RARM, lerp(-0.6, -3.0, up) + 2.35 * hit, 0, -0.15); set(RFORE, lerp(-0.6, -1.1, up) + 0.9 * hit);
-      if (z.kind !== 'wielder') { set(LARM, lerp(-0.6, -2.9, up) + 2.25 * hit, 0, 0.15); set(LFORE, lerp(-0.6, -0.9, up) + 0.7 * hit); }
-      rot[CHEST].x += -0.45 * up + 0.95 * hit; set(JAW, 0.9);
-    } else if (z.style === 'spit') { // rears back, then throws the head forward
-      rot[CHEST].x += -0.6 * up + 1.0 * hit; set(HEAD, -0.85 * up + 0.7 * hit - 0.2); set(JAW, 0.25 + 0.95 * up); set(LARM, -0.2, 0, 0.9 * up); set(RARM, -0.2, 0, -0.9 * up);
-    } else if (z.style === 'grab') {
-      set(LARM, lerp(-0.9, -1.75, up), 0, lerp(0.75, -0.2, hit)); set(RARM, lerp(-0.9, -1.75, up), 0, lerp(-0.75, 0.2, hit)); set(LFORE, -0.2 - 0.8 * hit); set(RFORE, -0.2 - 0.8 * hit); rot[CHEST].x += 0.45 * hit; set(HEAD, -0.3 + 0.55 * hit, 0, 0.2); set(JAW, 0.95);
-    } else { // a swipe across, one arm
-      set(RARM, lerp(-0.6, -2.1, up) + 0.9 * hit, lerp(0, -0.9, up) + 1.9 * hit, -0.5); set(RFORE, -0.5); rot[CHEST].y += -0.6 * up + 1.3 * hit; rot[CHEST].x += 0.2 * hit; set(JAW, 0.8);
+    y = 0.86 + 0.07 * dip * moving + 0.07 * (1 - moving); fwd = 0.03; sway = 0.03 * s; yaw = 0.12 * s * moving;
+    set(CHEST, 0.12 + 0.48 * moving + 0.1 * (odd - 0.5), -0.34 * s * moving, 0.08 * c); set(HEAD, -0.5 * moving + jerk, 0.2 * s * moving + twitch, 0.3 * (odd - 0.5)); set(JAW, 0.55 + 0.25 * sin(ph * 2));
+    for (const [arm, fore, k] of [[LARM, LFORE, 1], [RARM, RFORE, -1]]) {
+      set(arm, lerp(1.25 * s * k * moving - 0.25, -1.55 + 0.25 * s * k, reach), 0, k * (0.28 + 0.25 * odd)); set(fore, lerp(-1.4 + 0.4 * s * k, -0.3, reach));
     }
-    fwd += 0.14 * hit;
+  } else if (z.kind === 'brute' || z.kind === 'giant') {
+    y = 0.925 - 0.045 * moving * (1 - dip); roll = 0.12 * s * moving; sway = 0.07 * s * moving; yaw = 0.09 * s * moving; // the weight goes over each leg in turn
+    set(CHEST, 0.3 + 0.09 * (1 - dip) * moving, -0.2 * s * moving, -0.07 * s * moving); set(HEAD, -0.22 + jerk * 0.5 + twitch, 0.15 * sin(ph * 0.3), 0.1 - 0.1 * s * moving); set(JAW, 0.35 + 0.2 * dip);
+    set(LARM, -0.2 + 0.4 * s * moving - 0.7 * reach, 0, 0.45); set(LFORE, -0.55 + 0.15 * c); set(RARM, -0.2 - 0.4 * s * moving - 0.7 * reach, 0, -0.45); set(RFORE, -0.55 - 0.15 * c);
+  } else {
+    // the shamble: the weight drops onto the bad leg and is hauled off it again
+    const bad = max(0, -c * lame) * moving;
+    y = 0.9 - 0.02 * (1 - dip) - 0.06 * bad; roll = -0.13 * bad * lame + 0.04 * s; sway = 0.045 * s * moving; yaw = 0.1 * s * moving;
+    set(CHEST, 0.36 + 0.3 * odd + 0.14 * bad + 0.04 * sin(ph * 0.9), -0.17 * s * moving, 0.14 * bad * lame + 0.08 * (odd - 0.5));
+    set(HEAD, -0.4 + 0.14 * sin(ph * 0.6 + seed) + 0.2 * bad, 0.3 * sin(ph * 0.33 + seed) + twitch, 0.3 * lame + jerk); set(JAW, 0.36 + 0.2 * max(0, sin(ph * 0.8 + seed)) + 0.4 * reach);
+    const style = seed % 3; // hanging arms, one arm out, or both feeling ahead
+    set(LARM, lerp(style === 2 ? -1.35 + 0.14 * s : -0.15 + 0.28 * s * moving, -1.95 + 0.12 * s, reach), 0, 0.14 + 0.2 * odd); set(LFORE, lerp(-0.3 - 0.2 * max(0, c), -0.25, reach), 0, -0.15);
+    set(RARM, lerp(style ? -0.2 - 0.28 * s * moving : -1.2, -1.8 - 0.12 * c, reach), 0, -0.16 - 0.2 * odd); set(RFORE, lerp(-0.35, -0.3, reach), 0, 0.15);
+    if (z.kind === 'wielder') { set(RARM, -0.5 - 0.25 * s * moving - 0.5 * reach, 0, -0.32); set(RFORE, -0.85 + 0.12 * c); set(LARM, -0.2 + 0.5 * s * moving - 0.8 * reach, 0, 0.3); set(CHEST, 0.24 + 0.22 * moving + 0.08 * (1 - dip), -0.22 * s * moving, 0); set(HEAD, -0.3 + jerk, twitch, 0.15 * lame); }
+    if (z.kind === 'spitter') { y -= 0.012; set(CHEST, 0.48 + 0.07 * sin(ph * 1.9), -0.08 * s, 0); set(HEAD, -0.35 + jerk, twitch, 0.18 * lame); set(JAW, 0.5 + 0.2 * sin(ph * 1.9)); set(LARM, -0.25 + 0.2 * s * moving, 0, 0.5); set(RARM, -0.25 - 0.2 * s * moving, 0, -0.5); }
+  }
+  if (moving < 1) { // standing: breathing and rocking
+    const rest = 1 - moving, b = sin(ph * 1.6 + seed);
+    y += 0.008 * b * rest; rot[CHEST].x += 0.04 * b * rest; sway += 0.025 * sin(ph * 0.7 + seed) * rest; rot[HEAD].y += 0.25 * sin(ph * 0.45 + odd * 9) * rest;
+  }
+  if (w) {
+    for (const b of USED) keep[b].copy(rot[b]);
+    if (flat) {
+      y += 0.14 * up * ease; pitch -= (0.55 * up - 0.3 * hit) * ease;
+      set(RARM, lerp(-2.3, -3.5, up) + 2.1 * hit, 0, -0.3 + 0.4 * hit); set(LARM, lerp(-2.3, -3.2, up) + 1.9 * hit, 0, 0.3 - 0.4 * hit); set(JAW, 0.9);
+    } else if (z.style === 'overhead') { // both hands, or the tool, high and then down
+      set(RARM, lerp(-0.6, -3.0, up) + 2.45 * hit, 0, -0.15); set(RFORE, lerp(-0.6, -1.3, up) + 1.15 * hit);
+      if (z.kind !== 'wielder') { set(LARM, lerp(-0.6, -2.9, up) + 2.35 * hit, 0, 0.15); set(LFORE, lerp(-0.6, -1.1, up) + 0.95 * hit); }
+      rot[CHEST].x += -0.5 * up + 1.1 * hit; rot[HEAD].x += -0.2 * up; set(JAW, 0.9); y += 0.05 * up - 0.14 * hit;
+    } else if (z.style === 'spit') { // rears back, heaves, then throws the head forward
+      rot[CHEST].x += -0.6 * up + 1.0 * hit; set(HEAD, -0.85 * up + 0.7 * hit - 0.2, sin(w * 60) * 0.06 * (1 - hit)); set(JAW, 0.25 + 0.95 * up); set(LARM, -0.2, 0, 0.9 * up); set(RARM, -0.2, 0, -0.9 * up);
+    } else if (z.style === 'grab') {
+      set(LARM, lerp(-0.9, -1.75, up), 0, lerp(0.75, -0.25, hit)); set(RARM, lerp(-0.9, -1.75, up), 0, lerp(-0.75, 0.25, hit)); set(LFORE, -0.2 - 0.9 * hit); set(RFORE, -0.2 - 0.9 * hit); rot[CHEST].x += -0.15 * up + 0.6 * hit; set(HEAD, -0.3 + 0.55 * hit, 0, 0.2); set(JAW, 0.95);
+    } else { // a swipe across: the shoulders wind back and whip through
+      set(RARM, lerp(-0.6, -2.1, up) + 0.9 * hit, lerp(0, -0.9, up) + 1.9 * hit, -0.5); set(RFORE, -0.9 * up + 0.6 * hit - 0.2); set(LARM, -0.5, 0, 0.3 + 0.5 * hit);
+      rot[CHEST].y += -0.7 * up + 1.45 * hit; rot[CHEST].x += 0.25 * hit; set(HEAD, -0.3, 0.4 * up - 0.7 * hit, 0); set(JAW, 0.8);
+    }
+    for (const b of USED) rot[b].set(lerp(keep[b].x, rot[b].x, ease), lerp(keep[b].y, rot[b].y, ease), lerp(keep[b].z, rot[b].z, ease));
+    fwd += (0.18 * hit - 0.06 * up * (1 - hit)) * ease; // leans back, then steps into it
   }
   const f = z.flinch ?? 0;
-  if (f > 0) { rot[CHEST].x -= f * 2.6; rot[HEAD].x -= f * 3; rot[CHEST].y += f * 2 * sin(seed * 5); fwd -= f * 0.4; }
-  if (z.dead) {
-    const k = min(1, z.dead * 1.7), e = k * k, how = z.fall ?? 0;
-    if (!low) {
-      if (how === 0) { pitch = -1.53 * e; y = lerp(y, 0.16, e); fwd -= 0.3 * e; } // over backwards
-      else if (how === 1) { pitch = 1.5 * e; y = lerp(y, 0.18, e); fwd += 0.25 * e; } // on its face
-      else { const knees = min(1, k * 2), tip = smooth(0.4, 1, k); y = lerp(y, 0.5, knees) - 0.36 * tip; pitch = 0.2 * knees; roll = 1.45 * tip * (seed % 2 ? 1 : -1); set(LSHIN, 1.9 * knees); set(RSHIN, 1.7 * knees); set(LTHIGH, -0.9 * knees); set(RTHIGH, -0.7 * knees); } // folds up
-    } else { y = lerp(y, 0.14, e); roll *= 1 - e; }
-    set(HEAD, lerp(rot[HEAD].x, how === 1 ? -0.5 : low ? -0.3 : 0.25, e), 0.5 * sin(seed * 3), 0.3 * cos(seed)); set(JAW, 0.7);
-    if (how < 2 && !low) { set(LARM, lerp(rot[LARM].x, -0.3, e), 0, 0.9 * e); set(RARM, lerp(rot[RARM].x, how ? -2.6 : -0.5, e), 0, -0.8 * e); set(LFORE, -0.4); set(RFORE, -0.9); set(LTHIGH, -0.1, 0, 0.2); set(RTHIGH, how ? 0.1 : -0.7 * sin(k * PI), 0, -0.2); set(LSHIN, 0.2); set(RSHIN, how ? 0.7 : 0.3); set(CHEST, 0.1, 0, 0.15); }
-    if (z.dead < 1.4 && !low) { const j = (1.4 - z.dead) * 0.12; rot[LSHIN].x += sin(z.dead * 31) * j; rot[RARM].x += sin(z.dead * 27) * j * 2; }
+  if (f > 0) { // struck: thrown the way the blow was going, then catches itself
+    const k = sin(min(1, f / 0.22) * PI * 0.7), dir = z.hit ?? 0;
+    rot[CHEST].x -= k * 0.55 * cos(dir); rot[CHEST].y += k * 0.5 * sin(dir) + k * 0.3 * (odd - 0.5); rot[HEAD].x -= k * 0.7 * cos(dir); rot[CHEST].z -= k * 0.25 * sin(dir);
+    fwd -= k * 0.1 * cos(dir); sway -= k * 0.08 * sin(dir); y -= k * 0.05;
   }
-  return { y, pitch, roll, fwd };
+  if (z.dead) {
+    const how = z.fall ?? 0, t = z.dead, buckle = smooth(0, 0.28, t), k = smooth(0.12, 0.72, t), e = k * k * (2 - k), bounce = t > 0.72 && t < 1.05 ? sin((t - 0.72) / 0.33 * PI) * 0.07 : 0;
+    if (!flat) {
+      y = lerp(y, 0.6, buckle); // the knees go first
+      if (how === 0) { pitch = lerp(pitch, -1.53, e) + bounce; y = lerp(y, 0.16, e); fwd -= 0.3 * e; } // over backwards
+      else if (how === 1) { pitch = lerp(pitch, 1.5, e) - bounce; y = lerp(y, 0.18, e); fwd += 0.25 * e; } // on its face
+      else { const tip = smooth(0.35, 0.9, t); y = lerp(y, 0.5, smooth(0, 0.45, t)) - 0.36 * tip; pitch = 0.2 * buckle; roll = (1.45 * tip - bounce) * lame; } // folds up
+    } else { y = lerp(y, 0.14, e); roll *= 1 - e; }
+    const out = smooth(0.15, 0.8, t);
+    set(HEAD, lerp(rot[HEAD].x, how === 1 ? -0.5 : flat ? -0.3 : 0.25, out) + bounce * 3, 0.5 * sin(seed * 3) * out, 0.3 * cos(seed) * out); set(JAW, 0.7);
+    if (how < 2 && !flat) {
+      set(LARM, lerp(rot[LARM].x, how ? -0.3 : 0.08, out), 0, (how ? 0.9 : 1.25) * out); set(RARM, lerp(rot[RARM].x, how ? -2.6 : 0.05, out), 0, -(how ? 0.8 : 0.7) * out); set(LFORE, lerp(rot[LFORE].x, -0.08, out)); set(RFORE, lerp(rot[RFORE].x, how ? -0.9 : -0.15, out));
+      set(LTHIGH, -0.9 * buckle * (1 - out) - 0.1 * out, 0, 0.22 * out); set(RTHIGH, -0.7 * buckle * (1 - out) + (how ? 0.1 : -0.5 * odd) * out, 0, -0.2 * out); set(LSHIN, 1.7 * buckle * (1 - out) + 0.2); set(RSHIN, 1.5 * buckle * (1 - out) + (how ? 0.7 : 0.3) * out); set(CHEST, 0.1, 0, 0.15);
+    } else if (!flat) { set(LSHIN, 1.9 * buckle); set(RSHIN, 1.7 * buckle); set(LTHIGH, -0.9 * buckle); set(RTHIGH, -0.7 * buckle); }
+    if (t < 1.6 && t > 0.8 && !flat) { const j = (1.6 - t) * 0.1; rot[LSHIN].x += sin(t * 31) * j; rot[RARM].x += sin(t * 27) * j * 2; } // twitching
+  }
+  return { y, pitch, roll, fwd, sway, yaw };
+}
+
+// Two bones from the joint at PIVOT[b] to a point (both in the parent's standing pose), bending toward pole.
+const quat = [new THREE.Quaternion(), new THREE.Quaternion()], qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), dir = new V(), pole = new V(), mid = new V(), end = new V(), rest = new V(), goal = new V(), inv = new THREE.Matrix4(), ONE = new V(1, 1, 1);
+function reachFor(b, tip, to, bend) {
+  const root = PIVOT[b], joint = PIVOT[b + 1], a = Math.hypot(joint.x - root.x, joint.y - root.y, joint.z - root.z), c = Math.hypot(tip.x - joint.x, tip.y - joint.y, tip.z - joint.z);
+  dir.subVectors(to, root);
+  const len = clamp(dir.length(), abs(a - c) + 0.02, a + c - 0.002); dir.normalize();
+  const cosA = clamp((a * a + len * len - c * c) / (2 * a * len), -1, 1);
+  pole.copy(bend).addScaledVector(dir, -bend.dot(dir)).normalize();
+  mid.copy(dir).multiplyScalar(cosA).addScaledVector(pole, Math.sqrt(1 - cosA * cosA));
+  quat[0].setFromUnitVectors(rest.subVectors(joint, root).normalize(), mid);
+  end.copy(dir).multiplyScalar(len).addScaledVector(mid, -a).normalize().applyQuaternion(qa.copy(quat[0]).invert());
+  quat[1].setFromUnitVectors(rest.subVectors(tip, joint).normalize(), end);
 }
 
 const world = Array.from({ length: BONES }, () => new THREE.Matrix4()), m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new V(), size = new V(), UP = new V(0, 1, 0), e = new THREE.Euler();
+const LIMBS = [[LTHIGH, 0, new V(0.1, 0.06, 0.03), new V(0.1, 0, 1)], [RTHIGH, 1, new V(-0.1, 0.06, 0.03), new V(-0.1, 0, 1)], [LARM, 0, new V(0.2, 0.89, 0.01), new V(1, 0.3, -0.6)], [RARM, 1, new V(-0.2, 0.89, 0.01), new V(-1, 0.3, -0.6)]];
 // Where a creature's bones are now, into `world`. Also notes on it where its head, hips, hands and feet are.
-function bones(z) {
-  const P = pose(z), k = z.K.size * 0.955, w = k * (z.K.wide ?? 1);
+// fine: feet and hands are planted on the ground; far off it is only swung, which nobody can tell apart.
+function bones(z, fine = true) {
+  const g = stride(z), P = pose(z), k = z.K.size * 0.955, w = k * (z.K.wide ?? 1), flat = low(z);
   const sink = z.dead > 5 ? (z.dead - 5) * 0.18 : 0;
   m.compose(at.set(z.s.pos.x, z.s.pos.y - sink * k, z.s.pos.z), q.setFromAxisAngle(UP, z.yaw), size.set(w, k, w));
   // the hips: where they are, then how the whole body is tipped about them
-  world[0].makeRotationFromEuler(e.set(P.pitch + rot[0].x, rot[0].y, P.roll, 'YXZ')).setPosition(0, P.y, P.fwd).premultiply(m).multiply(m2.makeTranslation(-PIVOT[0].x, -PIVOT[0].y, -PIVOT[0].z));
+  world[0].makeRotationFromEuler(e.set(P.pitch + rot[0].x, rot[0].y + P.yaw, P.roll, 'YXZ')).setPosition(P.sway, P.y, P.fwd).premultiply(m).multiply(m2.makeTranslation(-PIVOT[0].x, -PIVOT[0].y, -PIVOT[0].z));
+  const held = !z.dead || z.dead < 0.3 ? 1 - smooth(0, 0.3, z.dead || 0) : 0; // how far the ground still holds its limbs
+  if (held && !fine) legSwing(z, g);
   for (let b = 1; b < BONES; b++) {
     const p = PIVOT[b];
+    if (held && fine) for (const [root, i, tip, bend] of LIMBS) {
+      if (root !== b || (root === LARM || root === RARM ? !flat || z.wind > 0 : flat) || z.lost >> root & 1) continue;
+      const f = step(z, g, i, z.s.pos.y, (flat ? 0.48 : 0.02) * k), hand = root === LARM || root === RARM;
+      goal.copy(f.p); goal.y += (hand ? 0.04 : tip.y) * k + (f.down ? 0 : f.lift);
+      reachFor(b, tip, goal.applyMatrix4(inv.copy(world[PARENT[b]]).invert()), bend);
+      for (let j = 0; j < 2; j++) { qb.setFromEuler(rot[b + j]).slerp(quat[j], held); rot[b + j].setFromQuaternion(qb); }
+    }
     world[b].copy(world[PARENT[b]]).multiply(m2.makeTranslation(p.x, p.y, p.z)).multiply(m3.makeRotationFromEuler(rot[b])).multiply(m2.makeTranslation(-p.x, -p.y, -p.z));
   }
   const J = z.joints ??= Object.fromEntries(['head', 'neck', 'chest', 'hips', 'lelbow', 'lhand', 'relbow', 'rhand', 'lknee', 'lfoot', 'rknee', 'rfoot'].map(n => [n, new V()]));
   J.head.set(0, 1.76, 0.015).applyMatrix4(world[HEAD]); J.neck.copy(PIVOT[HEAD]).applyMatrix4(world[CHEST]); J.chest.set(0, 1.36, 0).applyMatrix4(world[CHEST]); J.hips.set(0, 0.95, 0).applyMatrix4(world[PELVIS]);
   J.lelbow.copy(PIVOT[LFORE]).applyMatrix4(world[LARM]); J.relbow.copy(PIVOT[RFORE]).applyMatrix4(world[RARM]); J.lhand.set(0.2, 0.89, 0.01).applyMatrix4(world[LFORE]); J.rhand.set(-0.2, 0.89, 0.01).applyMatrix4(world[RFORE]);
   J.lknee.copy(PIVOT[LSHIN]).applyMatrix4(world[LTHIGH]); J.rknee.copy(PIVOT[RSHIN]).applyMatrix4(world[RTHIGH]); J.lfoot.set(0.1, 0.06, 0.03).applyMatrix4(world[LSHIN]); J.rfoot.set(-0.1, 0.06, 0.03).applyMatrix4(world[RSHIN]);
+}
+function legSwing(z, g) { // the far-off walk: the same beat, the legs only swung
+  if (low(z)) return;
+  const amp = min(0.7, g.len * g.G.duty / (2 * z.K.size * 0.9)) * min(1, (z.v ?? 0) / 0.5);
+  [[LTHIGH, LSHIN, 0], [RTHIGH, RSHIN, g.off]].forEach(([th, sh, off]) => { const u = fract(g.u - off); set(th, u < g.G.duty ? amp * (2 * u / g.G.duty - 1) : amp * (1 - 2 * (u - g.G.duty) / (1 - g.G.duty))); set(sh, u < g.G.duty ? 0.1 : 0.1 + 1.1 * sin(PI * (u - g.G.duty) / (1 - g.G.duty))); });
 }
 const m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4();
 
@@ -513,7 +615,7 @@ export function makeUndead(scene, { low = false, shadows = true, room = 64 } = {
     draw(list, eye, o) {
       for (const x of meshes.values()) x.count = 0;
       U.uGore.value = o.gore ? 1 : 0; U.uNight.value = o.night; U.uHot.value = o.hot ? 1 : 0;
-      shine.opacity = 0.055 * o.night * (o.dim ?? 1); beams.visible = o.night > 0.1;
+      shine.opacity = 0.032 * o.night * (o.dim ?? 1); beams.visible = o.night > 0.1;
       let row = 0, lit = 0, close = 0;
       for (const z of list) {
         if (row >= ROWS) break;
@@ -529,7 +631,7 @@ export function makeUndead(scene, { low = false, shadows = true, room = 64 } = {
             if (own) world[b].multiply(m2.makeTranslation(-p.x, -p.y, -p.z)); else world[b].multiply(m2.makeScale(0, 0, 0));
           }
         } else {
-          bones(z);
+          bones(z, d < near[1] * 1.4);
           if (z.lost) for (let b = 1; b < BONES; b++) if (z.lost >> b & 1 || z.lost >> PARENT[b] & 1) { // folded away into its joint
             const p = PIVOT[b];
             z.lost |= 1 << b;
