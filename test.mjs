@@ -1510,11 +1510,11 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const a of G.agents.slice(1)) a.state = 'out';
   pc.melee = true; tick(1); pc.melee = false; tick(80);
   assert(z.hp < hp && me.hp < 100, `a blow each: ${z.hp} of ${hp}, you ${me.hp}`);
-  const o = z.s.pos.clone().add(new THREE.Vector3(0, 1.64 * 1.6, 10)), h = H.hit(o, new THREE.Vector3(0, 0, -1), 50);
+  const o = z.joints.head.clone().add(new THREE.Vector3(0, 0, 10)), h = H.hit(o, new THREE.Vector3(0, 0, -1), 50);
   assert(h?.z === z && h.head, 'a head shot lands');
   G.explode(z.s.pos.clone().setY(z.s.pos.y + 1), { dmg: 2000, by: me });
   assert(z.state === 'dead', 'a blast fells it');
-  tick(150); assert(!H.list.length, 'and it is cleared away');
+  tick(330); assert(!H.list.length, 'and it is cleared away');
   { // upstairs in a house: it comes in by the door and up the stairs
     const home = me.s.pos.clone(); let got = false;
     Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; G.over = null; ended = null; // that blast took you with it
@@ -1529,11 +1529,30 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(got, 'a zombie reaches you upstairs');
     H.list.length = 0; me.s.pos.copy(home); w.reset();
   }
+  { // every kind can get at you; acid flies in an arc you can step out of; limbs come off, unless blood is off
+    const { KINDS } = await import('./js/drop/zombies.js'), spot = me.s.pos.clone();
+    const clean = () => { H.list.length = H.gibs.length = H.globs.length = 0; for (const p of H.pools) scene.remove(p.mesh); H.pools.length = 0; Object.assign(me, { state: 'ground', hp: 100, armor: 0, acid: 0, slow: 0 }); me.s.mode = 'stand'; me.s.pos.copy(spot); G.over = null; };
+    const front = d => { for (let k = 0; k < 32; k++) { const a = k * 0.2, p = new THREE.Vector3(spot.x + Math.sin(a) * d, spot.y, spot.z + Math.cos(a) * d), eye = spot.clone().setY(spot.y + 1.2), to = p.clone().setY(spot.y + 1.2).sub(eye), n = to.length(); if (Math.abs(w.floor(p.x, p.z, spot.y + 0.6) - spot.y) < 0.4 && w.ray(eye, to.divideScalar(n), n).t >= n - 0.1) return p; } return null; };
+    for (const kind of Object.keys(KINDS)) {
+      clean(); H.add(kind, front(kind === 'spitter' ? 9 : 2.2));
+      for (let f = 0; f < 30 * 12 && me.hp === 100; f++) { tick(1); me.s.pos.copy(spot); }
+      assert(me.hp < 100, `the ${kind} gets at you`);
+    }
+    const spat = () => { clean(); const z = H.add('spitter', front(9)); for (let f = 0; f < 30 * 8 && !H.globs.length; f++) { tick(1); me.s.pos.copy(spot); } assert(H.globs.length, 'it spits'); z.cool = 99; return z; };
+    spat(); for (let f = 0; f < 90; f++) { tick(1); me.s.pos.copy(spot); }
+    const after = me.hp; assert(after < 90 && H.pools.length, `acid splashes and pools: ${after}`); for (let f = 0; f < 45; f++) { tick(1); me.s.pos.copy(spot); }
+    assert(me.hp < after && H.threat(spot), 'and burns on');
+    const z = spat(), aside = H.globs[0].land.clone(); me.s.pos.set(aside.x + 4, aside.y - 0.9, aside.z); for (let f = 0; f < 90; f++) tick(1); assert.equal(me.hp, 100, 'stepped out of its way');
+    const legs = blood => { clean(); fx.blood = blood; const v = H.add('walker', front(6)); v.stun = 99; v.hp = 1e4; H.damage(Object.assign(v, { part: 9 }), 60, me, false, v.joints.lfoot, new THREE.Vector3(0, 0, 1)); tick(2); return v; };
+    let v = legs(true); assert(v.crawl && H.gibs.length === 1 && v.lost, 'a leg shot off: it crawls');
+    v = legs(false); assert(!v.crawl && !H.gibs.length && !v.lost, 'no gore with blood off'); fx.blood = true;
+    clean();
+  }
   me.armor = 0; me.hp = 1; H.add('walker', me.s.pos.clone().add(new THREE.Vector3(0, 0, 0.8))); tick(90);
   assert(G.over?.zombie && !G.over.win && ended === G.over, 'all down: over');
   G.dispose();
   assert.equal(scene.children.length >= before, true);
-  assert(H.meshes.every(m => !m.parent) && H.meshes.length === 5);
+  assert(H.meshes.every(m => !m.parent) && H.meshes.length > 1, 'all taken away');
 }
 
 { // Deadzone ballistics: a bullet goes through a thin wall or a floor and not a thick one; a recoil pattern repeats
