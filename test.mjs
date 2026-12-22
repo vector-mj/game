@@ -776,6 +776,15 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(tried > 3 && hit >= tried - 2, `through walls: ${hit} of ${tried}`);
     H2.dispose();
   }
+  { // a part found is fitted, taken off in the backpack, and put back; the magazine gives back what no longer fits
+    const H3 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H3.me;
+    Object.assign(me, { state: 'ground', guns: ['rifle', null], mag: { rifle: 30 }, att: {}, parts: { extmag: 1 }, slot: 0, ammo: 60 }); me.s.setGun('rifle');
+    assert(H3.fit('extmag', 0) && H3.stats(me).mag === 45 && !me.parts.extmag);
+    me.mag.rifle = 45; assert(H3.unfit(0, 'mag') && me.mag.rifle === 30 && me.ammo === 75 && me.parts.extmag === 1);
+    assert(!H3.fit('extmag', 1) && !H3.fit('dot', 0), 'no gun there, or it does not fit');
+    assert(H3.carried().some(e => e.kind === 'att' && e.fit[0] && !e.fit[1]));
+    H3.dispose();
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
@@ -1034,6 +1043,18 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(piercing(GUNS.rifle, 0.22) > 0.3 && piercing(GUNS.rifle, 0.12) > piercing(GUNS.rifle, 0.22) && !piercing(GUNS.rifle, 0.7) && !piercing(GUNS.shotgun, 0.22), 'what stops a bullet');
   assert(Object.values(GUNS).every(g => g.rocket || g.speed > 300), 'every gun has a muzzle speed');
   assert.deepEqual(recoilOf('rifle', 3), recoilOf('rifle', 3)); assert(recoilOf('rifle', 9)[0] > recoilOf('rifle', 0)[0] && recoilOf('rifle', 4)[1] !== recoilOf('rifle', 12)[1]);
+}
+
+{ // Deadzone attachments: they fit what they should, change the numbers, and show on the gun
+  const { GUNS, PARTS, fits, fitted, dress, makeGun } = await import('./js/drop/guns.js');
+  assert(fits('silencer', 'rifle') && !fits('silencer', 'shotgun') && !fits('silencer', 'revolver') && !fits('extmag', 'lmg') && !fits('dot', 'rifle') && fits('dot', 'pistol'));
+  const g = fitted('rifle', { mag: 'extmag', grip: 'grip', muzzle: 'silencer', sight: 'scope' });
+  assert(g.mag === 45 && g.kick < GUNS.rifle.kick && g.quiet && g.zoom === 2.5 && fitted('rifle', {}) === GUNS.rifle && GUNS.rifle.mag === 30);
+  for (const kind of Object.keys(GUNS)) for (const [p, { slot }] of Object.entries(PARTS)) if (fits(p, kind)) {
+    const gun = makeGun(kind), was = gun.muzzle.z;
+    dress(gun, { [slot]: p }); assert(gun.extra || p === 'extmag', `${p} is not seen on the ${kind}`);
+    dress(gun, {}); assert(!gun.extra && gun.muzzle.z === was && gun.mag.scale.y === 1, `${p} comes off the ${kind}`);
+  }
 }
 
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared

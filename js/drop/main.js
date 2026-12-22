@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
 import { GUNS, makeGun } from './soldier.js';
+import { PARTS } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
@@ -49,7 +50,7 @@ const canvas = renderer.domElement, locked = () => document.pointerLockElement =
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
-function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && GUNS[G.gunOf(G.me)].zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
+function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && G.stats(G.me).zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
 function press(code) { // a key, mouse button or wheel step goes down
   keys.add(code);
@@ -186,7 +187,7 @@ function view(dt) {
       orbit += dt * 0.4;
       camera.position.set(p.x + Math.sin(orbit) * 4, p.y + 2.6, p.z + Math.cos(orbit) * 4); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else {
-      const ads = mine ? w.s.ads : 0, zoom = GUNS[G.gunOf(w)].zoom, first = mine && pov === 'first';
+      const ads = mine ? w.s.ads : 0, zoom = G.stats(w).zoom, first = mine && pov === 'first';
       if (first) { // at the eyes, the steps' bounce smoothed
         const e = w.s.eye;
         camY = camY === null ? e.y : camY + (e.y - camY) * Math.min(1, dt * 18);
@@ -331,7 +332,7 @@ const ui = {
   },
 };
 function hud(dt) {
-  const me = G.me, w = G.watch(), gun = G.gunOf(w), g = GUNS[gun], st = me.state;
+  const me = G.me, w = G.watch(), gun = G.gunOf(w), g = G.stats(w), st = me.state;
   hurtA = Math.max(0, hurtA - dt * 0.8); $('hurt').style.opacity = hurtA;
   for (const el of dirs) { el._t = Math.max(0, (el._t ?? 0) - dt); el.style.opacity = Math.min(1, el._t); if (el._t) el.style.transform = `rotate(${-wrap(el._ang - yaw)}rad)`; }
   if ((markT -= dt) <= 0) $('marker').classList.remove('on');
@@ -397,14 +398,15 @@ function showBag(on) {
 }
 function fillBag() {
   near = G.nearby(); kept = G.carried();
-  const me = G.me, icon = e => e.kind === 'gun' ? `<img alt="" src="${gunIcon(e.v)}">` : itemIcon(e.kind, e.v);
+  const me = G.me, icon = e => e.kind === 'gun' ? `<img alt="" src="${gunIcon(e.v, e.att)}">` : itemIcon(e.kind, e.v);
   const row = (e, i) => `<button class="row" data-take="${i}">${icon(e)}<span>${e.name.replace('Box: ', '')}</span></button>`;
   const loose = near.map((e, i) => e.box ? '' : row(e, i)).join(''), boxed = near.map((e, i) => e.box ? row(e, i) : '').join('');
   show($('nearby'), loose + (boxed ? `<h4>In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
-  show($('carried'), kept.map((e, i) => e.kind === 'gun' ? '' : `<button class="tile" data-drop="${i}">${icon(e)}<b>${e.kind === 'cash' ? '$' + e.n : e.n}</b><span>${e.kind === 'nade' ? NADES[e.v].name : { ammo: 'Ammo', plate: 'Plates', med: 'Med kits', cash: 'Cash' }[e.kind]}</span>${e.max ? `<i><u style="width:${Math.min(1, e.n / e.max) * 100}%"></u></i>` : ''}</button>`).join('') || '<p class="none">Empty</p>');
+  const parts = kept.map((e, i) => e.kind !== 'att' ? '' : `<div class="part">${icon(e)}<span>${e.name}${e.n > 1 ? ' ×' + e.n : ''}<br><small>${PARTS[e.v].does}</small></span>${[0, 1].map(k => `<button data-fit="${e.v}:${k}"${e.fit[k] ? '' : ' disabled'} aria-label="Fit to gun ${k + 1}">Gun ${k + 1}</button>`).join('')}<button data-drop="${i}" aria-label="Drop">✕</button></div>`).join('');
+  show($('carried'), kept.map((e, i) => e.kind === 'gun' || e.kind === 'att' ? '' : `<button class="tile" data-drop="${i}">${icon(e)}<b>${e.kind === 'cash' ? '$' + e.n : e.n}</b><span>${e.kind === 'nade' ? NADES[e.v].name : { ammo: 'Ammo', plate: 'Plates', med: 'Med kits', cash: 'Cash' }[e.kind]}</span>${e.max ? `<i><u style="width:${Math.min(1, e.n / e.max) * 100}%"></u></i>` : ''}</button>`).join('') + parts || '<p class="none">Empty</p>');
   show($('slots'), [0, 1].map(k => {
     const i = kept.findIndex(e => e.slot === k), g = me.guns[k];
-    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em>${icon(kept[i])}<span>${kept[i].name}</span><small>${me.mag[g] ?? 0} in the gun</small></button>`;
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em>${icon(kept[i])}<span>${kept[i].name}</span><small>${me.mag[g] ?? 0} in the gun</small></button><div class="fits">${Object.entries(me.att[g] ?? {}).map(([where, p]) => `<button data-off="${k}:${where}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>${PARTS[p].name} ✕</span></button>`).join('')}</div>`;
   }).join(''));
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
@@ -415,6 +417,8 @@ $('bagbox').onclick = e => {
   if (b.id === 'autoloot') { autoLoot = !autoLoot; G.auto = autoLoot; localStorage.setItem('drop-auto', autoLoot ? 'on' : 'off'); }
   else if (b.dataset.take) { if (near[b.dataset.take]?.take() === false) ui.toast('You carry all you can'); }
   else if (b.dataset.drop) kept[b.dataset.drop]?.drop();
+  else if (b.dataset.fit) { const [p, k] = b.dataset.fit.split(':'); G.fit(p, +k); }
+  else if (b.dataset.off) { const [k, where] = b.dataset.off.split(':'); G.unfit(+k, where); }
   fillBag();
 };
 

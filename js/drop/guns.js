@@ -182,3 +182,59 @@ export function makeGun(kind) {
   obj.castShadow = mag.castShadow = true;
   return { obj, mag, kind, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
 }
+
+// ---------- attachments: found as loot, fitted in the backpack, seen on the gun ----------
+export const PARTS = {
+  dot: { name: 'Dot sight', slot: 'sight', fits: ['pistol', 'smg', 'shotgun', 'rifle', 'lmg'], does: 'steadier aim' },
+  scope: { name: 'Scope', slot: 'sight', fits: ['smg', 'rifle', 'lmg'], does: 'sees far' },
+  grip: { name: 'Foregrip', slot: 'grip', fits: ['smg', 'shotgun', 'rifle', 'dmr', 'lmg'], does: 'less recoil' },
+  extmag: { name: 'Long magazine', slot: 'mag', fits: ['pistol', 'smg', 'shotgun', 'rifle', 'dmr'], does: 'half as many again' },
+  quickmag: { name: 'Quick magazine', slot: 'mag', fits: ['pistol', 'smg', 'shotgun', 'rifle', 'dmr', 'sniper'], does: 'reloads sooner' },
+  silencer: { name: 'Silencer', slot: 'muzzle', fits: ['pistol', 'smg', 'rifle', 'dmr', 'sniper'], does: 'quiet' },
+};
+export function fits(part, kind) {
+  const p = PARTS[part], g = GUNS[kind];
+  if (!p.fits.includes(g.cls) || (part === 'dot' && MODELS[kind].optic)) return false;
+  if (p.slot === 'mag') return !g.feed && !g.how; // only a plain box magazine can be changed
+  return part !== 'silencer' || kind !== 'revolver';
+}
+const made = {};
+export function fitted(kind, att) { // the gun's numbers with what is on it
+  const on = att ? Object.values(att) : [];
+  if (!on.length) return GUNS[kind];
+  return made[kind + on] ??= (() => {
+    const g = { ...GUNS[kind] };
+    if (att.sight === 'dot') g.ads *= 0.7;
+    if (att.sight === 'scope') { g.ads *= 0.6; g.zoom = 2.5; }
+    if (att.grip) { g.kick *= 0.75; g.side *= 0.65; g.spread *= 0.85; }
+    if (att.mag === 'extmag') g.mag = Math.round(g.mag * 1.5);
+    if (att.mag === 'quickmag') g.reload *= 0.7;
+    if (att.muzzle) { g.quiet = true; g.range *= 0.85; g.flash = (g.flash ?? 1) * 0.3; }
+    return g;
+  })();
+}
+const worn = {}, TAPE = { c: 0xb89a5a };
+export function dress(gun, att) { // puts what is fitted onto a gun from makeGun, and takes off what is not
+  const key = att ? Object.values(att).join() : '';
+  if ((gun.on ?? '') === key) return gun;
+  gun.on = key; gun.extra?.removeFromParent(); gun.extra = null; gun.mag.scale.y = 1;
+  const m = MODELS[gun.kind], s = m.sight, z = m.muzzle;
+  gun.sight.set(...s); gun.muzzle.set(...z);
+  if (!key) return gun;
+  const parts = [];
+  if (att.sight === 'dot') {
+    const y = s[1] + 0.032;
+    parts.push(B(0.026, 0.026, 0.05, 0, y - 0.03, s[2], DARK), B(0.046, 0.006, 0.05, 0, y + 0.02, s[2], DARK), B(0.006, 0.042, 0.05, 0.022, y, s[2], DARK), B(0.006, 0.042, 0.05, -0.022, y, s[2], DARK));
+    gun.sight.y = y;
+  }
+  if (att.sight === 'scope') { const y = s[1] + 0.04; parts.push(...scope(y, s[2], 0.14, 0.022)); gun.sight.y = y; }
+  if (att.grip) parts.push(B(0.03, 0.09, 0.032, 0, m.wl[1] - 0.035, m.wl[2] + 0.02, DARK), B(0.036, 0.012, 0.038, 0, m.wl[1] - 0.084, m.wl[2] + 0.02, POLY));
+  if (att.muzzle) { parts.push(C(0.022, 0.17, 0, z[1], z[2] + 0.08, DARK)); gun.muzzle.z += 0.17; }
+  if (att.mag === 'extmag') gun.mag.scale.y = 1.45;
+  if (att.mag === 'quickmag') parts.push(B(0.038, 0.022, 0.082, 0, m.magAt[1] - 0.045, m.magAt[2] + 0.004, TAPE));
+  if (parts.length) {
+    gun.extra = new THREE.Mesh(worn[gun.kind + key] ??= geometry(parts), MATS); gun.extra.castShadow = true; gun.obj.add(gun.extra);
+    if (att.sight === 'dot') { const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 8), DOT); dot.position.set(0, gun.sight.y, s[2] + 0.024); gun.extra.add(dot); }
+  }
+  return gun;
+}
