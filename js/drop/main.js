@@ -195,7 +195,9 @@ function view(dt) {
       } else {
         const h = st === 'down' ? 0.9 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
-        piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35 + 0.5 * w.s.peek);
+        let side = 0.35 + 0.5 * w.s.peek;
+        if (w.s.peek) side = Math.sign(side) * Math.min(Math.abs(side), world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2); // not out through a wall
+        piv.set(p.x, camY, p.z).addScaledVector(cr, side);
         dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
         const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t, k = clamp((ads - 0.15) / 0.7, 0, 1);
         tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.3, len));
