@@ -1526,7 +1526,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (S.team === a.team && S.wait <= 0 && S.landed && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
     }
     if (a.state !== 'ground') return null;
-    if (a.climb) return { kind: 'info', text: 'Forward and back to climb; left or right to step off; jump to let go' };
+    if (a.climb) return a.climb.L.stops.some(k => Math.abs(k.y - a.s.pos.y) < 0.7) ? { kind: 'off', text: 'Get off the ladder' } : null;
     const p = a.s.pos, door = world.door(p, a.yaw);
     if (door) return { kind: 'door', door, text: door.open ? 'Close the door' : 'Open the door' };
     let best = null, bd = 2.2 * 2.2;

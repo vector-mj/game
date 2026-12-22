@@ -1158,7 +1158,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.drops.length === 1, 'a supply drop comes');
     const d0 = D.drops[0]; for (let f = 0; f < 40 * 30 && !d0.landed; f += 30) { hold(); tick(30); }
     const near = D.items.map(it => [it, Math.hypot(it.pos.x - d0.x, it.pos.z - d0.z)]);
-    assert(d0.landed && near.some(([it, d]) => it.kind === 'crate' && d < 0.01) && near.filter(([it, d]) => it.kind === 'gun' && Math.abs(d - 1.2) < 0.01).length === 2, 'it lands with a crate and two guns');
+    assert(d0.landed && near.some(([it, d]) => it.kind === 'crate' && d < 0.01) && near.filter(([it, d]) => it.kind === 'gun' && Math.abs(d - 1.2) < 0.01 && Math.abs(it.pos.z - d0.z) < 0.01).length === 2, 'it lands with a crate and two guns');
     me.cash = 5000; me.s.pos.set(t0.x, w.floor(t0.x, t0.z, w.height(t0.x, t0.z) + 1.5), t0.z); me.p.grounded = true;
     assert.equal(D.buy('strike'), 'ok'); assert.equal(me.strikes, 1);
     const at = new THREE.Vector3(t0.x + 40, 0, t0.z); at.y = w.floor(at.x, at.z, w.height(at.x, at.z) + 1.5);

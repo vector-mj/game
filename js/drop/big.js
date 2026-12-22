@@ -52,7 +52,7 @@ export const onSite = (sites, x, z, pad) => sites.some(s => { const [u, v] = int
 
 // ---------- a site's own frame: u along its front, v back from it, h up from its floor ----------
 function frame(K, s, site = s) {
-  const box = (u0, h0, v0, u1, h1, v1, color, blocks = true, surf = S.concrete) => { const [x0, z0, x1, z1] = span(s, u0, v0, u1, v1); K.block(x0, s.y + h0, z0, x1, s.y + h1, z1, color, blocks, surf); };
+  const box = (u0, h0, v0, u1, h1, v1, color, blocks = true, surf = S.concrete, seen) => { const [x0, z0, x1, z1] = span(s, u0, v0, u1, v1); K.block(x0, s.y + h0, z0, x1, s.y + h1, z1, color, blocks, surf, seen); };
   const at = (u, v) => out(s, u, v);
   const point = (u, h, v) => { const [x, z] = at(u, v); return [x, s.y + h, z]; };
   const piece = (u, h, v, hp, fn) => K.piece(...at(u, v), s.y + h, hp, fn);
@@ -175,10 +175,11 @@ function wall(F, G, r, along, c, s0, s1, h0, h1, opens, color, surf = S.plaster,
   run(from, s1, h0, h1);
 }
 // upright iron bars: you see and shoot between them
+const sides = face => face !== 2 && face !== 3; // an upright's ends are never seen
 function bars(F, along, c, s0, s1, h0, h1, step = 0.17) {
-  const seg = (a, b, ha, hb, r, blocks = true) => along === 'u' ? F.box(a, ha, c - r, b, hb, c + r, IRON, blocks, S.metal) : F.box(c - r, ha, a, c + r, hb, b, IRON, blocks, S.metal);
+  const seg = (a, b, ha, hb, r, blocks = true, seen) => along === 'u' ? F.box(a, ha, c - r, b, hb, c + r, IRON, blocks, S.metal, seen) : F.box(c - r, ha, a, c + r, hb, b, IRON, blocks, S.metal, seen);
   const n = Math.max(1, Math.round((s1 - s0) / step));
-  for (let k = 0; k <= n; k++) { const x = s0 + 0.025 + (s1 - s0 - 0.05) * k / n; seg(x - 0.022, x + 0.022, h0, h1, 0.022); }
+  for (let k = 0; k <= n; k++) { const x = s0 + 0.025 + (s1 - s0 - 0.05) * k / n; seg(x - 0.022, x + 0.022, h0, h1, 0.022, true, sides); }
   for (const h of [h0 + 0.1, h0 + 1.1, h1 - 0.1]) seg(s0, s1, h, h + 0.06, 0.035, false);
 }
 // a handrail: posts and two bars
