@@ -33,24 +33,63 @@ function sheet(cells, size, f) {
   return t;
 }
 const lumps = (x, y, c) => grain(x * 3 + c * 17, y * 3) * 0.6 + grain(x * 7 + c * 31, y * 7 + 9) * 0.3 + grain(x * 15, y * 15 + c * 5) * 0.1;
-const puffSheet = () => sheet(4, 64, (x, y, c) => {
-  const r = Math.hypot(x, y), n = lumps(x, y, c);
-  return [0.72 + 0.28 * y + (n - 0.5) * 0.55, step(1, 0.35, r + (0.5 - n) * 0.9) * step(1, 0.85, r)];
+// four clouds lit from above, then four tongues of flame
+const puffSheet = low => sheet(8, low ? 64 : 128, (x, y, c) => {
+  if (c < 4) {
+    const r = Math.hypot(x, y), n = lumps(x, y, c), m = lumps(x - 0.06, y - 0.12, c);
+    return [0.72 + 0.22 * y + (n - 0.5) * 0.45 + (n - m) * 1.6, step(1, 0.35, r + (0.5 - n) * 0.9) * step(1, 0.85, r) * (0.82 + 0.36 * grain(x * 9 + c, y * 9))];
+  }
+  const h = (y + 1) / 2, sway = (grain(y * 3 + c * 7, c) - 0.5) * 0.7 * h, w = 0.62 * Math.sin(Math.PI * Math.min(1, h * 0.82 + 0.14)) * (1 - 0.55 * h), n = lumps(x * 1.4, y * 0.7 - c, c);
+  const q = Math.abs(x - sway) / Math.max(0.05, w) + (0.5 - n) * 1.5;
+  return [0.75 + (1 - q) * 0.3, step(1.1, 0.3, q) * step(1, 0.75, Math.abs(y)) * step(1, 0.8, Math.abs(x))];
+});
+// the flash at a muzzle: a jet seen from the side, and the star seen down the barrel
+const flashSheet = () => sheet(2, 64, (x, y, c) => {
+  if (c === 0) { // x across, y from the muzzle (-1) to the tip
+    const h = (y + 1) / 2, w = (0.2 + 0.75 * Math.sin(Math.PI * Math.min(1, h * 1.25))) * (1 - h * 0.7), q = Math.abs(x) / Math.max(0.03, w) + (0.5 - grain(x * 7, h * 5)) * 0.9;
+    return [1.25 - q * 0.6 - h * 0.25, step(1, 0.2, q) * step(1, 0.6, h)];
+  }
+  const r = Math.hypot(x, y), a = Math.atan2(y, x), ray = 0.34 + 0.62 * Math.abs(Math.cos(a * 2.5 + 0.4)) ** 6 + 0.25 * grain(a * 5 + 9, 2);
+  return [1.3 - r * 1.1, step(1, 0.3, r / Math.min(1, ray))];
 });
 // shade 0.5 is the mark's own colour, more is lighter
-const HOLE = 0, DENT = 1, SPLINTER = 2, CRACK = 3, SCORCH = 4, BLOOD = 5, CRATER = 6;
-const markSheet = () => sheet(7, 64, (x, y, c) => {
-  const r = Math.hypot(x, y), a = Math.atan2(y, x), n = lumps(x, y, c);
-  if (c === HOLE) { const q = r + (n - 0.5) * 0.7; return q < 0.3 ? [0.03, 1] : q < 0.55 ? [0.85 + n * 0.3, 0.95] : [0.3, step(1, 0.55, q) * (n > 0.45 ? 0.8 : 0.25)]; }
-  if (c === DENT) return r < 0.24 ? [0.05, 1] : r < 0.42 ? [1, 1] : [0.35, step(0.85, 0.42, r + (n - 0.5) * 0.3) * 0.8];
-  if (c === SPLINTER) { const q = Math.hypot(x * 2.2, y) + (grain(x * 14, y * 2) - 0.5) * 0.8; return q < 0.45 ? [0.05, 1] : [0.6 + grain(x * 16, y * 3) * 0.5, step(1, 0.8, q)]; }
+const HOLE = 0, DENT = 1, SPLINTER = 2, CRACK = 3, SCORCH = 4, BLOOD = 5, CRATER = 6, SPATTER = 7, POOL = 8, CELLS = 9;
+const markSheet = low => sheet(CELLS, low ? 64 : 128, (x, y, c) => {
+  const r = Math.hypot(x, y), a = Math.atan2(y, x), n = lumps(x, y, c), fine = grain(x * 24 + c * 3, y * 24);
+  if (c === HOLE) { // the bore, a broken ring where the face came away, hair cracks and dust
+    const q = r + (n - 0.5) * 0.55, k = a / 6.283 * 7 + 7 + grain(r * 6, 3) * 0.9, hair = step(0.05, 0.012, Math.abs(k - Math.round(k)) * r) * step(0.95, 0.4, r);
+    if (q < 0.2) return [0.02 + fine * 0.04, 1];
+    if (q < 0.46) return [0.5 + (fine - 0.5) * 0.5 - y * 0.55 * (q - 0.2) * 3, 0.97];
+    return hair > 0.3 ? [0.1, hair] : [0.6 + (n - 0.5) * 0.9, step(0.95, 0.46, q) * (n > 0.46 ? 0.6 : 0.15)];
+  }
+  if (c === DENT) { // a pushed in pock, its lip catching the light, paint scraped off round it
+    const q = r + (n - 0.5) * 0.14, k = a / 6.283 * 13 + 13, ray = step(0.06, 0.02, Math.abs(k - Math.round(k)) * r) * step(0.95, 0.4, r + grain(Math.round(k) * 3, 1) * 0.4);
+    if (q < 0.2) return [0.06 + Math.max(0, -y) * 0.5, 1];
+    if (q < 0.42) return [0.62 - y * 1.4 + (fine - 0.5) * 0.3, 1];
+    return ray > 0.2 ? [1, ray * 0.8] : [0.3, step(0.75, 0.42, q) * 0.7];
+  }
+  if (c === SPLINTER) { // torn fibres along the grain
+    const fibre = grain(x * 19, y * 2.4), q = Math.hypot(x * 2.3, y * 1.05) + (fibre - 0.5) * 1.2;
+    return q < 0.34 ? [0.03 + fibre * 0.08, 1] : [0.35 + fibre * 0.75, step(1, 0.75, q) * (fibre > 0.34 ? 1 : 0.2)];
+  }
   if (c === CRACK) { // spokes and rings
     const k = a / 6.283 * 11 + 11 + grain(r * 5, 3) * 0.7, spoke = Math.abs(k - Math.round(k)) * r * 0.57, ring = Math.min(Math.abs(r - 0.32 - grain(a * 3, 1) * 0.12), Math.abs(r - 0.62 - grain(a * 4, 7) * 0.16));
     return r < 0.09 ? [0.2, 0.9] : [0.55, Math.max(step(0.035, 0.012, spoke) * step(1, 0.7, r), step(0.03, 0.01, ring) * 0.7, step(0.3, 0, r) * 0.35)];
   }
-  if (c === SCORCH) { const q = r + (n - 0.5) * 0.9 - grain(a * 6, 2) * 0.18; return [0.15 + n * 0.7, step(1, 0.2, q) * 0.93 * step(1, 0.9, r)]; }
-  if (c === BLOOD) { const q = r + (grain(a * 4 + 9, 5) - 0.5) * 0.9 + (n - 0.5) * 0.5; return [0.4 + n * 0.2, step(0.75, 0.65, q) * step(1, 0.9, r)]; }
-  const q = r + (n - 0.5) * 0.8; return q < 0.35 ? [0.2, 0.95] : [0.55 + n * 0.5, step(1, 0.45, q) * step(1, 0.9, r)];
+  if (c === SCORCH) { const q = r + (n - 0.5) * 0.9 - grain(a * 6, 2) * 0.18, k = a / 6.283 * 17 + 17; return [0.15 + n * 0.7 + (fine - 0.5) * 0.4, Math.max(step(1, 0.2, q) * 0.93, step(0.16, 0.04, Math.abs(k - Math.round(k))) * step(1, 0.45, r + grain(Math.round(k), 5) * 0.4) * 0.7) * step(1, 0.9, r)]; }
+  if (c === BLOOD) { // a wet middle, fingers thrown out and drops beyond
+    const q = r + (grain(a * 4 + 9, 5) - 0.5) * 0.55 + (n - 0.5) * 0.45, drop = grain(x * 9 + 40, y * 9 + 40) > 0.76 && r < 0.96 && r > 0.45;
+    return [0.34 + n * 0.3 + (q > 0.48 && q < 0.6 ? -0.1 : 0), Math.max(step(0.7, 0.6, q), drop ? 0.95 : 0) * step(1, 0.92, r)];
+  }
+  if (c === SPATTER) { // flung drops, drawn out from the middle
+    const k = a / 6.283 * 21 + 21, i = Math.round(k), d = 0.2 + hash(i, 3) * 0.6, len = 0.05 + hash(i, 7) * 0.2, e = Math.hypot(Math.abs(k - i) * r * 3.4, (r - d) / len * 0.14);
+    return [0.36 + n * 0.3, Math.max(step(0.13, 0.08, e), step(0.26, 0.18, r + (n - 0.5) * 0.3), grain(x * 13, y * 13) > 0.82 && r < 0.85 ? 0.9 : 0)];
+  }
+  if (c === POOL) { // smooth edged, darker and thicker to the middle, a wet glint
+    const q = r + (grain(x * 2.2 + 3, y * 2.2) - 0.5) * 0.55, glint = step(0.22, 0.05, Math.hypot(x + 0.22, (y - 0.25) * 2)) * grain(x * 9, y * 9);
+    return [0.38 + step(0.2, 0.75, q) * 0.14 + glint * 0.5, step(0.82, 0.74, q) * 0.96];
+  }
+  const q = r + (n - 0.5) * 0.8, clod = grain(x * 9 + 5, y * 9); return q < 0.35 ? [0.14 + fine * 0.2, 0.95] : [0.55 + n * 0.5 + (clod - 0.5) * 0.6, step(1, 0.45, q) * step(1, 0.9, r)];
 });
 
 // every puff, flame and wisp is one of these squares, turned to the eye and drawn in one go: colour times alpha, plus light when add is 1
@@ -61,7 +100,7 @@ void main() {
   vec2 o = position.xy * iA.x; float c = cos(iA.y), s = sin(iA.y); o = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
   vec4 mvPosition = viewMatrix * vec4(iPos, 1.0); mvPosition.xy += o;
   gl_Position = projectionMatrix * mvPosition;
-  vUv = vec2((position.x * 0.5 + 0.5 + iA.w) / 4.0, position.y * 0.5 + 0.5);
+  vUv = vec2((position.x * 0.5 + 0.5 + iA.w) / 8.0, position.y * 0.5 + 0.5);
   vCol = iCol; vA = iA.z; vFloor = iFloor; vSize = iA.x; vY = iPos.y + dot(o, viewMatrix[1].xy); vNear = -mvPosition.z;
   #include <fog_vertex>
 }`;
@@ -81,7 +120,7 @@ void main() {
 const MARK_VERT = `attribute float cell; varying vec2 vUv; varying vec3 vCol;
 #include <fog_pars_vertex>
 void main() {
-  vUv = vec2((uv.x + cell) / 7.0, uv.y); vCol = instanceColor;
+  vUv = vec2((uv.x + cell) / 9.0, uv.y); vCol = instanceColor;
   vec4 mvPosition = viewMatrix * instanceMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -117,30 +156,39 @@ export function makeFx(scene, { low = false } = {}) {
   const many = (n, f) => Array.from({ length: n }, f);
 
   // flying pieces in one mesh each: nothing is made while the game runs, the oldest is used again
-  function pieces(n, geo, mat) {
+  function pieces(n, geo, mat, stretch = 0) { // stretch: they point where they fly, and draw out with speed
     const mesh = new THREE.InstancedMesh(geo, mat, n);
     mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < n; i++) { mesh.setMatrixAt(i, zero); mesh.setColorAt(i, c.set(0xffffff)); }
     scene.add(mesh);
+    mesh.count = 0; // only as many as have been used since all were last gone are drawn
     let next = 0;
     const list = many(n, () => ({ on: false, rest: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wz: 0, sx: 0, sy: 0, sz: 0, t: 0, life: 1, g: 9.8, floor: 0 }));
-    const put = (i, p, k) => mesh.setMatrixAt(i, m.compose(s.set(p.x, p.y, p.z), q.setFromEuler(e.set(p.rx, p.ry, p.rz)), sc.set(p.sx * k, p.sy * k, p.sz * k)));
+    const put = (i, p, k) => {
+      s.set(p.x, p.y, p.z);
+      const v = stretch && !p.rest ? Math.hypot(p.vx, p.vy, p.vz) : 0;
+      if (v > 0.01) return mesh.setMatrixAt(i, m.compose(s, q.setFromUnitVectors(up, dirV.set(p.vx / v, p.vy / v, p.vz / v)), sc.set(p.sx * k, p.sy * k, p.sz * (1 + v * stretch) * k)));
+      const flat = stretch > 0; // a drop that has landed is a splash
+      mesh.setMatrixAt(i, m.compose(s, q.setFromEuler(e.set(flat ? 0 : p.rx, p.ry, flat ? 0 : p.rz)), sc.set(p.sx * (flat ? 2 : 1) * k, p.sy * (flat ? 0.25 : 1) * k, p.sz * (flat ? 1.6 : 1) * k)));
+    };
     return {
       mesh,
       add(x, y, z, color, sx, sy, sz, life, floor, g = 9.8) {
         const i = next++ % n, p = list[i];
+        mesh.count = Math.max(mesh.count, i + 1);
         p.on = true; p.rest = false; p.x = x; p.y = y; p.z = z; p.sx = sx; p.sy = sy; p.sz = sz; p.t = 0; p.life = life * (0.6 + Math.random() * 0.8); p.g = g; p.floor = floor;
         p.vx = p.vy = p.vz = 0; p.rx = Math.random() * TAU; p.ry = Math.random() * TAU; p.rz = Math.random() * TAU; p.wx = rand(14); p.wz = rand(14);
         put(i, p, 1); mesh.setColorAt(i, c.set(color).multiplyScalar(0.85 + Math.random() * 0.3)); mesh.instanceColor.needsUpdate = true; mesh.instanceMatrix.needsUpdate = true;
         return p;
       },
-      clear() { for (let i = 0; i < n; i++) { list[i].on = false; mesh.setMatrixAt(i, zero); } mesh.instanceMatrix.needsUpdate = true; },
+      clear() { next = mesh.count = 0; for (let i = 0; i < n; i++) { list[i].on = false; mesh.setMatrixAt(i, zero); } mesh.instanceMatrix.needsUpdate = true; },
       get live() { let k = 0; for (const p of list) if (p.on) k++; return k; },
       update(dt) {
-        let moved = false;
-        for (let i = 0; i < n; i++) {
+        let moved = false, any = false;
+        for (let i = 0; i < mesh.count; i++) {
           const p = list[i];
           if (!p.on) continue;
+          any = true;
           if ((p.t += dt) > p.life) { p.on = false; mesh.setMatrixAt(i, zero); moved = true; continue; }
           const fade = Math.min(1, (p.life - p.t) / (p.life * 0.25));
           if (p.rest && fade >= 1) continue; // lying still costs nothing
@@ -154,10 +202,15 @@ export function makeFx(scene, { low = false } = {}) {
           put(i, p, fade); moved = true;
         }
         if (moved) mesh.instanceMatrix.needsUpdate = true;
+        if (!any) next = mesh.count = 0;
       },
     };
   }
-  const bits = pieces(low ? 450 : 800, new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial()); // blood, chips, sparks, shells
+  const bits = pieces(low ? 300 : 550, new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial()); // chips and clods
+  const streaks = pieces(low ? 200 : 400, new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), 0.5); // sparks and drops of blood
+  // spent cases: a tube with a rim, lying along z
+  const caseGeo = new THREE.LatheGeometry([[0, -0.5], [0.56, -0.5], [0.56, -0.43], [0.45, -0.4], [0.5, -0.35], [0.5, 0.3], [0.38, 0.4], [0.38, 0.5], [0.28, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), low ? 6 : 10).rotateX(Math.PI / 2);
+  const cases = pieces(low ? 60 : 150, caseGeo, new THREE.MeshPhongMaterial({ shininess: 90, specular: 0xfff0c0, emissive: 0x1a1206, side: THREE.DoubleSide }));
   const chunks = pieces(low ? 90 : 200, lumpGeo(), new THREE.MeshLambertMaterial({ flatShading: true })); // rubble and planks that stay a while
   const shardGeo = new THREE.BufferGeometry().setFromPoints([new V(-0.5, 0, 0), new V(0.5, 0, 0), new V(0.15, 1, 0)]);
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false });
@@ -168,14 +221,14 @@ export function makeFx(scene, { low = false } = {}) {
   for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
   scene.add(teeth);
   const floorUnder = (x, y, z) => fx.floorAt ? fx.floorAt(x, z, y) : y - 1.5;
-  function burst(at, n, color, { dir = null, speed = 3, spread = 1, size = 0.03, life = 0.7, g = 9.8, floor, shade = 0.25, long = 1 } = {}) {
+  function burst(at, n, color, { dir = null, speed = 3, spread = 1, size = 0.03, life = 0.7, g = 9.8, floor, long = 1, into = bits } = {}) {
     floor ??= floorUnder(at.x + (dir?.x ?? 0) * 0.4, at.y + 0.1, at.z + (dir?.z ?? 0) * 0.4); // where they will come down
     for (let k = 0; k < n; k++) {
       dirV.set(rand(), rand(), rand()).normalize().multiplyScalar(spread);
       if (dir) dirV.add(dir);
       dirV.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
       const z = size * (0.6 + Math.random() * 0.8), thin = long > 1 ? 0.45 : 1;
-      const p = bits.add(at.x, at.y, at.z, color, z * thin, z * thin, z * long, life, floor, g);
+      const p = into.add(at.x, at.y, at.z, color, z * thin, z * thin, z * long, life, floor, g);
       p.vx = dirV.x; p.vy = dirV.y; p.vz = dirV.z;
     }
   }
@@ -205,14 +258,14 @@ export function makeFx(scene, { low = false } = {}) {
   const attr = (name, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(ALL * k), k).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const iPos = attr('iPos', 3), iA = attr('iA', 4), iCol = attr('iCol', 4), iFloor = attr('iFloor', 1);
   geo.instanceCount = 0;
-  const smokes = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: puffSheet() } }, vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, fog: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+  const smokes = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: puffSheet(low) } }, vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, fog: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
   smokes.frustumCulled = false; smokes.renderOrder = 5; scene.add(smokes);
-  function puff(x, y, z, color, size, grow, life, a, { vx = 0, vy = 0, vz = 0, drag = 1, lift = 0, add = 0, delay = 0, fire = false, floor = -1e5 } = {}) {
+  function puff(x, y, z, color, size, grow, life, a, { vx = 0, vy = 0, vz = 0, drag = 1, lift = 0, add = 0, delay = 0, fire = false, flame = false, floor = -1e5 } = {}) {
     const p = parts[pNext++ % PN];
     c.set(color);
     p.x = x; p.y = y; p.z = z; p.r = c.r; p.g = c.g; p.b = c.b; p.size = size; p.grow = grow; p.life = life; p.a = a; p.t = -delay;
     p.vx = vx; p.vy = vy; p.vz = vz; p.drag = drag; p.lift = lift; p.add = add; p.fire = fire; p.floor = floor;
-    p.rot = Math.random() * TAU; p.spin = rand(0.8); p.frame = Math.random() * 4 | 0;
+    p.rot = flame ? rand(0.5) : Math.random() * TAU; p.spin = rand(flame ? 0.3 : 0.8); p.frame = (Math.random() * 4 | 0) + (flame ? 4 : 0);
   }
   const HOT = [new THREE.Color(0xfff0c0).multiplyScalar(3), new THREE.Color(0xff7a18).multiplyScalar(2), new THREE.Color(0x6a1c04), new THREE.Color(0x2a2623)];
   let drawn = 0;
@@ -268,16 +321,19 @@ export function makeFx(scene, { low = false } = {}) {
   trails.frustumCulled = false;
   let trNext = 0;
   for (let i = 0; i < TR; i++) { trails.setMatrixAt(i, zero); trails.setColorAt(i, c.set(0xffe0a0)); tr.push({ a: new V(), b: new V(), t: 0, len: 0, w: 0, on: false }); }
-  // muzzle flashes: three crossed leaves, glowing
-  const flashGeo = new THREE.BufferGeometry().setFromPoints([0, 1, 2].flatMap(k => { const a = k * Math.PI / 3, x = Math.cos(a) * 0.07, y = Math.sin(a) * 0.07; return [new V(0, 0, 0), new V(x, y, 0.16), new V(-x, -y, 0.16), new V(0, 0, 0), new V(x * 0.5, y * 0.5, 0.3), new V(-x * 0.5, -y * 0.5, 0.3)]; }));
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffc860, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  // muzzle flashes: two crossed jets along the barrel and a star across it, glowing
+  const flashTex = flashSheet(), leaf = (cell, w, h, turn) => { const g = new THREE.PlaneGeometry(w, h), t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setX(i, (t.getX(i) + cell) / 2); return turn(g); };
+  const leaves = [leaf(0, 0.17, 0.46, g => g.translate(0, 0.23, 0).rotateX(Math.PI / 2)), leaf(0, 0.17, 0.46, g => g.translate(0, 0.23, 0).rotateX(Math.PI / 2).rotateZ(Math.PI / 2)), leaf(1, 0.27, 0.27, g => g.translate(0, 0, 0.05))];
+  const flashGeo = new THREE.BufferGeometry();
+  for (const a of ['position', 'uv']) flashGeo.setAttribute(a, new THREE.Float32BufferAttribute(leaves.flatMap(g => [...g.toNonIndexed().attributes[a].array]), a === 'uv' ? 2 : 3));
+  const flashMat = new THREE.MeshBasicMaterial({ map: flashTex, color: 0xffb448, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const flashes = many(12, () => { const f = new THREE.Mesh(flashGeo, flashMat); f.visible = false; f.userData.t = 0; scene.add(f); return f; });
   let fNext = 0;
   const light = new THREE.PointLight(0xffb050, 0, 9, 2); scene.add(light);
   // marks on the ground and walls: holes, cracks, scorch and blood
   const MK = low ? 200 : 360, markGeo = new THREE.PlaneGeometry(2, 2), cells = new THREE.InstancedBufferAttribute(new Float32Array(MK), 1);
   markGeo.setAttribute('cell', cells);
-  const marks = new THREE.InstancedMesh(markGeo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: markSheet() } }, vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, fog: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MK);
+  const marks = new THREE.InstancedMesh(markGeo, new THREE.ShaderMaterial({ uniforms: { ...fog(), map: { value: markSheet(low) } }, vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, fog: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MK);
   const mk = many(MK, () => ({ on: false, p: new V(), q: new THREE.Quaternion(), size: 0, grow: 0, t: 0, box: null }));
   marks.frustumCulled = false;
   let mNext = 0;
@@ -304,7 +360,7 @@ export function makeFx(scene, { low = false } = {}) {
     for (let a = 0; a < 3; a++) if (a !== axis) { const v = a ? a > 1 ? p.z : p.y : p.x; room = Math.min(room, v - b[a], b[a + 3] - v); }
     return Math.max(0, room);
   }
-  const CASES = { short: [0xc8a24a, 0.007], long: [0xc8a24a, 0.009], big: [0xd4ac50, 0.015], hull: [0xb0291d, 0.013], clip: [0x8a8d90, 0.016] };
+  const CASES = { short: [0xc8a24a, 0.014, 0.026], long: [0xc8a24a, 0.015, 0.052], big: [0xd4ac50, 0.026, 0.09], hull: [0xb0291d, 0.026, 0.07] }; // colour, across, long
   // a pane breaks: a jagged edge stays in the frame, the rest flies, falls and lies there
   function shatter(b, out) {
     const low_ = b.low ?? b[1], high = b.high ?? b[4], along = b[3] - b[0] > b[5] - b[2], a0 = along ? b[0] : b[2], w = (along ? b[3] : b[5]) - a0, h = high - low_, mid = along ? (b[2] + b[5]) / 2 : (b[0] + b[3]) / 2;
@@ -321,21 +377,29 @@ export function makeFx(scene, { low = false } = {}) {
       land(p, low_);
     }
     at2.set(X(a0 + w / 2), low_ + h / 2, Z(a0 + w / 2));
-    burst(at2, low ? 10 : 22, 0xeaf6fa, { dir: out, speed: 3, spread: 1, size: 0.014, life: 0.6, shade: 0.2 });
+    burst(at2, low ? 10 : 22, 0xeaf6fa, { dir: out, speed: 3, spread: 1, size: 0.014, life: 0.6 });
     fx.play('glass', at2, 0.9, { far: 14 });
   }
 
   const fx = {
     ears: new V(), right: new V(1, 0, 0), sound: null, blood: true, indoor: false,
     floorAt: null, clouds: null, time: 0, // the floor under a point; the smoke grenade clouds to draw
-    get drawn() { return drawn; }, get rubble() { return { bits: bits.live, chunks: chunks.live, shards: shards.live }; },
+    get drawn() { return drawn; }, get rubble() { return { bits: bits.live + streaks.live, chunks: chunks.live, shards: shards.live, cases: cases.live }; },
     tracer(a, b, color = 0xffe0a0, w = 0.012) { const i = trNext++ % TR, t = tr[i]; t.a.copy(a); t.b.copy(b); t.len = a.distanceTo(b); t.t = 0; t.w = w; t.on = true; trails.setColorAt(i, c.set(color)); trails.instanceColor.needsUpdate = true; },
     flash(at, quat, near, size = 1) {
       const f = flashes[fNext++ % flashes.length];
-      f.position.copy(at); f.quaternion.copy(quat).multiply(q.setFromEuler(e.set(0, 0, Math.random() * 3))); f.scale.setScalar(size * (0.8 + Math.random() * 0.6)); f.visible = true; f.userData.t = 0.045;
+      f.position.copy(at); f.quaternion.copy(quat).multiply(q.setFromEuler(e.set(0, 0, Math.random() * TAU))); const k = size * (0.75 + Math.random() * 0.55); f.scale.set(k, k, k * (0.8 + Math.random() * 0.5)); f.visible = true; f.userData.t = 0.045;
+      puff(at.x, at.y, at.z, 0xffa040, 0.11 * size, 0.6, 0.06, 0.5, { add: 1 });
       if (near) { light.position.copy(at); light.distance = 9; light.intensity = 6 * size; }
     },
-    shell(at, quat, type) { const k = CASES[type]; if (k) burst(at, 1, k[0], { dir: eject.set(-1, type === 'clip' ? 1.8 : 0.6, -0.2).applyQuaternion(quat), speed: type === 'clip' ? 3.5 : 2.6, spread: 0.3, size: k[1], life: 1.4, shade: 0.1, long: 2.2 }); },
+    shell(at, quat, type) {
+      const clip = type === 'clip', k = CASES[type];
+      if (!k && !clip) return;
+      eject.set(-1, clip ? 1.8 : 0.6 + rand(0.4), -0.2 + rand(0.3)).applyQuaternion(quat).normalize();
+      if (clip) return burst(at, 1, 0x8a8d90, { dir: eject, speed: 3.5, spread: 0.3, size: 0.02, life: 1.4, long: 2.2 });
+      const p = cases.add(at.x, at.y, at.z, k[0], k[1], k[1], k[2], 4, floorUnder(at.x + eject.x, at.y, at.z + eject.z)), v = 2 + Math.random();
+      p.vx = eject.x * v; p.vy = eject.y * v; p.vz = eject.z * v;
+    },
     gunSmoke(at, quat, n = 1) { // a thin wisp at the muzzle
       const f = at2.set(0, 0, 1).applyQuaternion(quat);
       for (let k = 0; k < Math.min(3, n); k++) {
@@ -346,8 +410,8 @@ export function makeFx(scene, { low = false } = {}) {
     // a bullet in something. n faces out; for a wall, mat and box say what and which
     impact(at, n, what, mat, box) {
       if (what === 'ground') {
-        burst(at, 7, 0x8d7d62, { dir: n, speed: 2.6, spread: 0.6, size: 0.03, life: 0.6, floor: at.y - 0.05 });
-        for (let k = 0; k < 2; k++) puff(at.x + rand(0.1), at.y + 0.08, at.z + rand(0.1), 0x9a8a6c, 0.1, 2.5, 0.7 + k * 0.3, 0.6, { vx: rand(0.4), vy: 0.9 + k * 0.7, vz: rand(0.4), drag: 4, floor: at.y - 0.02 });
+        burst(at, 9, 0x6e5c42, { dir: n, speed: 3, spread: 0.6, size: 0.028, life: 0.7, floor: at.y - 0.05 });
+        for (let k = 0; k < 3; k++) puff(at.x + rand(0.08), at.y + 0.06, at.z + rand(0.08), k ? 0x9a8a6c : 0x6e5f46, 0.07 + k * 0.02, 2.8, 0.45 + k * 0.35, 0.65, { vx: rand(0.5), vy: 2.6 - k * 0.8, vz: rand(0.5), drag: 4, floor: at.y - 0.02 });
         mark(at, n, 0x57492f, 0.09, CRATER);
         return;
       }
@@ -355,12 +419,17 @@ export function makeFx(scene, { low = false } = {}) {
       const [dust, chip, cell, dark, size] = STUFF[mat] ?? STUFF.concrete;
       let room = 1;
       if (box) { room = face(at, box); n = nrm; }
+      const out = at2.copy(at).addScaledVector(n, 0.04);
       if (mat === 'metal') {
-        burst(at, 9, 0xffd27a, { dir: n, speed: 6, spread: 0.8, size: 0.011, life: 0.3, g: 6, long: 4 });
-        puff(at.x, at.y, at.z, 0xfff0c0, 0.09, 0.6, 0.08, 1, { add: 1 });
+        burst(out, 14, 0xffc860, { dir: n, speed: 6, spread: 0.8, size: 0.007, life: 0.32, g: 8, long: 3, into: streaks });
+        burst(out, 3, 0xfff6d8, { dir: n, speed: 9, spread: 0.5, size: 0.006, life: 0.16, g: 8, long: 5, into: streaks });
+        puff(out.x, out.y, out.z, 0xffd890, 0.14, 0.6, 0.07, 1, { add: 1 });
+        puff(out.x, out.y, out.z, 0x8c8a86, 0.05, 3, 0.6, 0.35, { vx: n.x, vy: n.y + 0.3, vz: n.z, drag: 4 });
       } else {
-        burst(at, mat === 'wood' ? 6 : 7, chip, { dir: n, speed: 2.4, spread: 0.7, size: 0.022, life: 0.9, long: mat === 'wood' ? 3.5 : 1 });
-        puff(at.x + n.x * 0.08, at.y + n.y * 0.08, at.z + n.z * 0.08, dust, 0.09, 3, 0.9 + Math.random() * 0.5, 0.6, { vx: n.x * 1.6, vy: n.y * 1.6 + 0.2, vz: n.z * 1.6, drag: 4, lift: -0.25 });
+        const wood = mat === 'wood';
+        burst(out, wood ? 8 : 7, chip, { dir: n, speed: 2.4, spread: 0.7, size: wood ? 0.016 : 0.022, life: 0.9, long: wood ? 4.5 : 1 });
+        for (const [v, sz, life, a] of [[3.4, 0.045, 0.3, 0.8], [1.3, 0.1, 1.1, 0.55], [0.5, 0.13, 1.6, 0.3]]) puff(out.x, out.y, out.z, dust, sz, 2.8, life * (0.8 + Math.random() * 0.4), a, { vx: n.x * v + rand(0.3), vy: n.y * v + 0.2, vz: n.z * v + rand(0.3), drag: 4, lift: -0.25 });
+        if (mat === 'concrete' || mat === 'brick') { burst(out, 3, 0xffd890, { dir: n, speed: 5, spread: 0.7, size: 0.005, life: 0.18, g: 8, long: 4, into: streaks }); puff(out.x, out.y, out.z, 0xffe0b0, 0.06, 0.5, 0.05, 0.8, { add: 1 }); }
         if (mat === 'brick' || mat === 'concrete' || mat === 'plaster') if (Math.random() < 0.35) rubble(at.x + n.x * 0.1, at.y, at.z + n.z * 0.1, 1, chip, { size: 0.035, speed: 1.4, life: 12, spread: 0 });
       }
       if (what !== 'tree') mark(at, n, dark, Math.min(size * (0.8 + Math.random() * 0.45), Math.max(0.035, room + 0.02)), cell, 0, box);
@@ -404,14 +473,16 @@ export function makeFx(scene, { low = false } = {}) {
       fx.play('crunch', at2, 0.9, { far: 14 });
     },
     hurt(at, dir, floorY, big) { // blood when on, a grey puff when off
-      if (!this.blood) { burst(at, 6, 0x9a9a92, { dir, speed: 1.5, spread: 0.8, size: 0.03, life: 0.4, g: 1 }); return; }
-      burst(at, big ? 16 : 9, 0x8a0f0f, { dir, speed: big ? 3.5 : 2.6, spread: 0.6, size: 0.028, life: 0.8, floor: floorY, shade: 0.4 });
-      burst(at, 4, 0xb01818, { dir: dir.clone().negate(), speed: 1.2, spread: 0.5, size: 0.022, life: 0.5, floor: floorY });
-      puff(at.x, at.y, at.z, 0x7a0d0d, 0.08, 2.5, 0.3, 0.55, { vx: dir.x, vy: dir.y, vz: dir.z, drag: 6 });
-      if (Math.random() < 0.6) mark(s.set(at.x + dir.x * 0.6, floorY, at.z + dir.z * 0.6), sky, 0x5c0a0a, 0.14 + Math.random() * 0.14, BLOOD, 0.25);
+      if (!this.blood) { burst(at, 6, 0x9a9a92, { dir, speed: 1.5, spread: 0.8, size: 0.03, life: 0.4, g: 1 }); puff(at.x, at.y, at.z, 0xa8a8a0, 0.07, 2.5, 0.35, 0.4, { vx: dir.x, vy: dir.y, vz: dir.z, drag: 6 }); return; }
+      const back = dir.clone().negate();
+      burst(at, big ? 18 : 10, 0x7c0a0a, { dir, speed: big ? 3.8 : 2.8, spread: 0.55, size: 0.014, life: 0.8, floor: floorY, into: streaks });
+      burst(at, 5, 0xa01212, { dir: back, speed: 1.4, spread: 0.6, size: 0.01, life: 0.5, floor: floorY, into: streaks });
+      puff(at.x, at.y, at.z, 0x8c1010, 0.07, 2.6, 0.22, 0.75, { vx: dir.x * 1.5, vy: dir.y * 1.5, vz: dir.z * 1.5, drag: 7 });
+      puff(at.x + dir.x * 0.15, at.y + dir.y * 0.15, at.z + dir.z * 0.15, 0x540808, big ? 0.15 : 0.1, 2.4, 0.5, 0.4, { vx: dir.x * 2, vy: dir.y * 2, vz: dir.z * 2, drag: 5, lift: -0.5 });
+      if (big || Math.random() < 0.6) mark(s.set(at.x + dir.x * 0.7, floorY, at.z + dir.z * 0.7), sky, 0x5c0a0a, 0.18 + Math.random() * 0.16, Math.random() < 0.6 ? SPATTER : BLOOD, big ? 0 : 0.25);
     },
-    drip(at, floorY) { if (!this.blood) return; burst(at, 1, 0x7a0c0c, { speed: 0.3, size: 0.018, life: 1, floor: floorY }); if (Math.random() < 0.3) mark(s.set(at.x, floorY, at.z), sky, 0x5c0a0a, 0.06 + Math.random() * 0.06, BLOOD); },
-    pool(at) { if (this.blood) mark(at, sky, 0x500808, 0.45, BLOOD, 0.9); },
+    drip(at, floorY) { if (!this.blood) return; burst(at, 1, 0x7a0c0c, { speed: 0.3, size: 0.011, life: 1, floor: floorY, into: streaks }); if (Math.random() < 0.3) mark(s.set(at.x, floorY, at.z), sky, 0x5c0a0a, 0.06 + Math.random() * 0.06, BLOOD); },
+    pool(at) { if (this.blood) mark(at, sky, 0x500808, 0.45, POOL, 0.9); },
     blast(at, size = 1, floorY = at.y) { // size 1 is a grenade
       const near = at.y - floorY < 1.5, r = Math.sqrt(size), x = at.x, y = at.y, z = at.z, floor = near ? floorY : -1e5;
       puff(x, y + 0.3, z, 0xffe8b0, 2.6 * size, 0.5, 0.1, 1, { add: 1 }); // the flash
@@ -431,8 +502,12 @@ export function makeFx(scene, { low = false } = {}) {
         for (let k = 0; k < 5; k++) mark(s.set(x + rand(3.5 * size), floorY, z + rand(3.5 * size)), sky, 0x221d16, (0.15 + Math.random() * 0.25) * size, SCORCH);
         rubble(x, floorY + 0.3, z, Math.round((low ? 8 : 18) * size), 0x5a4a34, { size: 0.08 * r, speed: 7 * r, out: dirV.set(0, 2.5 * r, 0), life: 14 });
       }
-      burst(at, Math.round((low ? 16 : 34) * size), 0x6b5a42, { dir: sky, speed: 12 * r, spread: 0.9, size: 0.06, life: 1.8, floor: floorY, shade: 0.4 });
-      burst(at, Math.round((low ? 12 : 26) * size), 0xffb050, { dir: sky, speed: 11, spread: 1.3, size: 0.016, life: 0.8, g: 6, floor: floorY, long: 5 });
+      burst(at, Math.round((low ? 16 : 34) * size), 0x6b5a42, { dir: sky, speed: 12 * r, spread: 0.9, size: 0.06, life: 1.8, floor: floorY });
+      burst(at, Math.round((low ? 14 : 32) * size), 0xffb050, { dir: sky, speed: 14, spread: 1.3, size: 0.02, life: 0.7, g: 7, floor: floorY, long: 3, into: streaks });
+      for (let k = 0, n = low ? 3 : 7; k < n; k++) { // bits still burning, each with smoke behind it
+        const vx = rand(10 * r), vy = 4 + Math.random() * 5, vz = rand(10 * r);
+        for (let j = 1; j <= 4; j++) { const t = j * 0.09; puff(x + vx * t, y + vy * t - 4.9 * t * t, z + vz * t, 0x55504a, 0.09 * size * (1.4 - j * 0.2), 2.5, 1 + Math.random(), 0.55, { delay: t, drag: 1.5, floor }); }
+      }
       light.position.copy(at); light.position.y += 1; light.distance = 40 * size; light.intensity = 60;
     },
     bang(at) {
@@ -447,20 +522,20 @@ export function makeFx(scene, { low = false } = {}) {
       for (let k = 0; k < 2; k++) puff(at.x + rand(size * 0.6), at.y + rand(size * 0.4), at.z + rand(size * 0.6), color, size * (0.55 + Math.random() * 0.25), 1.8, 5 + Math.random() * 3, 0.7, { vx: rand(1), vy: 0.3 + Math.random() * 0.5, vz: rand(1), drag: 0.8 });
     },
     fire(at) { // flames, a spark now and then, and soot over them
-      for (let k = 0; k < 2; k++) puff(at.x + rand(0.6), at.y + rand(0.2), at.z + rand(0.6), 0xffffff, 0.3 + Math.random() * 0.35, 1, 0.5 + Math.random() * 0.4, 0.85, { vx: rand(0.5), vy: 1.2 + Math.random() * 1.6, vz: rand(0.5), add: 0.85, fire: true });
-      if (Math.random() < 0.3) burst(at, 1, 0xffc060, { dir: sky, speed: 3, spread: 0.6, size: 0.014, life: 1.2, g: -1, floor: at.y - 1 });
+      for (let k = 0; k < 2; k++) puff(at.x + rand(0.6), at.y + 0.15 + rand(0.2), at.z + rand(0.6), 0xffffff, 0.34 + Math.random() * 0.36, 0.7, 0.4 + Math.random() * 0.4, 0.9, { vx: rand(0.4), vy: 1 + Math.random() * 1.4, vz: rand(0.4), add: 0.85, fire: true, flame: true });
+      if (Math.random() < 0.4) burst(at, 1, 0xffb040, { dir: sky, speed: 2.5, spread: 0.6, size: 0.009, life: 1.2, g: -1, floor: at.y - 1, into: streaks });
       if (Math.random() < 0.4) puff(at.x + rand(0.5), at.y + 1.2, at.z + rand(0.5), 0x2e2a26, 0.55, 2.4, 3 + Math.random() * 2, 0.5, { vx: rand(0.8), vy: 1.6, vz: rand(0.8), drag: 0.5 });
     },
     clear() { // a new match: nothing left lying about
       for (const p of parts) p.t = p.life;
-      for (const k of [bits, chunks, shards]) k.clear();
+      for (const k of [bits, streaks, cases, chunks, shards]) k.clear();
       for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
       for (let i = 0; i < MK; i++) { mk[i].on = false; marks.setMatrixAt(i, zero); }
       teeth.instanceMatrix.needsUpdate = marks.instanceMatrix.needsUpdate = true; geo.instanceCount = drawn = 0;
     },
     update(dt) {
       this.time += dt;
-      bits.update(dt); chunks.update(dt); shards.update(dt);
+      bits.update(dt); streaks.update(dt); cases.update(dt); chunks.update(dt); shards.update(dt);
       drawPuffs(dt);
       for (let i = 0; i < TR; i++) {
         const t = tr[i];
@@ -490,7 +565,8 @@ export function makeFx(scene, { low = false } = {}) {
     engineSmoke(at, stage, size = 1) { // 1 light smoke, 2 heavy and dark, 3 fire, 4 a wreck smouldering; gives the wait for the next puff
       const drift = k => rand(size * k);
       if (stage === 3) {
-        for (let k = 0; k < 2; k++) puff(at.x + drift(0.8), at.y, at.z + drift(0.8), 0xffffff, 0.36 * size, 1, 0.55, 0.9, { vy: 2.4, vx: rand(0.5), vz: rand(0.5), add: 0.85, fire: true });
+        for (let k = 0; k < 2; k++) puff(at.x + drift(0.8), at.y + 0.2 * size, at.z + drift(0.8), 0xffffff, 0.42 * size, 0.7, 0.5, 0.95, { vy: 2.2, vx: rand(0.5), vz: rand(0.5), add: 0.85, fire: true, flame: true });
+        if (Math.random() < 0.3) burst(at, 1, 0xffb040, { dir: sky, speed: 3, spread: 0.7, size: 0.011 * Math.min(2, size), life: 1, g: -1, floor: at.y - 2, into: streaks });
         if (Math.random() < 0.45) puff(at.x + drift(0.6), at.y + size, at.z + drift(0.6), 0x1c1a18, 0.6 * size, 2.4, 3.4, 0.75, { vy: 2, vx: rand(0.8), vz: rand(0.8), drag: 0.5 });
         return 0.08;
       }
@@ -498,7 +574,7 @@ export function makeFx(scene, { low = false } = {}) {
       puff(at.x + drift(0.3), at.y, at.z + drift(0.3), light ? 0xbab7b0 : 0x262320, (light ? 0.22 : 0.45) * size, light ? 2.2 : 2.6, light ? 2 : 3.6, light ? 0.45 : 0.82, { vy: light ? 1.1 : 1.5, vx: rand(0.5), vz: rand(0.5), drag: 0.5 });
       return light ? 0.24 : stage === 2 ? 0.14 : 0.45;
     },
-    shards(at) { burst(at, 26, 0xcfe4ee, { speed: 4, spread: 1, size: 0.035, life: 1.1, floor: at.y - 1.8, shade: 0.15 }); this.play('clink', at, 0.8, { far: 12 }); },
+    shards(at) { burst(at, 26, 0xcfe4ee, { speed: 4, spread: 1, size: 0.035, life: 1.1, floor: at.y - 1.8 }); this.play('clink', at, 0.8, { far: 12 }); },
     // ---------- sound ----------
     async start() {
       if (this.sound) return this.sound.ac.resume();
