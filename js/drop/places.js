@@ -5,8 +5,8 @@ export const FLOOR = 3, SILL = 0.95, TOPW = 2.2; // a storey; a window's bottom 
 const T = 0.22, RISE = 0.3, TREAD = 0.36, STAIR = 1.15, RUN = TREAD * FLOOR / RISE, FROM = 1.3; // walls; stairs, and how far in from the front they start
 
 // a building's own frame: u along its front, v back from it; turn 0..3 quarter turns
-const out = (b, u, v) => b.turn === 0 ? [b.x + u, b.z + v] : b.turn === 1 ? [b.x + v, b.z - u] : b.turn === 2 ? [b.x - u, b.z - v] : [b.x - v, b.z + u];
-const into = (b, x, z) => { const a = x - b.x, c = z - b.z; return b.turn === 0 ? [a, c] : b.turn === 1 ? [-c, a] : b.turn === 2 ? [-a, -c] : [c, -a]; };
+export const out = (b, u, v) => b.turn === 0 ? [b.x + u, b.z + v] : b.turn === 1 ? [b.x + v, b.z - u] : b.turn === 2 ? [b.x - u, b.z - v] : [b.x - v, b.z + u];
+export const into = (b, x, z) => { const a = x - b.x, c = z - b.z; return b.turn === 0 ? [a, c] : b.turn === 1 ? [-c, a] : b.turn === 2 ? [-a, -c] : [c, -a]; };
 export const span = (b, u0, v0, u1, v1) => { const p = out(b, u0, v0), q = out(b, u1, v1); return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]; };
 const stairSide = (b, k) => k % 2 ? b.w / 2 - T - STAIR / 2 : STAIR / 2 + T - b.w / 2; // left wall, then right, turn about
 
@@ -110,6 +110,7 @@ export function router() {
     way(p, goal) {
       const here = at(p), there = at(goal);
       if (!here && !there) return goal;
+      if ((here ?? there).route) return (here ?? there).route(p, goal);
       const b = here ?? there, [u, v] = into(b, p.x, p.z), hd = b.d / 2;
       if (here) {
         if (Math.abs(u) < 0.66 && v < -hd + 0.6 && (there === here ? true : Math.abs(u) < 0.3)) return go(here, 0, there === here ? -hd + 1.1 : -hd - 1.2); // in the doorway: straight through, clear of the frame

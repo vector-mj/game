@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
 import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
+import { pickSites, onSite, buildSite } from './big.js';
 
 export const SIZE = 2048, CELL = 8, N = SIZE / CELL, CHUNK = 32, HALF = SIZE / 2, STEP = 0.45;
 // what a box is made of, by its surface: bullets and blasts care
@@ -70,13 +71,14 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   }
   if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
   const land = { H, W, CELL, HALF, towns, field }, rivers = carveRivers(land, roads), site = harbourSite(land, rivers), bridges = bridgeRoads(land, rivers, roads);
+  const sites = pickSites(land, rivers, site, roads);
   const road = (x, z) => roads.reduce((m, [ax, az, bx, bz]) => {
     const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }, Infinity);
   const inField = (x, z, pad = 0) => !!field && Math.abs(x - field.x) < 230 + pad && Math.abs(z - field.z) < 60 + pad;
   const runway = (x, z) => !!field && Math.abs(x - field.x) < 210 && Math.abs(z - field.z) < 12;
-  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || !!site && Math.hypot(x - site.x, z - site.z) < 90 + pad || inField(x, z, pad);
+  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || !!site && Math.hypot(x - site.x, z - site.z) < 90 + pad || inField(x, z, pad) || onSite(sites, x, z, pad);
 
   // ground height under any point, on the same triangles that are drawn
   function height(x, z) {
@@ -216,6 +218,18 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (!blocks) return;
     solid([x0, y0, z0, x1, y1, z1, mat, cur]); cur?.boxes.push(boxes.last);
   };
+  const strut = (a, b, r, color, surf = S.metal) => { // a square bar from a to b, any way up: looks only
+    const m = cur?.m ?? chunkOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2), d = va.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const p = vb.set(0, 1, 0).cross(d); if (p.lengthSq() < 1e-4) p.set(1, 0, 0); p.normalize();
+    const q = vc.crossVectors(d, p), side = [[p.x, p.y, p.z], [q.x, q.y, q.z], [-p.x, -p.y, -p.z], [-q.x, -q.y, -q.z]];
+    tmp.set(color);
+    for (let k = 0; k < 4; k++) {
+      const n = side[k], l = side[(k + 3) % 4], h = side[(k + 1) % 4];
+      const at = (end, e) => [end[0] + (n[0] + e[0]) * r, end[1] + (n[1] + e[1]) * r, end[2] + (n[2] + e[2]) * r];
+      const A = at(a, l), B = at(a, h), C = at(b, h), D = at(b, l);
+      for (const v of [A, B, C, A, C, D]) { m.p.push(...v); m.n.push(...n); m.c.push(tmp.r, tmp.g, tmp.b); m.s.push(surf); }
+    }
+  };
   function roof(x0, z0, x1, z1, y, rise, color, wall, surf) { // a gable along the longer side
     const m = chunkOf((x0 + x1) / 2, (z0 + z1) / 2), X = x1 - x0 >= z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
     const a = [x0, y, z0], b = X ? [x1, y, z0] : [x0, y, z1], c = X ? [x1, y + rise, zm] : [xm, y + rise, z1], d = X ? [x0, y + rise, zm] : [xm, y + rise, z0], e = X ? [x0, y, z1] : [x1, y, z0], f = [x1, y, z1];
@@ -271,7 +285,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     ring(x0, z0, x1, z1, y1 - 0.09, y1 + 0.01, 0.025, 0x5a4230, S.planks);
   }
   const box1 = (x, y, z, h, tall) => piece(x, z, y, 90, () => { block(x - h, y, z - h, x + h, y + tall, z + h, 0x8d6a44, true, S.planks); crate(x - h, y, z - h, x + h, y + tall, z + h); });
-  const moorings = [], K = { rich, block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
+  const ladders = [], moorings = [], K = { rich, strut, ladder: L => ladders.push(L), block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
     block(x0 - 0.2, y - 0.8, z0 - 0.2, x1 + 0.2, y, z1 + 0.2, 0x7d786e);
@@ -329,6 +343,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (spot) moorings.push({ x: spot[0][0], z: spot[0][1], yaw: Math.atan2(spot[0][0] - spot[1][0], spot[0][1] - spot[1][1]) });
   }
   if (site) harbour(K, random(seed + 557), site);
+  for (const s of sites) buildSite(K, s, random(seed + 911 + Math.round(s.x)));
 
   // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
   if (field) {
@@ -422,7 +437,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
         va.fromArray(t[0]); vb.fromArray(t[1]).sub(va); vc.fromArray(t[2]).sub(va);
         const ny = vb.cross(vc).normalize().y, x = (t[0][0] + t[1][0] + t[2][0]) / 3, h = (t[0][1] + t[1][1] + t[2][1]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
         if (!k && h >= 2.3 && ny >= 0.74 && !(h > 150 && ny > 0.82) && !town(x, z, 9) && !runway(x, z) && road(x, z) > 7) { meadow(x, h, z); grassAt.set([1, c.r, c.g, c.b], (j * N + i) * 4); }
-        else if (!k && h >= 2.3 && ny >= 0.9 && town(x, z, 9) && !inField(x, z, 9)) { meadow(x, h, z).lerp(COL.dry, 0.6); grassAt.set([2, c.r, c.g, c.b], (j * N + i) * 4); }
+        else if (!k && h >= 2.3 && ny >= 0.9 && town(x, z, 9) && !inField(x, z, 9) && !onSite(sites, x, z, 9)) { meadow(x, h, z).lerp(COL.dry, 0.6); grassAt.set([2, c.r, c.g, c.b], (j * N + i) * 4); }
         for (const [px, py, pz, gi, gj] of t) { // smooth light and colour, so the grid does not show
           p.push(px, py, pz); meadow(px, py, pz); col.push(c.r, c.g, c.b);
           va.set(H_(gi - 1, gj) - H_(gi + 1, gj), 2 * CELL, H_(gi, gj - 1) - H_(gi, gj + 1)).normalize(); nor.push(va.x, va.y, va.z);
@@ -618,7 +633,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   const cell = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), grassy = (x, z) => grassAt[(cell(z) * N + cell(x)) * 4] > 0;
   return {
-    grassy, rivers, bridges, moorings, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
+    grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }

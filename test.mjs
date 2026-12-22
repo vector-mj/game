@@ -25,6 +25,8 @@ import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/dr
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { makeRide, sail } from './js/drop/rides.js';
+import { into, out } from './js/drop/places.js';
+import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
@@ -819,7 +821,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 }
 // Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
 {
-  const w = makeWorld(7), up = w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5);
+  const w = makeWorld(7), up = w.spots.filter(s => !s.high && !w.sites.some(a => Math.hypot(a.x - s.x, a.z - s.z) < a.r) && s.y > w.height(s.x, s.z) + 2.5); // the landmarks have their own walk, further down
   let got = 0;
   for (const to of up) { // from the street, by the way it is told, opening what is shut
     const p = { x: to.x, y: 0, z: to.z };
@@ -843,6 +845,73 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
   assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
   console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone ladders: up a radio tower deck by deck in a real match, off at a floor, no climbing when down, a jump hurts
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), H = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui: new Proxy({}, { get: () => () => {} }) }), me = H.me;
+  const towers = w.sites.filter(s => s.kind === 'tower'), L = w.ladders.find(l => l.y1 - l.y0 > 30);
+  assert(towers.length >= 3 && w.spots.filter(s => s.high && s.gun === 'sniper').length === towers.length, 'towers: ' + towers.length);
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: Math.atan2(-L.nx, -L.nz), pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const step = (n, fwd = 0, set = {}) => { for (let f = 0; f < n; f++) { Object.assign(pc, { jump: false, usePressed: false }, set, { mx: Math.sin(pc.yaw) * fwd, mz: Math.cos(pc.yaw) * fwd }); H.tick(1 / 30, pc); } };
+  const stand = () => { me.s.pos.set(L.x + L.nx * 1.2, L.y0, L.z + L.nz * 1.2); Object.assign(me, { state: 'ground', climb: null, hp: 100, armor: 0 }); me.s.mode = 'stand'; Object.assign(me.p, { vx: 0, vz: 0, vy: 0, grounded: true }); };
+  stand(); step(60, 1);
+  assert(me.climb && me.s.climb && me.s.pos.y > L.y0 + 2, `on the ladder and going up: ${me.s.pos.y - L.y0}`);
+  const rail = new THREE.Vector3(L.x, 0, L.z), off = i => { const h = me.s.Wp[i]; return Math.hypot(h.x - rail.x, h.z - rail.z); };
+  assert(off(8) < 0.25 && off(11) < 0.25 && !me.s.gun.obj.visible, `hands on the rungs: ${off(8).toFixed(2)} ${off(11).toFixed(2)}`);
+  for (let i = 0; i < 400 && me.s.pos.y < L.stops[1].y - 0.2; i++) step(1, 1);
+  step(1, 0, { usePressed: true });
+  assert(!me.climb && Math.abs(me.s.pos.y - L.stops[1].y) < 0.01, 'off at the first deck');
+  step(30); assert(Math.abs(me.s.pos.y - L.stops[1].y) < 0.01, 'and standing on it');
+  pc.yaw += Math.PI; step(20, 0.7); assert(me.climb, 'walking out to the ladder gets on it from the top');
+  step(120, 0.7); assert(me.s.pos.y < L.stops[1].y - 3, 'and goes down');
+  pc.yaw -= Math.PI; step(2); for (let i = 0; i < 400 && me.climb; i++) step(1, -1); assert(!me.climb && Math.abs(me.s.pos.y - L.y0) < 0.5, 'to the ground: ' + (me.s.pos.y - L.y0));
+  stand(); step(700, 1); assert(!me.climb && Math.abs(me.s.pos.y - L.y1) < 0.01, `to the top: ${me.s.pos.y - L.y0} of ${L.y1 - L.y0}`);
+  stand(); step(200, 1); const high = me.s.pos.y; step(1, 0, { jump: true }); step(120);
+  assert(!me.climb && me.s.pos.y < L.y0 + 0.1 && me.hp < 100, `let go from ${(high - L.y0).toFixed(1)} m: hp ${me.hp}`);
+  stand(); me.state = 'down'; me.s.mode = 'down'; me.timer = 30; me.downHp = 100; step(60, 1);
+  assert(!me.climb && me.s.pos.y < L.y0 + 0.1, 'no climbing when down');
+  console.log(`deadzone ladders: ${towers.length} radio towers, ${w.ladders.length} ladders climbed`);
+}
+// Deadzone landmarks: from every side, in and up to each loot spot by the way told; every ladder to its top; the same from one seed
+{
+  const w = makeWorld(7), low = makeWorld(7, { grass: 32, rich: false }), where = w => JSON.stringify([w.sites, w.ladders, w.spots]);
+  assert.equal(where(w), where(low));
+  const big = w.sites.filter(s => s.kind !== 'tower');
+  assert(big.length && w.sites.length > big.length, 'landmarks: ' + w.sites.map(s => s.kind));
+  let got = 0, all = 0;
+  for (const s of big) {
+    const mine = w.spots.filter(q => { const [u, v] = into(s, q.x, q.z); return !q.high && Math.abs(u) < s.w / 2 && Math.abs(v) < s.d / 2; });
+    assert(mine.length > 10 && mine.some(q => q.y > s.y + 5), s.kind + ' loot ' + mine.length);
+    for (const [u, v] of [[0, -s.d / 2 - 8], [0, s.d / 2 + 8], [-s.w / 2 - 8, 0], [s.w / 2 + 8, 0]]) for (const to of mine) {
+      const [x, z] = out(s, u, v), p = { x, y: w.height(x, z), z };
+      let last = { x, z }, detour = 0, turn = 1;
+      w.reset(); all++;
+      for (let i = 0; i < 60 * 90; i++) {
+        if (Math.hypot(to.x - p.x, to.z - p.z) < 1.3 && Math.abs(to.y - p.y) < 0.6) { got++; break; }
+        const at = w.way(p, to), d = Math.hypot(at.x - p.x, at.z - p.z);
+        if (d > 0.05) {
+          let dx = (at.x - p.x) / d, dz = (at.z - p.z) / d;
+          if (detour > 0) { detour -= 1 / 60; [dx, dz] = [dx * 0.3 - dz * turn, dz * 0.3 + dx * turn]; }
+          p.x += dx * 4 / 60; p.z += dz * 4 / 60;
+        }
+        if (i % 36 === 35) { if (Math.hypot(p.x - last.x, p.z - last.z) < 0.5) { detour = 0.8; turn = Math.floor(i / 36) % 3 ? 1 : -1; } last = { x: p.x, z: p.z }; }
+        w.open(p); w.push(p, 0.32, 1.8); p.y = w.floor(p.x, p.z, p.y);
+      }
+    }
+  }
+  assert(got >= all * 0.97, `rooms reached: ${got} of ${all}`);
+  w.reset();
+  for (const L of w.ladders) {
+    const p = { x: L.x + L.nx * 0.45, y: L.y0, z: L.z + L.nz * 0.45 };
+    p.y = w.floor(p.x, p.z, L.y0 + 0.3);
+    const on = mount(w.ladders, p, -L.nx, -L.nz, true);
+    let end = null;
+    for (let i = 0; on && !end && i < 3000; i++) end = climb(on, p, 1 / 60, 1, 0, false, false);
+    assert(end && Math.abs(end.y - L.y1) < 0.01 && Math.abs(w.floor(end.x, end.z, end.y) - end.y) < 0.02, `ladder at ${L.x}, ${L.z}: its top is stood on`);
+    const q = { x: end.x, y: end.y, z: end.z }; w.push(q, 0.32, 1.8);
+    assert(Math.hypot(q.x - end.x, q.z - end.z) < 0.01, 'and there is room there');
+  }
+  console.log(`deadzone landmarks: ${w.sites.map(s => s.kind).join(', ')}; ${got}/${all} trips to their loot, ${w.ladders.length} ladders`);
 }
 // Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
 {
@@ -1219,7 +1288,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.drops.length === 1, 'a supply drop comes');
     const d0 = D.drops[0]; for (let f = 0; f < 40 * 30 && !d0.landed; f += 30) { hold(); tick(30); }
     const near = D.items.map(it => [it, Math.hypot(it.pos.x - d0.x, it.pos.z - d0.z)]);
-    assert(d0.landed && near.some(([it, d]) => it.kind === 'crate' && d < 0.01) && near.filter(([it, d]) => it.kind === 'gun' && Math.abs(d - 1.2) < 0.01).length === 2, 'it lands with a crate and two guns');
+    assert(d0.landed && near.some(([it, d]) => it.kind === 'crate' && d < 0.01) && near.filter(([it, d]) => it.kind === 'gun' && Math.abs(d - 1.2) < 0.01 && Math.abs(it.pos.z - d0.z) < 0.01).length === 2, 'it lands with a crate and two guns');
     me.cash = 5000; me.s.pos.set(t0.x, w.floor(t0.x, t0.z, w.height(t0.x, t0.z) + 1.5), t0.z); me.p.grounded = true;
     assert.equal(D.buy('strike'), 'ok'); assert.equal(me.strikes, 1);
     const at = new THREE.Vector3(t0.x + 40, 0, t0.z); at.y = w.floor(at.x, at.z, w.height(at.x, at.z) + 1.5);
