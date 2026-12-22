@@ -18,15 +18,15 @@ function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, 
 const STAGES = [[80, 60, 0.55, 2], [50, 45, 0.55, 4], [45, 40, 0.5, 6], [40, 35, 0.45, 9], [30, 30, 0.4, 12], [20, 30, 0, 16]];
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, sniper: 80 }, LOOT = { pistol: 12, smg: 26, shotgun: 18, rifle: 26, sniper: 10 };
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
+const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
   const G = { mode, M, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
-  const eyeOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z);
-  const chestOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z);
+  const eyeOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : a.prone ? 0.45 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z);
+  const chestOf = (a, o) => o.set(a.s.pos.x, a.s.pos.y + (a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : a.prone ? 0.3 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z);
   const ground = (x, z) => Math.max(world.floor(x, z, world.height(x, z) + 1.5), -1.3);
 
   function makeAgent(i, team, look) {
@@ -36,7 +36,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
-    s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.crouch ? 0.4 : 1), { far: 7 }); };
+    s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.prone ? 0.25 : a.crouch ? 0.4 : 1), { far: 7 }); };
     s.onSound = name => { if (a.near) fx.play(name, s.pos, 0.55, { far: 5 }); };
     return a;
   }
@@ -51,7 +51,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
@@ -226,6 +226,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const p = b.s.pos, st = b.state, ex = p.x - o.x, ey = p.y + 1 - o.y, ez = p.z - o.z, al = ex * d.x + ey * d.y + ez * d.z;
     if (al < -1 || al > max + 1.5 || ex * ex + ey * ey + ez * ez - al * al > 6) return null;
     if (st !== 'ground') { const t = sphere(o, d, p.x, p.y + (st === 'down' ? 0.3 : 1), p.z, st === 'down' ? 0.45 : 0.55); return t !== null && t < max ? { t, head: false } : null; }
+    if (b.prone) { // head, back and legs in a line along the ground
+      let near = null;
+      for (const [along, y, r, head] of [[0.5, 0.42, 0.16, true], [0.1, 0.28, 0.3, false], [-0.6, 0.18, 0.25, false]]) { const t = sphere(o, d, p.x + Math.sin(b.yaw) * along, p.y + y, p.z + Math.cos(b.yaw) * along, r); if (t !== null && t < max && (!near || t < near.t)) near = { t, head }; }
+      return near;
+    }
     const c = b.s.crouch, top = lerp(1.47, 0.93, c), th = sphere(o, d, p.x, p.y + lerp(1.74, 1.18, c), p.z, 0.15);
     let tb = null;
     const hh = d.x * d.x + d.z * d.z;
@@ -245,7 +250,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (g.rocket) { fireRocket(a, c); s.fire(g.kick); fx.play('launcher', a === me ? null : s.muzzle, 1, { far: 60, echo: 1, delay: true }); if (a === me) ui.recoil(g.kick, 0); return; }
     if ((kind === 'sniper' || kind === 'shotgun') && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
     const ads = s.ads > 0.6, moving = Math.hypot(s.vel.x, s.vel.z) > 1;
-    const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
+    const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.prone && a === me ? 0.5 : a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
     if (a === me) { _o.copy(c.aimO); _d.copy(c.aimD); }
     else { eyeOf(a, _o); _d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch)); }
     for (let k = 0; k < (g.pellets ?? 1); k++) shoot(a, _o, cone(_d, spread), g, kind);
@@ -253,7 +258,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dist = s.pos.distanceTo(cam.position);
     if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30); if (dist < 25) fx.shell(s.muzzle, s.gq); }
     fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true });
-    if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
+    if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
     for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < 3600) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
   }
   function shoot(a, o, d, g, kind) {
@@ -339,36 +344,44 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- grenades: thrown, they bounce, then blow up, smoke or stun ----------
   function nextNade(a) { const ks = Object.keys(NADES), i = ks.indexOf(a.nk); for (let j = 1; j <= ks.length; j++) { const k = ks[(i + j) % ks.length]; if (a.nades[k] > 0) return k; } return a.nk; }
-  function launch(a, nk, c) {
+  function toss(a, aim) { // where a grenade starts and how fast
     const o = eyeOf(a, new V()), d = new V(), p = a.bot ? a.bot.throwPitch : 0;
-    if (a === me) d.copy(c.aimD).add(_u.set(0, 0.15, 0)).normalize();
+    if (aim) d.copy(aim).add(_u.set(0, 0.15, 0)).normalize();
     else d.set(Math.sin(a.yaw) * Math.cos(p), Math.sin(p), Math.cos(a.yaw) * Math.cos(p));
     o.addScaledVector(d, 0.4);
+    return { o, vel: d.multiplyScalar(NV).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)) };
+  }
+  function launch(a, nk, aim) {
+    const { o, vel } = toss(a, aim);
     const mesh = nadeMesh(nk); mesh.position.copy(o); scene.add(mesh);
-    G.nades.push({ nk, by: a, pos: mesh.position, vel: d.multiplyScalar(NV).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)), t: 0, mesh, rest: false });
+    G.nades.push({ nk, by: a, pos: mesh.position, vel, t: 0, mesh, rest: false });
     if (a.near) fx.play('toss', a.s.pos, 0.5, { far: 6 });
+  }
+  function flyNade(n, dt, loud) { // one step of a grenade's flight
+    const p = n.pos, v = n.vel;
+    const oy = p.y, hs = Math.hypot(v.x, v.z) * dt;
+    v.y -= 14 * dt;
+    const h = hs > 1e-4 ? world.ray(p, _u.set(v.x, 0, v.z).normalize(), hs + 0.07) : null;
+    if (h && h.what && h.what !== 'ground' && h.t < hs + 0.07) { // off a wall or a tree
+      if (world.ray(p, _r.set(Math.sign(v.x) || 1, 0, 0), 0.35).t < 0.35) v.x *= -0.45; else v.z *= -0.45;
+      if (loud && p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.7, { far: 8 });
+    } else { p.x += v.x * dt; p.z += v.z * dt; }
+    if (v.y > 0 && world.ray(p, UP, v.y * dt + 0.07).what === 'wall') v.y *= -0.3; // a ceiling
+    p.y += v.y * dt;
+    const fl = Math.max(world.floor(p.x, p.z, oy + 0.3), -1.3) + 0.06;
+    if (p.y <= fl) {
+      p.y = fl;
+      if (v.y < -2.5) { v.y *= -0.35; v.x *= 0.55; v.z *= 0.55; if (loud && p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.6, { far: 8 }); } else v.y = 0;
+      v.x *= Math.exp(-dt * 6); v.z *= Math.exp(-dt * 6);
+      if (v.lengthSq() < 0.25) n.rest = true;
+    }
   }
   function nadesTick(dt) {
     for (let k = G.nades.length - 1; k >= 0; k--) {
       const n = G.nades[k], p = n.pos, v = n.vel, N = NADES[n.nk];
       n.t += dt;
       if (!n.rest) {
-        const oy = p.y, hs = Math.hypot(v.x, v.z) * dt;
-        v.y -= 14 * dt;
-        const h = hs > 1e-4 ? world.ray(p, _u.set(v.x, 0, v.z).normalize(), hs + 0.07) : null;
-        if (h && h.what && h.what !== 'ground' && h.t < hs + 0.07) { // off a wall or a tree
-          if (world.ray(p, _r.set(Math.sign(v.x) || 1, 0, 0), 0.35).t < 0.35) v.x *= -0.45; else v.z *= -0.45;
-          if (p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.7, { far: 8 });
-        } else { p.x += v.x * dt; p.z += v.z * dt; }
-        if (v.y > 0 && world.ray(p, UP, v.y * dt + 0.07).what === 'wall') v.y *= -0.3; // a ceiling
-        p.y += v.y * dt;
-        const fl = Math.max(world.floor(p.x, p.z, oy + 0.3), -1.3) + 0.06;
-        if (p.y <= fl) {
-          p.y = fl;
-          if (v.y < -2.5) { v.y *= -0.35; v.x *= 0.55; v.z *= 0.55; if (p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.6, { far: 8 }); } else v.y = 0;
-          v.x *= Math.exp(-dt * 6); v.z *= Math.exp(-dt * 6);
-          if (v.lengthSq() < 0.25) n.rest = true;
-        }
+        flyNade(n, dt, true);
         n.mesh.rotation.x += dt * 9; n.mesh.rotation.z += dt * 5;
       }
       if (n.t < N.fuse) continue;
@@ -466,7 +479,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const k = a.seat;
     shipPoint(SEAT_AT[k], a.s.pos); a.s.pos.y -= 1.5; a.s.vel.set(0, 0, 0);
     if (c.usePressed) return leaveShip(a);
-    const want = c.swap ? [1, 2, 3, 0].map(j => (k + j) % 4).find(j => !S.crew[j]) ?? -1 : c.slot >= 0 ? c.slot : c.nadeNext ? 2 : c.plate ? 3 : -1;
+    const want = c.swap || c.seat ? [1, 2, 3, 0].map(j => (k + j) % 4).find(j => !S.crew[j]) ?? -1 : c.slot >= 0 ? c.slot : c.nadeNext ? 2 : c.plate ? 3 : -1;
     if (want >= 0 && want !== k && !S.crew[want]) { S.crew[k] = null; S.crew[want] = a; a.seat = want; if (a === me) { ui.toast(SEATS[want]); ui.seat?.(want); } return; }
     if (k === 3 && c.reload) S.bomb = S.bomb === 'napalm' ? 'cluster' : 'napalm';
     if ((S.cool[k] -= dt) > 0 || !c.fire) return;
@@ -1006,10 +1019,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const t = b.target, kind = gunOf(a), g = GUNS[kind];
     let mx = 0, mz = 0;
     c.crouch = b.crouch && a.state === 'ground';
+    c.prone = !!(b.prone && t && b.vis && a.state === 'ground');
     if (t && b.vis && a.state === 'ground') {
       const dist = aimFire(a, dt, c, t), dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z;
       const ux = dx / (dist || 1), uz = dz / (dist || 1);
-      if ((b.strafeT -= dt) <= 0) { b.strafeT = 0.5 + rnd() * 1.1; b.strafe = rnd() < 0.5 ? -1 : 1; b.crouch = rnd() < 0.25; }
+      if ((b.strafeT -= dt) <= 0) { b.strafeT = 0.5 + rnd() * 1.1; b.strafe = rnd() < 0.5 ? -1 : 1; b.crouch = rnd() < 0.25; b.prone = dist > 45 && b.skill > 0.5 && rnd() < 0.25; }
       const close = dist > PREF[kind] * 1.4 ? 1 : dist < PREF[kind] * 0.6 ? -0.7 : 0;
       mx = ux * close + uz * b.strafe * 0.8; mz = uz * close - ux * b.strafe * 0.8;
       if (b.cover) { const cx = b.cover.x - p.x, cz = b.cover.z - p.z, cd = Math.hypot(cx, cz); if (cd > 0.8) { mx = cx / cd; mz = cz / cd; c.run = true; } else { mx = mz = 0; b.crouch = true; } }
@@ -1056,12 +1070,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const pool = g.rocket ? 'rockets' : 'ammo', n = kind === 'pistol' ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a[pool]); a.mag[kind] += n; if (kind !== 'pistol') a[pool] -= n; }
     if (s.act) {
       s.act.t += dt / s.act.dur;
-      if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, c); }
+      if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, s.act.aim); }
       if (s.act.kind === 'swap' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; a.slot = s.act.slot; s.setGun(a.guns[a.slot]); if (a.near) fx.play('bolt', s.pos, 0.3, { far: 5 }); }
       if (s.act.t >= 1) { if (s.act.kind === 'plate') { a.armor = Math.min(150, a.armor + 50); a.plates--; } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
     }
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
-    if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
+    if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk, aim: a === me ? c.aimD.clone() : null }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
     if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
     if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
@@ -1075,10 +1089,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function walk(a, dt, c) {
     const s = a.s, p = s.pos, P = a.p, ox = p.x, oy = p.y, oz = p.z, down = a.state === 'down';
-    a.crouch = !down && (c.crouch || !!a.reviving);
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), swim = world.height(p.x, p.z) < -1.4;
-    const sprint = c.run && fwd > 0.5 && !a.crouch && !c.aim && !c.fire && P.grounded && s.reload === null && (!s.act || s.act.kind === 'swap') && !down && !swim, ads = c.aim && !sprint && !down && !s.act;
-    const base = down ? 0.8 : swim ? 2.2 : a.crouch ? 2.1 : ads ? 2.4 : s.act && s.act.kind !== 'swap' ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
+    a.prone = !down && !swim && !!c.prone && (P.grounded || a.prone);
+    a.crouch = !down && !a.prone && (c.crouch || !!a.reviving);
+    const sprint = c.run && fwd > 0.5 && !a.crouch && !a.prone && !c.aim && !c.fire && P.grounded && s.reload === null && (!s.act || s.act.kind === 'swap') && !down && !swim, ads = c.aim && !sprint && !down && !s.act;
+    const base = down ? 0.8 : swim ? 2.2 : a.prone ? 1.1 : a.crouch ? 2.1 : ads ? 2.4 : s.act && s.act.kind !== 'swap' ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
     if (c.crouch && !a.crouchWas && a.sprinting && P.grounded && !a.slide) { // crouch while sprinting: slide
       const v = Math.hypot(P.vx, P.vz) || 1; a.slide = { t: 0, x: P.vx / v, z: P.vz / v, v: 9.5 };
       if (a === me || a.near) fx.play('slide', a === me ? null : p, 0.8, { far: 15 });
@@ -1096,7 +1111,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const g0 = world.height(ox, oz), g1 = world.height(p.x, p.z);
     if (P.grounded && g1 > -1.4 && g1 - g0 > 0.02 && g1 - g0 > Math.hypot(p.x - ox, p.z - oz) * 1.3) { p.x = ox; p.z = oz; } // too steep
     p.x = clamp(p.x, -HALF + 40, HALF - 40); p.z = clamp(p.z, -HALF + 40, HALF - 40);
-    if (c.jump && P.grounded && !down && !swim) { P.vy = 5.4; P.grounded = false; }
+    if (c.jump && P.grounded && !down && !swim && !a.prone) { P.vy = 5.4; P.grounded = false; }
     P.vy -= 17 * dt; p.y += P.vy * dt;
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
     if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) {
@@ -1106,7 +1121,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);
     Object.assign(s, { vy: P.vy, grounded: P.grounded, aimYaw: a.yaw, aimPitch: a.pitch });
     const e = 1 - Math.exp(-dt * 9);
-    s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
+    s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * 6)); s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
     a.sprinting = sprint;
   }
   function air(a, dt, c) {
@@ -1127,6 +1142,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'out') return;
     if (st === 'plane') { if (c.jump && G.plane) leave(a); return; }
     a.using = c.use;
+    if (st !== 'ground') { a.prone = false; s.prone = 0; }
     if (st === 'ship') return crewTick(a, dt, c);
     if (st === 'jail') { if ((a.timer -= dt) <= 0 || !G.jailOpen) { if (G.jailOpen && rnd() < 0.5) redeploy(a); else a.state = 'out'; } return; }
     if (st === 'dead') { s.vel.set(0, 0, 0); if ((a.timer += dt) > (M.br ? 3 : 5) && !a.inJail) afterDeath(a); return; }
@@ -1259,6 +1275,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
   G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.arc = aim => { // the way your grenade would go if thrown now
+    const { o, vel } = toss(me, aim), n = { pos: o, vel, rest: false }, pts = [o.clone()], fuse = NADES[me.nk].fuse;
+    for (let i = 1; i / 60 < fuse && !n.rest; i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }
+    pts.push(n.pos.clone());
+    return pts;
+  };
   G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

@@ -5,6 +5,8 @@ import { GUNS } from './soldier.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
 import { SEATS } from './ship.js';
+import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
+loadLayout();
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -39,43 +41,49 @@ let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false,
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
-const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false };
+const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false };
 let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
 const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
-let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
+let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
+const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
 function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && GUNS[G.gunOf(G.me)].zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
-const KEYS = { KeyB: 'strike', KeyE: 'flare', Space: 'jump', KeyR: 'reload', KeyQ: 'swap', Digit4: 'plate', Digit5: 'med', KeyH: 'med', KeyF: 'use', KeyG: 'nade', Digit3: 'nadeNext' };
+const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
+function press(code) { // a key, mouse button or wheel step goes down
+  keys.add(code);
+  if (!active()) return;
+  for (const id in binds) if (binds[id].includes(code)) {
+    if (id === 'jump' && prone) prone = false; // get up first
+    else if (id in edge) edge[id] = true;
+    else if (id === 'slot1' || id === 'slot2') edge.slot = +id[4] - 1;
+    else if (id === 'crouch') toggleCrouch();
+    else if (id === 'prone') toggleProne();
+    else if (id === 'map') bigMap = !bigMap;
+    else if (id === 'view') switchView();
+  }
+}
 addEventListener('keydown', e => {
-  if (e.repeat) return;
-  keys.add(e.code);
-  if (KEYS[e.code]) edge[KEYS[e.code]] = true;
-  if (e.code === 'KeyF') useHeld = true;
-  if (e.code === 'Digit1' || e.code === 'Digit2') edge.slot = +e.code.slice(5) - 1;
-  if (e.code === 'KeyC' || e.code === 'ControlLeft') crouch = !crouch;
-  if (e.code === 'KeyM') bigMap = !bigMap;
-  if (e.code === 'KeyV') switchView();
-  if (e.code === 'KeyX') edge.seat = true;
   if (e.code === 'Escape' && buying) closeBuy();
+  if (active() && bound(e.code)) e.preventDefault(); // Tab, Space and the like stay in the game
+  if (!e.repeat) press(e.code);
 });
-addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyF') useHeld = false; });
-addEventListener('blur', () => { keys.clear(); aimHeld = fireHeld = useHeld = false; });
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); fireHeld = useHeld = jumpHeld = downHeld = false; });
 canvas.addEventListener('mousedown', e => {
   if (!active() || touch) return;
   if (!locked()) return lock();
-  if (e.button === 0) { fireHeld = true; edge.fire = true; }
-  if (e.button === 2) aimHeld = true;
+  e.preventDefault(); press('Mouse' + e.button);
 });
-addEventListener('mouseup', e => { if (e.button === 0) fireHeld = false; if (e.button === 2) aimHeld = false; });
-addEventListener('wheel', e => { if (active() && performance.now() - wheelAt > 200) { wheelAt = performance.now(); edge.swap = true; } }, { passive: true });
+addEventListener('mouseup', e => { if (locked() && e.button > 2) e.preventDefault(); keys.delete('Mouse' + e.button); });
+addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (locked() && active()) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
 document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !G.over && !touch) pause(); });
 
 const zone = $('stickzone'), ring = $('stick');
-zone.addEventListener('pointerdown', e => { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; zone.setPointerCapture(e.pointerId); ring.style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; });
+zone.addEventListener('pointerdown', e => { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; zone.setPointerCapture(e.pointerId); ring.style.cssText = `${stickLook()}display:block;left:${e.clientX}px;top:${e.clientY}px`; });
 zone.addEventListener('pointermove', e => {
   if (e.pointerId !== stick.id) return;
   const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, d = Math.hypot(dx, dy), m = Math.min(d, 50) / (d || 1);
@@ -93,35 +101,46 @@ fireBtn.addEventListener('pointerdown', e => { fireHeld = true; edge.fire = true
 fireBtn.addEventListener('pointermove', lookMove);
 for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e => { fireHeld = false; if (e.pointerId === look.id) look.id = null; });
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
-tap('jump', () => { edge.jump = true; }); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
-tap('crouch', () => { crouch = !crouch; }); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('aim', () => { aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
+tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
+tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
+tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
-$('use').addEventListener('pointerup', () => { useHeld = false; });
+for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
 $('pause').onclick = () => pause();
 
-const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, prone: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
   if (G?.me.state === 'ship' || G?.me.state === 'ride') crouch = false;
+  if (G?.me.state !== 'ground') prone = false;
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt, true);
-    if (hit(0)) edge.jump = true; if (hit(1)) crouch = !crouch; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
+    if (hit(0)) edge.jump = true; if (hit(1)) toggleCrouch(); if (hit(9)) toggleProne(); if (hit(6)) edge.aim = true; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
   }
-  const k = c => keys.has(c) ? 1 : 0;
-  let x = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + stick.x + dz(g?.axes[0]), z = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + stick.z - dz(g?.axes[1]);
+  let x = held('right') - held('left') + stick.x + dz(g?.axes[0]), z = held('forward') - held('back') + stick.z - dz(g?.axes[1]);
   const m = Math.hypot(x, z);
   if (m > 1) { x /= m; z /= m; }
   if (m < 0.3) padRun = false;
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
+  // the grenade: first press shows where it would go, then throw or fire sends it, aim puts it away
+  const me = G?.me, able = on && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && Object.values(me.nades).some(Boolean);
+  const fireIn = fireHeld || held('fire') || b(7), aimIn = aimHeld || held('aim') || b(6);
+  let toss = false;
+  if (!able) aiming = false;
+  else if (!aiming) { if (edge.nade) { aiming = true; if (!me.nades[me.nk]) edge.nadeNext = true; } }
+  else if (edge.aim || edge.swap || edge.slot >= 0 || edge.reload || edge.plate || edge.med) { aiming = false; noAim = noFire = true; }
+  else if ((edge.nade || edge.fire) && !me.s.act) { aiming = false; toss = noFire = true; }
+  if (!fireIn) noFire = false;
+  if (!aimIn) noAim = false;
   Object.assign(pc, {
-    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, flare: on && edge.flare, strike: on && edge.strike, run: k('ShiftLeft') || k('ShiftRight') || stick.run || padRun, aim: on && (aimHeld || aimTap || b(6)), crouch,
-    fire: on && (fireHeld || b(7)), firePressed: on && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || b(2)), usePressed: on && edge.use, nade: on && edge.nade, nadeNext: edge.nadeNext, up: on && (keys.has('Space') || jumpHeld || b(0)), down: on && (keys.has('KeyC') || keys.has('ControlLeft') || downHeld || b(1)), yaw, pitch,
+    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, flare: on && edge.flare, strike: on && edge.strike, run: held('sprint') || stick.run || padRun, aim: on && !aiming && !noAim && (aimIn || aimTap), crouch, prone,
+    fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, nade: toss, nadeNext: edge.nadeNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
   });
-  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false });
+  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false });
   return pc;
 }
 
@@ -171,7 +190,7 @@ function view(dt) {
         camera.position.set(e.x, camY, e.z);
         fov = lerp(74, zoom ? 74 / zoom : 56, ads);
       } else {
-        const h = st === 'down' ? 0.9 : lerp(1.62, 1.07, w.s.crouch) - 0.15 * w.s.slide;
+        const h = st === 'down' ? 0.9 : lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         piv.set(p.x, camY, p.z).addScaledVector(cr, 0.35);
         dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
@@ -198,6 +217,19 @@ function view(dt) {
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);
   fx.ears.copy(camera.position); fx.right.set(-Math.cos(yaw), 0, Math.sin(yaw));
+}
+
+// ---------- the grenade's way through the air: dots, and a big one where it ends ----------
+const dots = (n, size) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe14a, size: size * devicePixelRatio, sizeAttenuation: false, depthTest: false, transparent: true, fog: false })); p.frustumCulled = false; p.visible = false; p.renderOrder = 9; scene.add(p); return p; };
+const arcLine = dots(80, 3), arcEnd = dots(1, 10);
+function drawArc() {
+  arcLine.visible = arcEnd.visible = !!(G && aiming);
+  if (!arcLine.visible) return;
+  const pts = G.arc(pc.aimD), end = pts.pop(), a = arcLine.geometry.attributes.position;
+  const n = Math.min(pts.length, a.count);
+  for (let i = 0; i < n; i++) a.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
+  a.needsUpdate = true; arcLine.geometry.setDrawRange(0, n);
+  arcEnd.geometry.attributes.position.setXYZ(0, end.x, end.y, end.z); arcEnd.geometry.attributes.position.needsUpdate = true;
 }
 
 // ---------- the map: north up, around you, or the whole island ----------
@@ -303,41 +335,57 @@ function hud(dt) {
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
   const ads = w === me ? me.s.ads : 0, ground = w.state === 'ground';
   $('cross').hidden = !ground || ads > 0.5;
-  if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
+  if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
   $('scope').hidden = !(g.zoom && ads > 0.85);
   $('gas').hidden = !w.outside;
   const act = me.s.act?.t ?? (me.s.reload !== null && st === 'ground' ? me.s.reload : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
   $('bar').hidden = act === null; if (act !== null) $('bar').firstChild.style.width = act * 100 + '%';
   flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT / 1.2);
-  if ((hudT -= dt) > 0) return;
+  if ((hudT -= dt) > 0 || document.body.classList.contains('editing')) return;
   hudT = 0.1;
   const hp = w.state === 'down' ? w.downHp : Math.max(0, w.hp);
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
   armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${gun === 'pistol' ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
-  const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? ' (tap)' : ' (Q)') : '');
-  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? ' (tap)' : ' (G, 3 to change)') : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ' (B)') : '')); $('strike').hidden = !(touch && w === me && w.strikes); $('throw').hidden = !any || w !== me;
-  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? ' (tap to move)' : ' (1 to 4 to move)')); show($('nade'), k === 3 ? (touch ? 'RELOAD changes bomb' : 'R changes bomb') : ''); $('throw').hidden = true; }
+  const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
+  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
+  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); }
+  if (touch) { // only the buttons that do something here, named for what they do
+    const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
+    const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
+    const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
+    set('fire', !driver, aiming ? 'THROW' : 'FIRE'); set('aim', !driver, aiming ? 'CANCEL' : 'AIM'); set('reload', !driver && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
+    set('plate', !driver && !ship); set('med', !driver && !ship);
+    set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : 'JUMP');
+    set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
+    set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
+    set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
+    set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1);
+    if (driver) fireHeld = false;
+  }
   const M = G.M, z = G.zone;
   show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
-  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : 'Press Space to jump') : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : 'Space opens the parachute') : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : 'Space cuts the parachute') : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
+  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
-  const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ' · WASD drive, Space brake' : ' · Space up, C down, Shift fast') + ' · X seat') : '';
-  const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold JUMP to climb, CROUCH to drop' : ' · Space climb, C drop, Shift fast') : '') : '');
-  show($('prompt'), line ? line + (pr && !touch ? ` · <kbd>F</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>F</kbd>${pr}`) : hint);
+  const tossLine = aiming ? (touch ? 'Drag to aim. THROW sends it, CANCEL keeps it' : `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels`) : '';
+  const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
+  const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
+  show($('prompt'), tossLine ? tossLine : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
-  $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch);
+  $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch); $('prone').classList.toggle('on', prone); $('throw').classList.toggle('on', aiming);
 }
 
 // ---------- menus ----------
 function setLabels() {
+  $('keyhelp').textContent = ACTIONS.map(([id, name]) => `${binds[id].map(keyName).join(' or ') || 'none'}: ${name.toLowerCase()}`).join(' · ') + ' · Esc: pause';
   for (const id of ['quality', 'pquality']) $(id).textContent = 'Graphics: ' + (low ? 'low' : 'high');
   for (const id of ['blood', 'pblood']) $(id).textContent = 'Blood: ' + (fx.blood ? 'on' : 'off');
   for (const id of ['mouse', 'pmouse']) $(id).textContent = 'Mouse speed: ' + sens + '×';
 }
 setLabels();
+for (const [id, from] of [['controls', 'menu'], ['pcontrols', 'pausemenu']]) $(id).onclick = () => { $(from).hidden = true; (touch ? editLayout : editKeys)(() => { $(from).hidden = false; keys.clear(); setLabels(); }); };
 for (const id of ['quality', 'pquality']) $(id).onclick = () => { localStorage.setItem('drop-quality', low ? 'high' : 'low'); location.reload(); };
 for (const id of ['mouse', 'pmouse']) $(id).onclick = () => { sens = SPEEDS[(SPEEDS.indexOf(sens) + 1) % SPEEDS.length] ?? 1; localStorage.setItem('drop-mouse', sens); setLabels(); };
 for (const id of ['blood', 'pblood']) $(id).onclick = () => { fx.blood = !fx.blood; localStorage.setItem('drop-blood', fx.blood ? 'on' : 'off'); setLabels(); };
@@ -349,11 +397,11 @@ function start(m) {
   fx.start();
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
-  paused = buying = false; crouch = aimTap = false; debt = 0; camY = null;
+  paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
   ui.banner(G.M.br ? 'Jump when you are over the place you want' : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
-function pause() { if (!G || G.over) return; paused = true; aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
+function pause() { if (!G || G.over) return; paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
 function toMenu() { if (G) G.dispose(); G = null; for (const id of ['end', 'pausemenu', 'buy', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.loop('plane', 0); fx.loop('wind', 0); document.exitPointerLock?.(); }
 for (const b of document.querySelectorAll('#modes button')) b.onclick = () => start(b.dataset.mode);
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
@@ -383,7 +431,7 @@ function frame(dt) {
     const L = G.lock, box = $('lock'), T = L.T, V0 = G.me.state === 'ride' ? G.me.ride : G.me.state === 'ship' ? G.ship : null; // the lock box on what you aim at, and the warning when you are the one locked
     if (T) { const q = lockAt.copy(T.pos); if (T !== G.ship) q.y += 1.1; q.project(camera); box.hidden = q.z > 1; box.style.left = (q.x + 1) / 2 * innerWidth + 'px'; box.style.top = (1 - q.y) / 2 * innerHeight + 'px'; box.className = L.ok ? 'ok' : ''; box.textContent = L.ok ? 'LOCKED' : ''; } else box.hidden = true;
     const wn = $('warn'), fl = V0 && G.me.seat === 0 && V0.flares > 0;
-    wn.hidden = !G.warn; if (G.warn) wn.textContent = (G.warn === 'Missile' ? 'MISSILE' : 'LOCKED ON') + (fl ? (touch ? ' · FLARE' : ` · E flares ×${V0.flares}`) : '');
+    wn.hidden = !G.warn; if (G.warn) wn.textContent = (G.warn === 'Missile' ? 'MISSILE' : 'LOCKED ON') + (fl ? (touch ? ' · FLARE' : ` · ${K('flare')} flares ×${V0.flares}`) : '');
     if (G.warn && (warnT -= dt) <= 0) { warnT = G.warn === 'Missile' ? 0.14 : 0.4; fx.play('beep', null, 0.35, { rate: 1.7 }); }
     $('flare').hidden = !(touch && fl);
     let n = 0; // names over your teammates
@@ -397,6 +445,7 @@ function frame(dt) {
     for (let k = n; k < tags.length; k++) tags[k].hidden = true;
   }
   view(dt);
+  drawArc();
   fx.update(dt);
   world.tick(dt);
   if (G) {

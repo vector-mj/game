@@ -98,6 +98,15 @@ body.touch #feed { top: 54px; font-size: 12px; }
 body.touch #vitals { left: 50%; bottom: auto; top: 8px; width: 200px; margin-left: -100px; }
 body.touch #weapon { right: 50%; bottom: 66px; margin-right: -60px; width: 120px; text-align: center; }
 body.touch #ammo { font-size: 24px; }
+#prone { right: 150px; bottom: 4px; width: 48px; height: 48px; font-size: 10px; } #swap { left: calc(50% + 70px); bottom: 10px; width: 50px; height: 50px; } #seat { right: 106px; bottom: 84px; width: 50px; height: 50px; } #kind { right: 232px; bottom: 168px; width: 50px; height: 50px; font-size: 9px; }
+#binds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 10px 0; text-align: left; }
+#binds button { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; background: rgba(0, 0, 0, .35); font-size: 13px; }
+#binds b { color: #ffd56a; text-align: right; }
+#edit { position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, .25); }
+#ebar { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; width: min(440px, 70vw); padding: 6px; border-radius: 10px; background: rgba(0, 0, 0, .75); font-size: 12px; }
+#ebar input { width: 80px; vertical-align: middle; } #ebar .link { margin: 0; padding: 4px 10px; }
+body.editing #hud > :not(.pad) { display: none !important; }
+.picked { outline: 2px solid #ffd84a; outline-offset: 2px; }
 #turn { display: none; position: fixed; inset: auto 0 40% 0; text-align: center; font-weight: 700; pointer-events: none; z-index: 30; }
 @media (orientation: portrait) { body.touch #turn { display: block; } }
 </style>
@@ -119,6 +128,7 @@ body.touch #ammo { font-size: 24px; }
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
+    <button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
     <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="menu" class="screen"><div class="card">
@@ -131,12 +141,14 @@ body.touch #ammo { font-size: 24px; }
     <button data-mode="war"><b>War</b><span>50 blue against 50 red, first side to 100 kills</span></button>
   </div>
   <p class="keys">Bots take every place that no one else is in.</p>
-  <p><button class="link" id="quality"></button><button class="link" id="blood"></button><button class="link" id="mouse"></button><a class="link" href="index.html">Back to Playfield</a></p>
-  <p class="keys pc">WASD move, Shift sprint, Space jump or parachute, C crouch, left mouse fire, right mouse aim, R reload, Q or 1 and 2 change gun, 4 armor plate, 5 med kit, G throw a grenade, 3 change grenade, F pick up, buy or revive, V first or third person, F get in or out of a car or helicopter, X change seat, E flares when you fly, B air strike, M map, Esc pause.</p>
-  <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the gun to change it, tap the grenade name to change grenade, and tap the map to make it big.</p>
+  <p><button class="link" id="controls">Controls</button><button class="link" id="quality"></button><button class="link" id="blood"></button><button class="link" id="mouse"></button><a class="link" href="index.html">Back to Playfield</a></p>
+  <p class="keys pc" id="keyhelp"></p>
+  <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big. Press Controls to move and resize every button.</p>
 </div></div>
-<div id="pausemenu" class="screen" hidden><div class="card"><h2>Paused</h2><button class="big" id="resume">Back to the game</button><p><button class="link" id="pquality"></button><button class="link" id="pblood"></button><button class="link" id="pmouse"></button><button class="link" id="leave">Leave the match</button></p></div></div>
+<div id="pausemenu" class="screen" hidden><div class="card"><h2>Paused</h2><button class="big" id="resume">Back to the game</button><p><button class="link" id="pcontrols">Controls</button><button class="link" id="pquality"></button><button class="link" id="pblood"></button><button class="link" id="pmouse"></button><button class="link" id="leave">Leave the match</button></p></div></div>
 <div id="buy" class="screen" hidden><div class="card"><h2>Buy station</h2><p id="money"></p><div id="wares"></div><p id="buymsg"></p><button class="link" id="closebuy">Close</button></div></div>
+<div id="keys" class="screen" hidden><div class="card"><h2>Controls</h2><p class="keys">Pick an action, then press the new key, mouse button or wheel. Esc keeps the old one.</p><div id="binds"></div><button class="big" id="closekeys">Done</button><button class="link" id="resetkeys">Usual keys</button></div></div>
+<div id="edit" hidden><div id="ebar"><b id="ename"></b><label>Size <input type="range" id="esize" min="0.6" max="1.8" step="0.1"></label><label>Visible <input type="range" id="eseen" min="0.3" max="1" step="0.1"></label><button class="link" id="ereset">Reset</button><button class="link" id="edone">Done</button></div></div>
 <div id="end" class="screen" hidden><div class="card"><h2 id="endtitle"></h2><p id="endtext"></p><button class="big" id="again">Play again</button><button class="link" id="tomenu">Menu</button></div></div>
 <div id="loading">Making the island…</div>
 <script type="module" src="js/drop/main.js"></script>

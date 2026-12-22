@@ -23,6 +23,7 @@ import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import * as THREE from './vendor/three.js';
+import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -921,6 +922,24 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
     D.dispose();
   }
+  { // lying down is low and slow; a grenade goes where its line in the air showed
+  const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 60, pc); } };
+  for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+  D.judgeT = 1e9;
+  const t = w.towns[0]; me.s.pos.set(t.x, w.floor(t.x, t.z, w.height(t.x, t.z) + 1.5), t.z); Object.assign(me, { state: 'ground', hp: 100 }); me.s.mode = 'stand'; me.p.grounded = true;
+  tick(30); const up = D.eyeOf(me, new THREE.Vector3()).y - me.s.pos.y;
+  pc.prone = true; tick(60);
+  assert(me.prone && up > 1.5 && D.eyeOf(me, new THREE.Vector3()).y - me.s.pos.y < 0.6 && me.s.eye.y - me.s.pos.y < 0.75, `lying, the eyes are low: ${me.s.eye.y - me.s.pos.y}`);
+  const from = me.s.pos.clone(); pc.mz = 1; tick(60); pc.mz = 0; const crawled = me.s.pos.distanceTo(from);
+  assert(crawled > 0.4 && crawled < 1.3, `it crawls: ${crawled.toFixed(2)} m in a second`);
+  pc.prone = false; tick(60);
+  me.nades.frag = 1; me.nk = 'frag'; pc.aimD.set(0, 0.1, 1).normalize();
+  const end = D.arc(pc.aimD).pop();
+  pc.nade = true; tick(); pc.nade = false; let g = null;
+  for (let f = 0; f < 400; f++) { tick(); if (D.nades[0]) g = D.nades[0].pos.clone(); else if (g) break; }
+  assert(g && g.distanceTo(end) < 0.6, `the grenade lands where the line ends: ${g?.distanceTo(end).toFixed(2)} m off`);
+  D.dispose();
+}
   { // a long drop hurts; a supply drop comes down with the best gear; the air strike you buy lands where you aim; the most wanted shows
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
     for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
@@ -947,5 +966,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     D.dispose();
   }
   console.log(`deadzone match: ${kills} kills and ${downs} downs in 150 s of squads, run in ${Date.now() - t0} ms`);
+}
+{ // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
+  const codes = ACTIONS.flatMap(a => a[2]), b = usual();
+  assert.equal(new Set(codes).size, codes.length);
+  bind(b, 'jump', 'KeyF');
+  assert.deepEqual([b.jump, b.use], [['KeyF'], []]);
+  assert.deepEqual(load(JSON.parse(JSON.stringify(b))), b);
+  assert.deepEqual(load({ jump: 'x', nope: ['KeyP'], fire: [1, 'KeyP'] }), { ...usual(), fire: ['KeyP'] });
+  assert.deepEqual(['KeyW', 'Digit3', 'ShiftLeft', 'ControlRight', 'Mouse0'].map(keyName), ['W', '3', 'Left Shift', 'Right Ctrl', 'Left mouse']);
 }
 console.log('all ok');

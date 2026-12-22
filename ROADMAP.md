@@ -20,11 +20,15 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: an air strike for $3500 at buy stations: B calls it where you aim, red smoke marks the spot, and a cluster bomb lands 5 s later.
 - Done: most wanted: every 4 minutes the one with the most kills (3 or more) shows on every map for 20 s, and bots near by hunt them.
 - Done: falls of about 6 m and more hurt. Names over your teammates. A mouse speed setting in the menus.
+- Done: your own controls. Computers: every key and mouse button can be changed (menu or pause, Controls). Phones: every button and the stick can be moved, resized and faded. Both are kept in the browser (`controls.js`).
+- Done: phone buttons for changing gun, grenade type and seat; buttons show only where they work and are named for what they do.
+- Done: lie down and crawl (Z or PRONE): slower, lower, harder to hit, steadier aim. Bots lie down in long fights.
+- Done: grenades are aimed first: a line in the air shows where it goes, then throw or cancel.
 - Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
 - Hold F at the desk in the control tower for 8 s. Everyone hears an alarm, and the tower shows on every map while the gunship can be taken.
-- Then your side has 60 s to get in on the apron (F by the plane). It holds four: Pilot, Left guns, Right guns, Bombs. 1 to 4 (or Q, or a tap on the gun name) moves you to a free seat.
+- Then your side has 60 s to get in on the apron (F by the plane). It holds four: Pilot, Left guns, Right guns, Bombs. 1 to 4 (or Q, X, or the SEAT button) moves you to a free seat.
 - The pilot flies it like a helicopter: the mouse turns it, WASD moves, Space climbs, C drops, Shift is fast. It can land anywhere to pick up teammates. Without a pilot it hangs where it is.
 - The pilot and both gunners fire a cannon with small blasts. The bomb seat drops napalm (4: a line of fire for 8 s) or cluster bombs (2: 18 small blasts over a wide circle); R changes the bomb.
 - F jumps out with a parachute, or steps out when it is landed.
