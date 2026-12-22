@@ -158,10 +158,22 @@ layer(col, bumpH, smoothstep(2.9, 2.0, h + (n2 - 0.5) * 1.4), 10, mix(${c(0x8a77
 float steep = smoothstep(0.8, 0.68, ny + (n2 - 0.5) * 0.12) * smoothstep(0.3, 2.5, h);
 if (steep > 0.004) {
   vec2 side = abs(vWN.x) > abs(vWN.z) ? vWP.zy : vWP.xy;
+  float beds = fract((h + nz(side * 0.012) * 16.0 + nz(side * 0.09) * 2.5) * 0.17), cleft = smoothstep(0.6, 0.76, nz(vec2(side.x * 0.045, h * 0.006 + side.x * 0.002)));
   layer(col, bumpH, steep, 9, mix(${c(0x625a50)}, ${c(0x857a6b)}, smoothstep(0.2, 0.8, nz(vec2(h * 0.028, (side.x + h * 0.4) * 0.004)))), side, dFdx(side), dFdy(side));
+  col *= 1.0 + steep * (0.24 * smoothstep(0.3, 0.0, beds) - 0.42 * smoothstep(0.7, 0.93, beds) * smoothstep(1.0, 0.95, beds) - cleft * 0.35); // ledges and clefts
+  bumpH += steep * (smoothstep(0.0, 0.9, beds) * smoothstep(1.0, 0.9, beds) * 2.5 - cleft);
 }
 layer(col, bumpH, smoothstep(142.0, 158.0, h + (n2 - 0.5) * 24.0) * smoothstep(0.66, 0.82, ny), 1, ${c(0xeef3f8)}, uv, dx, dy);
+layer(col, bumpH, (1.0 - smoothstep(0.5, 1.6, h)) * smoothstep(0.5, 0.66, nz(uv * 0.047 + 0.21) + (n2 - 0.5) * 0.3), 15, ${c(0x80715a)}, uv * 1.7, dx * 1.7, dy * 1.7); // shingle banks
+layer(col, bumpH, smoothstep(0.1, -0.6, h) * smoothstep(0.4, 0.6, n1), 14, ${c(0x55492f)}, uv, dx, dy); // mud in the shallows
+col *= 1.0 - 0.3 * smoothstep(0.1, 0.0, abs(h - 1.25 - (n2 - 0.5) * 0.8)) * smoothstep(0.35, 0.65, nz(uv * 0.7)); // what the last high water left
 col *= mix(0.6, 1.0, smoothstep(-0.1, 0.9, h + (n2 - 0.5) * 0.6)); // wet by the sea
+float woods = m.a * (1.0 - m.g) * smoothstep(1.4, 2.2, h);
+if (woods > 0.02) { // fallen leaves and twigs under the trees
+  float fall = nz(uv * 1.9), twig = nz(uv * vec2(0.6, 4.7) + 0.3);
+  col = mix(col, col * vec3(1.9, 1.35, 0.7), woods * smoothstep(0.62, 0.72, fall) * 0.8);
+  col *= 1.0 - woods * (smoothstep(0.4, 0.3, fall) * 0.25 + smoothstep(0.7, 0.76, twig) * 0.3);
+}
 ${rich ? `float close = 1.0 - smoothstep(6.0, 28.0, length(vViewPosition));
 if (close > 0.0) { vec3 grit = pic(15, uv * 3.7, dx * 3.7, dy * 3.7); col *= mix(vec3(1.0), 0.5 + grit.ggg, close * 0.3); bumpH += (grit.g - 0.5) * close * 0.2; }
 bumpH += nz(uv * 0.35) * 0.7;` : ''}
@@ -176,7 +188,9 @@ float deep = (1.0 - texture2D(uDepth, vWP.xz / ${half * 2 + 8}.0 + 0.5).r) * 32.
 if (max(abs(vWP.x), abs(vWP.z)) > ${half}.0) deep = 16.0;
 foam = smoothstep(0.7, 0.05, deep + (nz(vWP.xz * 0.09 + uTime * 0.02) - 0.5) * 1.3 + sin(uTime * 1.3 + deep * 7.0) * 0.12);
 diffuseColor.rgb = mix(mix(${c(0x3f9a92)}, ${c(0x0d3550)}, smoothstep(0.3, 7.0, deep)), vec3(0.8), foam);
-diffuseColor.a = max(mix(0.5, 0.93, smoothstep(0.0, 4.0, deep)), foam);
+float lap = smoothstep(0.55, 0.95, sin(deep * 9.0 - uTime * 1.5 + nz(vWP.xz * 0.11) * 7.0)) * smoothstep(1.3, 0.15, deep) * smoothstep(0.35, 0.65, nz(vWP.xz * 0.33 - uTime * 0.03));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.78, 0.74), lap * 0.6);
+diffuseColor.a = max(mix(0.22, 0.93, smoothstep(0.0, 3.2, deep)), max(foam, lap * 0.6));
 `, `vec2 p = vWP.xz, e = vec2(0.012, 0.0);
 #define WAVE(q) (nz((q) * 0.045 + uTime * vec2(0.012, 0.008)) + 0.5 * nz((q) * 0.13 - uTime * vec2(0.014, 0.022)))
 float w0 = WAVE(p);

@@ -407,11 +407,12 @@ const FAR = { // picture, width, height, how high the top one lies and how wide
   bush: [CELL.iBush, 2, 1.45, 0.55, 1.2], shrub: [CELL.iBush, 2.2, 2.3, 1.1, 1.3],
 };
 const ROCKS = { rock: rock(5), rock2: rock(17), rock3: rock(29) };
+const pebble = (level, rich) => { const B = builder(); B.geo(rockShape(rich ? 1 : 0, 41), 0x877e6c, S.boulder); return B.make(); }; // too low to matter to anyone
 
 // how far each kind is drawn: [near, further, furthest], metres; null: as far as anything
 const REACH = rich => ({
   tree: rich ? [42, 135, null] : [22, 75, null], bush: rich ? [30, 90, 240] : [16, 55, 150], small: rich ? [55] : [30], fern: rich ? [26, 60] : [14, 34],
-  reeds: rich ? [110] : [70], stump: rich ? [30, 110] : [18, 60], log: rich ? [45, 200] : [25, 120], rock: rich ? [40, 160, null] : [22, 100, null],
+  reeds: rich ? [110] : [70], pebble: rich ? [45] : [26], stump: rich ? [30, 110] : [18, 60], log: rich ? [45, 200] : [25, 120], rock: rich ? [40, 160, null] : [22, 100, null],
 });
 const GROUPOF = kind => TREES[kind] ? 'tree' : ROCKS[kind] ? 'rock' : kind === 'bush' || kind === 'shrub' ? 'bush' : kind === 'clump' || kind === 'flowers' ? 'small' : kind;
 
@@ -433,7 +434,7 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
   foliage.customProgramCacheKey = () => 'foliage';
 
   const group = new THREE.Group(), reach = REACH(rich), kinds = {}, items = new Map(), GRID = 32;
-  const shapes = { ...TREES, ...PLANTS, ...ROCKS };
+  const shapes = { ...TREES, ...PLANTS, ...ROCKS, pebble };
   for (const kind in shapes) {
     const set = reach[GROUPOF(kind)], levels = set.map((far, level) => {
       if (FAR[kind] && level === 2) return impostor(...FAR[kind]);
@@ -478,13 +479,28 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
           mesh.instanceMatrix = matrices[level]; mesh.instanceColor = colours[level];
           mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
           mesh.castShadow = level === 0 && kind !== 'clump' && kind !== 'flowers' || rich && level === 1 && !!TREES[kind];
-          mesh.receiveShadow = level < 2;
+          mesh.receiveShadow = level < 2; if (kind === 'pebble') mesh.castShadow = false;
           mesh.name = kind + level;
           group.add(mesh);
           return mesh;
         });
         return { list, m: matrices[level], c: colours[level], n: 0 };
       });
+    }
+  }
+
+  // reeds in the shallows, stones and driftwood along every shore; nothing here blocks or hides
+  function shore(half, height, clear) {
+    const STEP = 2.2;
+    for (let j = -Math.floor(half / STEP); j < half / STEP; j++) for (let i = -Math.floor(half / STEP); i < half / STEP; i++) {
+      const r = spot(i, j, 21);
+      if (r > 0.75) continue;
+      const x = (i + spot(i, j, 22)) * STEP, z = (j + spot(i, j, 23)) * STEP, y = height(x, z);
+      if (y < -0.7 || y > 1.3) continue;
+      const q = spot(i, j, 24), turn = q * 40, inland = Math.hypot(x, z) < half * 0.55;
+      if (y < 0.35 && spot(Math.floor(x / 17), Math.floor(z / 17), 25) < (inland ? 0.5 : 0.1)) { if (clear(x, z)) for (const [a, b, s] of [[0, 0, 1], [0.8, 0.3, 0.75], [-0.4, -0.7, 0.6]]) { const h = height(x + a, z + b); if (h < 0.4 && h > -0.7) put('reeds', x + a, h - 0.05, z + b, turn + a * 3, s * (0.85 + q * 0.6)); } }
+      else if (r < 0.1 && y > -0.3) { const s = 0.08 + q * q * 0.2; if (clear(x, z)) put('pebble', x, y + s * 0.1, z, turn, s); }
+      else if (r > 0.744 && y > 0.2 && clear(x, z)) put('log', x, y - 0.05, z, turn, 0.22 + q * 0.25); // driftwood
     }
   }
 
@@ -543,5 +559,5 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
     }
   }
 
-  return { group, plant, put, scatter, show, map, texBytes: map.mipmaps.reduce((a, m) => a + m.data.length, 0) };
+  return { group, plant, put, scatter, shore, show, map, texBytes: map.mipmaps.reduce((a, m) => a + m.data.length, 0) };
 }

@@ -398,6 +398,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   // trees, plants and rocks, thick in the forests
   const M = materials({ rich, size: rich ? 512 : 256, map: lookup(splat, MAP), depth: lookup(deep, W), half: HALF });
   const nature = makeNature({ prop: M.prop, rich }), put = nature.plant;
+  nature.shore(HALF, height, (x, z) => !town(x, z, 6) && road(x, z) > 7);
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
     const r = random(seed * 977 + ci * 31 + cj), x0 = ci * CHUNK * CELL - HALF, z0 = cj * CHUNK * CELL - HALF;
     for (let k = 0; k < 650; k++) {
