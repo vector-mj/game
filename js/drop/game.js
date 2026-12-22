@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos, clear, keepIn } from './moves.js';
 import { WEAR, conceal } from './wear.js';
+import { makeTransport } from './transport.js';
 import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
@@ -139,18 +140,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- the plane and the zone, or the two sides of War ----------
-  function makePlane() {
-    const g = new THREE.Group(), body = new THREE.MeshLambertMaterial({ color: 0x6b6f63, flatShading: true }), dark = new THREE.MeshLambertMaterial({ color: 0x3c3f3a });
-    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
-    add(new THREE.CylinderGeometry(2.2, 2.2, 26, 8).rotateX(Math.PI / 2), body, 0, 0, 0);
-    add(new THREE.ConeGeometry(2.2, 5, 8).rotateX(Math.PI / 2), body, 0, 0, 15.5);
-    add(new THREE.CylinderGeometry(2.2, 0.8, 9, 8).rotateX(Math.PI / 2), body, 0, 0.6, -17.5);
-    add(new THREE.BoxGeometry(38, 0.5, 4.5), body, 0, 1.6, 2);
-    add(new THREE.BoxGeometry(12, 0.4, 2.5), body, 0, 1.4, -20);
-    add(new THREE.BoxGeometry(0.4, 6, 3.5), body, 0, 4.2, -20.5);
-    for (const x of [-12, -6, 6, 12]) add(new THREE.CylinderGeometry(0.8, 0.8, 3.5, 8).rotateX(Math.PI / 2), dark, x, 0.9, 4);
-    return g;
-  }
   function nextStage() {
     const z = G.zone, st = STAGES[++z.stage];
     z.from = { x: z.x, z: z.z, r: z.r };
@@ -161,7 +150,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   if (M.br) {
     const th = rnd() * 6.283, d = new V(Math.cos(th), 0, Math.sin(th)), off = new V(-d.z, 0, d.x).multiplyScalar((rnd() - 0.5) * 500);
-    G.plane = { start: off.addScaledVector(d, -1150).setY(PLANE_Y), pos: new V(), dir: d, t: 0, len: 2300, mesh: makePlane(), speed: 70 };
+    G.plane = { start: off.addScaledVector(d, -1150).setY(PLANE_Y), pos: new V(), dir: d, t: 0, len: 2300, mesh: makeTransport({ low: Q.vis < 150 }), speed: 70 };
     G.plane.pos.copy(G.plane.start); G.plane.mesh.rotation.y = Math.atan2(d.x, d.z); scene.add(G.plane.mesh);
     const low = world.spots.filter(s => !s.high), taken = [], room = q => taken.reduce((m, o) => Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)), 1e9);
     for (let k = 1; k < teams; k++) { // each team picks where to land, away from the others, and when to jump
@@ -199,7 +188,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (!P) return;
     P.t += dt;
     const along = P.t * P.speed;
-    P.pos.copy(P.start).addScaledVector(P.dir, along); P.mesh.position.copy(P.pos);
+    P.pos.copy(P.start).addScaledVector(P.dir, along); P.mesh.position.copy(P.pos); P.mesh.userData.spin(dt);
     for (const a of agents) if (a.state === 'plane') { a.s.pos.copy(P.pos); if (along > P.len) leave(a); }
     if (along > P.len + 500) { scene.remove(P.mesh); G.plane = null; }
   }

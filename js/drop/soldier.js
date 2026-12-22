@@ -1,6 +1,7 @@
 // A soldier: a body from body.js on a skeleton, posed by code each frame.
 // The feet step on the real ground, the gun follows the aim, the hands stay on the gun,
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
+import { makeChute } from './parachute.js';
 import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
@@ -119,8 +120,7 @@ const PROPS = { // in the hand: when it shows, and its shape, hanging from the h
   plate: [0.16, 0.82, () => geometry([B(0.24, 0.29, 0.025, 0, -0.13, 0.015, 0x3d4036), B(0.2, 0.03, 0.028, 0, -0.005, 0.015, 0x2a2c26)])],
   heal: [0.1, 0.86, () => geometry([C(0.013, 0.1, 0, 0, 0, 0xd8d4c8), C(0.016, 0.012, 0, 0, -0.056, 0xd23a2a), C(0.002, 0.04, 0, 0, 0.07, 0x9aa0a6)]).rotateX(Math.PI / 2).translate(0, -0.07, 0.01)], // the needle points along the fingers
 };
-const CANOPY = (() => { const g = new THREE.SphereGeometry(3.4, 9, 3, 0, Math.PI * 2, 0, 1.1).scale(1, 0.5, 0.7).toNonIndexed(), n = g.attributes.position.count, c = [], a = new THREE.Color(0x56603f), b = new THREE.Color(0x6d7a52); for (let i = 0; i < n; i++) { const k = Math.floor(i / 6) % 2 ? a : b; c.push(k.r, k.g, k.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
-const CHUTEMAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), MARK = new THREE.MeshBasicMaterial({ color: 0x5ab0ff, depthTest: false, transparent: true, opacity: 0.9 });
+const MARK = new THREE.MeshBasicMaterial({ color: 0x5ab0ff, depthTest: false, transparent: true, opacity: 0.9 });
 const _n1 = new V(), _n2 = new V(), _n3 = new V(), _n4 = new V(), NADE = new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.25, 1), NADEMAT = new THREE.MeshLambertMaterial({ color: 0x4b5a30 });
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _l = new V(), _p = new V(), _g = new V(), _q = new Q(), _r = new Q(), _s = new Q(), _t = new Q(), _u = new Q();
 
@@ -294,7 +294,7 @@ export class Soldier {
     for (const [b, knee, toe] of [[14, 13, 19], [17, 16, 20]]) point(Wq[b], _c.subVectors(P[b], P[knee]), _d.subVectors(P[toe], P[b]));
     Wp[1].copy(P[1]);
     pos.x = P[1].x; pos.z = P[1].z; pos.y = Math.min(pos.y, P[1].y);
-    this.gun.obj.visible = false; if (this._chute) this._chute.visible = this._chute.userData.lines.visible = false; if (this._held) this._held.visible = false; if (this._prop) this._prop.visible = false; if (this._slung) this._slung.obj.visible = false;
+    this.gun.obj.visible = false; if (this._chute) { this._chute.visible = false; this._chute.userData.fold(); } if (this._held) this._held.visible = false; if (this._prop) this._prop.visible = false; if (this._slung) this._slung.obj.visible = false;
     this.bones[1].position.copy(Wp[1]).sub(pos);
     for (let i = 1; i < this.bones.length; i++) this.bones[i].quaternion.copy(_u.copy(Wq[PARENT[i]]).invert()).multiply(Wq[i]);
     this.bones[5].scale.setScalar(1);
@@ -310,11 +310,7 @@ export class Soldier {
     return P3.lerp(grip, ease((t - 0.7) / 0.3));
   }
   get chute() {
-    if (!this._chute) {
-      const c = this._chute = new THREE.Group(), lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(24).fill(0), 3)), new THREE.LineBasicMaterial({ color: 0x2a2a24 }));
-      const canopy = new THREE.Mesh(CANOPY, CHUTEMAT); canopy.castShadow = true;
-      c.add(canopy); this.obj.add(c, lines); c.userData.lines = lines; lines.frustumCulled = false;
-    }
+    if (!this._chute) this.obj.add(this._chute = makeChute(this.seed));
     return this._chute;
   }
 
@@ -597,15 +593,8 @@ export class Soldier {
       G.extra.children.at(-1).position.copy(Wp[8]).sub(gp).applyQuaternion(_t.copy(gq).invert()).sub(G.wrist[0]).add(_g.set(TWIN, 0, -0.04));
     this.muzzle.copy(G.muzzle).applyQuaternion(gq).add(gp);
     (this.port ??= new V()).set(-0.04, 0.03, 0.02).applyQuaternion(gq).add(gp); // where the empty cases come out
-    if (mode === 'chute') { // the canopy above, with its lines to the shoulders
-      const c = this.chute, lp = c.userData.lines.geometry.attributes.position;
-      c.visible = c.userData.lines.visible = true; c.position.set(0, 6.4, 0); c.rotation.set(0, this.legYaw, Math.sin(this.t * 1.1) * 0.04);
-      [[2.2, 0.9], [-2.2, 0.9], [2.2, -0.9], [-2.2, -0.9]].forEach(([x, z], i) => {
-        _c.set(x, 0, z).applyAxisAngle(_e.set(0, 1, 0), this.legYaw); lp.setXYZ(i * 2, _c.x, 5.6, _c.z);
-        const sh = Wp[x > 0 ? 6 : 9]; lp.setXYZ(i * 2 + 1, sh.x - pos.x, sh.y - pos.y + 0.1, sh.z - pos.z);
-      });
-      lp.needsUpdate = true;
-    } else if (this._chute) this._chute.visible = this._chute.userData.lines.visible = false;
+    if (mode === 'chute') { this.chute.visible = true; this.chute.userData.update(dt, this.t, this.legYaw, pos, Wp, Wq); } // the canopy above
+    else if (this._chute?.visible) { this._chute.visible = false; this._chute.userData.fold(); }
 
     // world turns become each bone's own
     this.bones[1].position.copy(Wp[1]).sub(pos);
