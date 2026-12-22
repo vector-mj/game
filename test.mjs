@@ -725,6 +725,33 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
   console.log(`deadzone: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
+// Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
+{
+  const w = makeWorld(7), up = w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5);
+  let got = 0;
+  for (const to of up) { // from the street, by the way it is told, opening what is shut
+    const p = { x: to.x, y: 0, z: to.z };
+    for (let k = 0; k < 40 && Math.abs(p.y - w.height(p.x, p.z)) > 0.1; k++) { p.x += 3; p.y = w.floor(p.x, p.z, w.height(p.x, p.z) + 0.2); }
+    for (let i = 0; i < 60 * 25; i++) {
+      const at = w.way(p, to), dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
+      if (Math.hypot(to.x - p.x, to.z - p.z) < 1.2 && Math.abs(to.y - p.y) < 0.5) { got++; break; }
+      if (d > 0.05) { p.x += dx / d * 4 / 60; p.z += dz / d * 4 / 60; }
+      w.open(p); w.push(p, 0.32, 1.8); p.y = w.floor(p.x, p.z, p.y);
+    }
+  }
+  assert(up.length > 20 && got > up.length * 0.7, `upstairs reached: ${got} of ${up.length}`);
+  w.reset();
+  const d = w.doors.find(d => !d.open), across = () => { const p = { x: d.x, y: d.y, z: d.z }; w.push(p, 0.32, 1.8); return Math.hypot(p.x - d.x, p.z - d.z); };
+  const shut = across(); w.swing(d, true);
+  assert(shut > 0.2 && across() < 0.1, `a shut door stops you, an open one does not: ${shut}`);
+  const pane = w.pieces.find(P => P.boxes[0]?.[6] === 'glass'), b = pane.boxes[0], thin = b[3] - b[0] < b[5] - b[2];
+  const o = { x: (b[0] + b[3]) / 2 - (thin ? 0.6 : 0), y: (b[1] + b[4]) / 2 + 0.2, z: (b[2] + b[5]) / 2 - (thin ? 0 : 0.6) }, dir = { x: +thin, y: 0, z: +!thin };
+  const hit = w.ray(o, dir, 3);
+  assert(hit.glass.length === 1 && hit.t > 0.7, 'sight goes through glass');
+  assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
+  assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
+  console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };

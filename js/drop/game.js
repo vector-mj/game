@@ -325,6 +325,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
     for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < 3600) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
   }
+  const wrecked = list => { for (const b of list) fx.smoke(new V(b.x, b.y, b.z), b.mat === 'glass' ? 0xdfeaf0 : 0x8d6a44, 0.7); };
+  world.reset();
   function shoot(a, o, d, g, kind) {
     const w = world.ray(o, d, g.range * 1.6);
     let t = w.t, victim = null, head = false;
@@ -334,6 +336,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (h) { t = h.t; victim = b; head = h.head; }
     }
     const hull = a.state !== 'ship' ? hullHit(o, d, t) : null;
+    wrecked(world.shot(w, hull ? hull.t : t, g.dmg));
     if (hull !== null) { t = hull; victim = null; }
     const ride = rideHit(o, d, t, a.ride);
     if (ride) { t = ride.t; victim = null; }
@@ -401,6 +404,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       hurt(v, by, dmg * k, dir, c, false, kind);
       if (v.state === 'dead') v.s.fling(new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k));
     }
+    wrecked(world.blast(at, r * 0.7));
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
     if (S && S.wait <= 0) { const d = at.distanceTo(S.pos) - 6; if (d < r) shipHurt(dmg * (1 - Math.max(0, d) / r), by); }
@@ -1107,8 +1111,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
     } else {
       b.track = 0; b.burst = 0;
-      const to = b.ride?.pos ?? b.goal, gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
-      if (gd > 1.2) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
+      const to = b.ride?.pos ?? world.way(p, b.goal), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
+      if (gd > (to === b.goal || to === b.ride?.pos ? 1.2 : 0.1)) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
       a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);
       if (!t) {
@@ -1117,6 +1121,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       c.use = b.revive;
     }
+    if (mx || mz) world.open(p);
     if (b.detour > 0) { b.detour -= dt; const k = b.side; [mx, mz] = [mx * 0.3 - mz * k, mz * 0.3 + mx * k]; }
     if ((b.stuckT += dt) > 0.6) { if ((mx || mz) && p.distanceTo(b.last) < 0.5) { b.detour = 0.7 + rnd() * 0.8; b.side = rnd() < 0.5 ? 1 : -1; c.jump = rnd() < 0.5; } b.last.copy(p); b.stuckT = 0; }
     const m = Math.hypot(mx, mz);
@@ -1251,7 +1256,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (S.team === a.team && S.wait <= 0 && S.landed && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
     }
     if (a.state !== 'ground') return null;
-    const p = a.s.pos;
+    const p = a.s.pos, door = world.door(p, a.yaw);
+    if (door) return { kind: 'door', door, text: door.open ? 'Close the door' : 'Open the door' };
     let best = null, bd = 2.2 * 2.2;
     for (const it of items) if (it.kind === 'gun') { const d2 = (it.pos.x - p.x) ** 2 + (it.pos.z - p.z) ** 2; if (d2 < bd && Math.abs(it.base - p.y) < 1.5) { bd = d2; best = it; } }
     if (best) return { kind: 'gun', item: best, text: (a.guns.includes(best.gun) ? 'Take ammo: ' : 'Pick up ') + GUNS[best.gun].name };
@@ -1343,6 +1349,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((G.promptT -= dt) <= 0) { G.promptT = 0.1; G.prompt = promptFor(me); }
     if (pc.usePressed && G.prompt?.kind === 'ship') board(me);
     if (pc.usePressed && G.prompt?.kind === 'ride') enter(me, G.prompt.R);
+    if (pc.usePressed && G.prompt?.kind === 'door') { world.swing(G.prompt.door); fx.play('bolt', null, 0.4); G.promptT = 0; }
     if (pc.usePressed && G.prompt) { if (G.prompt.kind === 'gun') { take(me, G.prompt.item); G.prompt = null; } else if (G.prompt.kind === 'buy') ui.openBuy(); }
     itemsTick(dt);
     animate(dt);
