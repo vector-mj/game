@@ -252,13 +252,13 @@ const TREES = {
         const a = turn + i / n * 6.283 + (rnd() - 0.5) * 0.4, out = V(Math.sin(a), 0, Math.cos(a)), l = long * (0.85 + rnd() * 0.3), rise = 0.12 + t * 0.35 - rnd() * 0.12;
         const u = V(out.x, rise, out.z).normalize().multiplyScalar(l), v = V(out.z, (rnd() - 0.5) * 0.5, -out.x).multiplyScalar(l * (near ? 0.72 : 1));
         const o = at(y + rnd() * 0.25).addScaledVector(u, 0.5);
-        const lit = V(out.x * 0.55, 0.8, out.z * 0.55).normalize(), tone = 0.62 + t * 0.35 + rnd() * 0.2;
+        const lit = V(out.x * 0.35, 0.94, out.z * 0.35).normalize(), tone = 0.62 + t * 0.35 + rnd() * 0.2;
         B.quad(CELL.spruce, o, u, v, lit, tone, l * 0.34);
         if (near) B.quad(CELL.spruce, o.clone().add(V(0, -l * 0.1, 0)), u, V(out.z * 0.15, l * 0.42, -out.x * 0.15), lit, tone * 0.8, l * 0.34);
       }
     }
     // the dark heart of it, and the leader
-    B.geo(new THREE.ConeGeometry(near ? 0.6 : 1.15, 4.9, near ? 7 : 5, 1, true).translate(0, 4.4, 0), 0x1d3420, S.leaf);
+    B.geo(new THREE.ConeGeometry(near ? 0.6 : 1.15, 4.9, near ? 7 : 5, 1, true).translate(0, 4.4, 0), near ? 0x1d3420 : 0x2f5230, S.leaf);
     for (let i = 0; i < 3; i++) { const a = i * 2.09; B.quad(CELL.spruce, V(0, 7.45, 0).add(at(7.4).setY(0)), V(0, 1.2, 0), V(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8), V(Math.cos(a), 0.6, -Math.sin(a)).normalize(), 1); }
     return B.make();
   },
@@ -458,7 +458,7 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
     put(kind, x, y, z, turn, s);
   }
 
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), Sc = V(), UP = V(0, 1, 0), tilt = new THREE.Quaternion(), C = new THREE.Color();
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), Sc = V(), UP = V(0, 1, 0), tilt = new THREE.Quaternion();
   const matrix = it => { // kept once worked out
     if (it.m) return it.m;
     Q.setFromAxisAngle(UP, it.turn);
@@ -535,23 +535,23 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
   let lastX = 1e9, lastZ = 1e9, lastDist = 0, lastAir = false;
   function show(x, z, dist, air) {
     if (!ready) build();
-    if (Math.hypot(x - lastX, z - lastZ) < 6 && Math.abs(dist - lastDist) < 60 && air === lastAir) return;
+    if (Math.hypot(x - lastX, z - lastZ) < 8 && Math.abs(dist - lastDist) < 60 && air === lastAir) return;
     lastX = x; lastZ = z; lastDist = dist; lastAir = air;
     for (const K of Object.values(kinds)) for (const L of K.meshes) L.n = 0;
     const add = it => {
-      const K = kinds[it.kind], d = Math.hypot(it.x - x, it.z - z), top = K.set.length - 1;
+      const K = kinds[it.kind], dx = it.x - x, dz = it.z - z, d = Math.sqrt(dx * dx + dz * dz), top = K.set.length - 1;
       let level = 0;
       if (air) { level = top; if (!FAR[it.kind] && !ROCKS[it.kind]) return; }
-      else while (level <= top && d > (K.set[level] ?? dist + 100)) level++;
+      else while (level <= top && d > (K.set[level] ?? 1e9)) level++;
       if (level > top) return;
-      const L = K.meshes[level], t = it.tint;
+      const L = K.meshes[level];
       L.m.array.set(matrix(it), L.n * 16);
-      C.setRGB(t * (0.96 + 0.08 * spot(it.x, it.z, 12)), t, t * 0.95);
-      L.c.array.set([C.r, C.g, C.b], L.n * 3);
+      const c = L.c.array, o = L.n * 3;
+      c[o] = it.tint * (it.warm ??= 0.96 + 0.08 * spot(it.x, it.z, 12)); c[o + 1] = it.tint; c[o + 2] = it.tint * 0.95;
       L.n++;
     };
-    const reachFar = dist + 182;
-    for (const cell of items.values()) if (Math.hypot(cell.x - x, cell.z - z) < reachFar + GRID) for (const it of cell.list) add(it);
+    const far = (dist + 182) ** 2, mid = v => (Math.floor(v / 256) + 0.5) * 256; // only over chunks that are drawn
+    for (const cell of items.values()) if ((mid(cell.x) - x) ** 2 + (mid(cell.z) - z) ** 2 < far) for (const it of cell.list) add(it);
     if (!air) meadow(x, z, add);
     for (const K of Object.values(kinds)) for (const L of K.meshes) {
       for (const a of [L.m, L.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, L.n) * a.itemSize); a.needsUpdate = true; }
