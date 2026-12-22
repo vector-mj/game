@@ -177,11 +177,10 @@ export class Soldier {
     this.gun = this.guns[kind] ??= this.adorn(makeGun(kind));
     this.obj.add(this.gun.obj); this.cycle = null;
   }
-  adorn(gun) { // each one's own touches on a gun: tape round the fore-end, a tag on a cord
+  adorn(gun) { // each one's own touch on a gun: a tag on a cord
     const P = person(this.seed), [x, y, z] = gun.wrist[0].toArray(), parts = [];
     if (GUNS[gun.kind].sidearm || gun.kind === 'launcher') return gun;
-    const tape = [0x8a7452, 0x2c2f24, 0x6a3428, 0x30404c][P.patch], tag = [0xc86a28, 0x3f8a52, 0xb8b4a8, 0x8a2a22][P.rank];
-    if (this.seed % 3) parts.push(B(0.064, 0.07, 0.022, 0, y + 0.006, z + 0.1, tape), B(0.064, 0.07, 0.012, 0, y + 0.006, z + 0.128, tape));
+    const tag = [0xc86a28, 0x3f8a52, 0xb8b4a8, 0x8a2a22][P.rank];
     if (this.seed % 2) parts.push(B(0.003, 0.075, 0.003, 0.034, y - 0.045, z - 0.14, 0x1c1c1a), B(0.006, 0.03, 0.02, 0.035, y - 0.095, z - 0.14, tag));
     if (parts.length) gun.obj.add(new THREE.Mesh(geometry(parts), MAT));
     return gun;

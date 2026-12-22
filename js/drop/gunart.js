@@ -1,8 +1,8 @@
 // The looks of the guns and their attachments, all our own designs. Each faces +z, +x is the shooter's left.
 // parts and mag: shapes; sight, butt, muzzle; wl and wr where the wrists go; magAt where the magazine hangs.
 import * as THREE from '../../vendor/three.js';
-import { prism, box, lathe, rod, bore, screw, rail, slots, strap, solid, rect, lean, each, paint, sight,
-  BLUED, PARK, BLACK, STEEL, WORN, BRASS, COPPER, WALNUT, BIRCH, BEECH, POLY, DARK, TAN, OLIVE, BONE, RUBBER, GRIPWOOD, CHECKED, CANVAS, LEATHER, WOODS, SAND, GLASS, RED, HULL, EDGED } from './gunkit.js';
+import { side, prism, box, lathe, rod, bore, screw, rail, slots, strap, solid, rect, lean, each, paint, sight,
+  BLUED, PARK, BLACK, STEEL, WORN, BRASS, COPPER, WALNUT, BIRCH, BEECH, POLY, DARK, TAN, OLIVE, BONE, RUBBER, GRIPWOOD, CHECKED, CANVAS, LEATHER, WOODS, SAND, GLASS, RED, HULL } from './gunkit.js';
 
 const ROUND = { b: 0.014, k: 3 }, SOFT = { b: 0.007, k: 2 }; // how round furniture is
 
@@ -153,8 +153,8 @@ function drumsmg() {
 }
 const drumMag = () => [
   lathe([[-0.027, 0], [-0.027, 0.066], [-0.022, 0.075], [-0.018, 0.077], [0.018, 0.077], [0.022, 0.075], [0.027, 0.066], [0.027, 0]], BLUED, { y: -0.082, axis: 'x', sides: 32 }),
-  [-1, 1].flatMap(s => [lathe([[0.027, 0.052], [0.029, 0.05], [0.029, 0.045], [0.027, 0.043]].map(([t, q]) => [t * s, q]), PARK, { y: -0.082, axis: 'x' }),
-    lathe([[0.027, 0.02], [0.033, 0.018], [0.033, 0]].map(([t, q]) => [t * s, q]), WORN, { y: -0.082, axis: 'x' }),
+  [-1, 1].flatMap(s => [lathe(side([[0.027, 0.052], [0.029, 0.05], [0.029, 0.045], [0.027, 0.043]], s), PARK, { y: -0.082, axis: 'x' }),
+    lathe(side([[0.027, 0.02], [0.033, 0.018], [0.033, 0]], s), WORN, { y: -0.082, axis: 'x' }),
     box(0.003, 0.006, 0.028, s * 0.034, -0.082, 0, BLUED, { a: 0.7 }),
     ...each(6, i => { const a = i * Math.PI / 3; return [screw(-0.082 + Math.sin(a) * 0.062, Math.cos(a) * 0.062, 0.052, 0.003)[s < 0 ? 0 : 2]]; })]),
   box(0.028, 0.034, 0.044, 0, -0.006, 0, BLUED, { b: 0.004 }), slots(1, 0, 0, 0.006, 0.004, 0.028, 0.03),
@@ -209,7 +209,6 @@ function heavyar() {
     box(0.003, 0.008, 0.11, -0.027, -0.008, -0.04, WORN, { a: -0.1 }),
     prism([[0.15, -0.038], [0.16, -0.044], [0.2, -0.038], [0.25, -0.046], [0.345, -0.038], [0.36, -0.028], [0.36, 0.02], [0.15, 0.022]], 0.058, BEECH, ROUND),
     prism([[0.155, 0.028], [0.155, 0.05], [0.17, 0.056], [0.32, 0.048], [0.33, 0.032]], 0.038, BEECH, SOFT),
-    [-1, 1].flatMap(s => slots(3, 0.22, 0.038, -0.012, 0.008, 0.001, 0.026, paint(BEECH, 0x3c2210)).map(p => p)).slice(0, 3),
     box(0.062, 0.062, 0.012, 0, -0.008, 0.362, WORN, { b: 0.008 }), box(0.052, 0.074, 0.012, 0, 0.002, 0.149, WORN, { b: 0.006 }),
     rod(0.0105, 0.33, 0.43, WORN, { y: 0.038 }), slots(3, 0.375, 0.012, 0.038, 0.007, 0.021, 0.005), box(0.026, 0.05, 0.028, 0, 0.024, 0.432, BLUED, { b: 0.006 }),
     lathe([[0.36, 0.0125], [0.45, 0.012], [0.45, 0.0105], [0.6, 0.0095]], BLUED, { y: 0.004 }), rod(0.0032, 0.36, 0.585, STEEL, { y: -0.014 }),
@@ -312,7 +311,7 @@ function shotgun() {
     box(0.047, 0.126, 0.016, 0, -0.058, -0.41, RUBBER, { b: 0.006, k: 2 }), box(0.045, 0.126, 0.004, 0, -0.058, -0.399, BONE),
     grip(-0.07, -0.06, { a: 0.32, m: WALNUT, panel: GRIPWOOD }), guard(-0.035, -0.018),
     screw(-0.012, -0.07, 0.048, 0.005), screw(-0.02, 0.08, 0.048, 0.005), screw(0.012, -0.095, 0.048, 0.0035),
-    lathe([[0.033, 0.0032], [0.04, 0.0036], [0.044, 0]], BRASS, { z: 0.66, axis: 'y' }),
+    lathe([[0.03, 0.0026], [0.045, 0.0034], [0.049, 0]], BRASS, { z: 0.66, axis: 'y' }),
     sling(-0.34, -0.1, 0.52, -0.034, 0.04, paint(CANVAS, 0x3a3a30)),
   ];
 }
@@ -322,7 +321,7 @@ function double() {
     box(0.012, 0.008, 0.56, 0, 0.0325, 0.36, BLUED), slots(18, 0.1, 0.028, 0.0362, 0.001, 0.009, 0.01), box(0.012, 0.006, 0.54, 0, -0.001, 0.36, BLUED),
     lathe([[0.04, 0.0036], [0.046, 0.0032], [0.049, 0]], BRASS, { z: 0.63, axis: 'y' }),
     prism([[-0.062, -0.03], [-0.062, 0.022], [-0.04, 0.036], [0.075, 0.036], [0.085, 0.0], [0.08, -0.03], [0.06, -0.036], [-0.04, -0.036]], 0.064, WORN, { b: 0.012, k: 3 }),
-    [-1, 1].flatMap(s => [lathe([[0.032, 0.015], [0.0326, 0.012], [0.0326, 0]].map(([t, q]) => [t * s, q]), STEEL, { y: -0.004, z: 0.012, axis: 'x' }), box(0.001, 0.003, 0.08, s * 0.0325, -0.024, 0.01, BRASS, { b: 0 }), box(0.001, 0.003, 0.08, s * 0.0325, 0.022, 0.01, BRASS, { b: 0 })]),
+    [-1, 1].flatMap(s => [lathe(side([[0.032, 0.015], [0.0326, 0.012], [0.0326, 0]], s), STEEL, { y: -0.004, z: 0.012, axis: 'x' }), box(0.001, 0.003, 0.08, s * 0.0325, -0.024, 0.01, BRASS, { b: 0 }), box(0.001, 0.003, 0.08, s * 0.0325, 0.022, 0.01, BRASS, { b: 0 })]),
     screw(-0.004, 0.012, 0.065, 0.005), screw(-0.02, -0.035, 0.064), screw(-0.016, 0.06, 0.064),
     box(0.008, 0.006, 0.05, -0.006, 0.041, -0.03, BLUED, { a: 0.06 }), box(0.016, 0.008, 0.016, -0.012, 0.042, -0.054, BLUED),
     [-1, 1].map(s => prism([[-0.055, 0.028], [-0.048, 0.044], [-0.062, 0.064], [-0.074, 0.064], [-0.064, 0.054], [-0.066, 0.028]], 0.008, BLUED, { x: s * 0.021 })),
@@ -373,7 +372,7 @@ function lmg() {
 }
 const lmgMag = () => [
   prism([[-0.056, -0.115], [0.056, -0.115], [0.056, -0.01], [-0.056, -0.01]], 0.1, OLIVE, { x: 0.03, b: 0.006, k: 2 }),
-  box(0.106, 0.012, 0.118, 0.03, -0.008, 0, PARK), box(0.102, 0.006, 0.116, 0.03, -0.1, 0, PARK), slots(3, -0.03, 0.03, -0.058, 0.066, 0.001, 0.012, PARK).slice(0, 0),
+  box(0.106, 0.012, 0.118, 0.03, -0.008, 0, PARK), box(0.102, 0.006, 0.116, 0.03, -0.1, 0, PARK),
   [-0.025, 0.025].map(z => box(0.104, 0.07, 0.014, 0.03, -0.065, z, OLIVE)), box(0.012, 0.024, 0.02, 0.083, -0.02, 0, STEEL),
   [0, 1, 2, 3, 4].map(k => [round(0.052 - k * 0.012, 0.002 + Math.sin(k) * 0.003, 0, 0.0056, 0.056), box(0.008, 0.004, 0.026, 0.046 - k * 0.012, 0.004, -0.004, PARK)]).flat(2),
 ].flat();
@@ -479,7 +478,7 @@ export const MODELS = {
   boltrifle: model(boltrifle, () => [0, 1, 2].flatMap(i => round(0, i * 0.0135, 0.004, 0.0065, 0.068)).concat(box(0.016, 0.042, 0.006, 0, 0.014, -0.033, BRASS)), { sight: [0, 0.072, 0.11], butt: [0, -0.09, -0.44], muzzle: [0, 0.018, 0.72], wl: [0.042, -0.035, 0.24], wr: [-0.032, -0.035, -0.09], magAt: [0, 0.028, 0.03] }),
   dmr: model(dmr, () => stick(0.03, 0.12, 0.073, 0.08, PARK), { sight: [0, 0.09, 0.02], butt: [0, -0.025, -0.4], muzzle: [0, 0.006, 0.78], wl: [0.04, -0.02, 0.22], wr: [-0.03, -0.022, -0.06], magAt: [0, -0.033, 0.075] }),
 
-  shotgun: model(shotgun, () => shellOf(0, 0, 0), { sight: [0, 0.04, 0.05], butt: [0, -0.06, -0.41], muzzle: [0, 0.015, 0.68], wl: [0.04, -0.045, 0.3], wr: [-0.03, -0.03, -0.05], magAt: [0, -0.02, 0.05] }),
+  shotgun: model(shotgun, () => shellOf(0, 0, 0), { sight: [0, 0.048, 0.05], butt: [0, -0.06, -0.41], muzzle: [0, 0.015, 0.68], wl: [0.04, -0.045, 0.3], wr: [-0.03, -0.03, -0.05], magAt: [0, -0.02, 0.05] }),
   double: model(double, () => [shellOf(0.016, 0, 0), shellOf(-0.016, 0, 0)], { sight: [0, 0.047, 0], butt: [0, -0.072, -0.43], muzzle: [0, 0.016, 0.65], wl: [0.042, -0.035, 0.2], wr: [-0.03, -0.035, -0.08], magAt: [0, 0.016, 0.06] }),
   autoshot: model(autoshot, () => stick(0.04, 0.13, 0.083, 0.1, POLY), { sight: [0, 0.092, 0.02], butt: [0, -0.022, -0.38], muzzle: [0, 0.012, 0.53], wl: [0.042, -0.035, 0.26], wr: [-0.03, -0.025, -0.05], magAt: [0, -0.042, 0.085], optic: 'dot' }),
 
@@ -509,7 +508,7 @@ export const fit = {
       box(0.064, 0.008, 0.032, 0, y + 0.029, z + 0.03, TAN, { b: 0.003 }), box(0.01, 0.01, 0.012, 0, y - 0.022, z - 0.04, DARK), screw(y - 0.033, z - 0.02, 0.054, 0.005), screw(y - 0.033, z + 0.026, 0.054, 0.005)].flat() };
   },
   scope: (s, zoom, own) => { const y = s[1] + (own ? 0 : 0.04); /* where the gun's own sight was */ return { y, parts: scope(y, s[2], 0.07 + zoom * 0.022, 0.016 + zoom * 0.0022) }; },
-  grip: (x, y, z) => [box(0.026, 0.014, 0.05, 0, y + 0.008, z, BLACK), lathe([[-0.012, 0.0135], [0.004, 0.0155], [0.02, 0.014], [0.036, 0.016], [0.052, 0.0145], [0.068, 0.0165], [0.078, 0.0165], [0.082, 0.012], [0.082, 0]].map(([t, r]) => [t, r]), RUBBER, { y: y + 0.006, z, axis: 'y' })].map((p, i) => (i ? flip(p, y + 0.006) : p)),
+  grip: (y, z) => [box(0.026, 0.014, 0.05, 0, y + 0.008, z, BLACK), lathe(side([[-0.012, 0.0135], [0.004, 0.0155], [0.02, 0.014], [0.036, 0.016], [0.052, 0.0145], [0.068, 0.0165], [0.078, 0.0165], [0.082, 0.012], [0.082, 0]], -1), RUBBER, { y: y + 0.006, z, axis: 'y' })],
   anglegrip: (y, z) => [prism([[z - 0.06, y + 0.012], [z + 0.062, y + 0.012], [z + 0.058, y - 0.004], [z + 0.034, y - 0.03], [z + 0.012, y - 0.034], [z - 0.05, y - 0.002]], 0.03, TAN, { b: 0.007, k: 2 }), slots(4, z - 0.02, 0.012, y - 0.01, 0.014, 0.03, 0.004, DARK, 0.6)].flat(),
   stock: b => [prism([[b[2] - 0.004, b[1] - 0.066], [b[2] + 0.04, b[1] - 0.064], [b[2] + 0.11, b[1] - 0.02], [b[2] + 0.11, b[1] + 0.048], [b[2] + 0.09, b[1] + 0.062], [b[2] - 0.004, b[1] + 0.062]], 0.052, TAN, { b: 0.009, k: 2 }),
     box(0.056, 0.132, 0.022, 0, b[1], b[2] - 0.004, RUBBER, { b: 0.007, k: 2 }), box(0.042, 0.022, 0.07, 0, b[1] + 0.068, b[2] + 0.05, DARK, { b: 0.009, k: 2 }), screw(b[1], b[2] + 0.05, 0.053, 0.006)].flat(),
@@ -521,8 +520,6 @@ export const fit = {
     [[0.0105, 0], [-0.0105, 0], [0, 0.0105], [0, -0.0105]].map(([x, y]) => box(0.0075, 0.0075, 0.052, x, z[1] + y, z[2] + 0.062, BLUED)), lathe([[z[2] + 0.086, 0.014], [z[2] + 0.09, 0.014], [z[2] + 0.09, 0.008]], BLUED, { y: z[1] })].flat() }),
   quickmag: (at, small) => [box(small ? 0.028 : 0.044, 0.024, small ? 0.046 : 0.082, 0, at[1] - 0.045, at[2] + 0.004, paint(CANVAS, 0xb89a5a), { b: 0.003 }), box(0.01, 0.045, 0.012, small ? 0.012 : 0.022, at[1] - 0.075, at[2] + 0.01, CANVAS)],
   drum: () => [lathe([[-0.031, 0], [-0.031, 0.058], [-0.022, 0.068], [0.022, 0.068], [0.031, 0.058], [0.031, 0]], DARK, { y: -0.1, z: 0.012, axis: 'x', sides: 28 }),
-    [-1, 1].flatMap(s => [lathe([[0.031, 0.022], [0.035, 0.02], [0.035, 0]].map(([t, r]) => [t * s, r]), STEEL, { y: -0.1, z: 0.012, axis: 'x' }), lathe([[0.031, 0.05], [0.0325, 0.048], [0.031, 0.044]].map(([t, r]) => [t * s, r]), WORN, { y: -0.1, z: 0.012, axis: 'x' })])].flat(),
+    [-1, 1].flatMap(s => [lathe(side([[0.031, 0.022], [0.035, 0.02], [0.035, 0]], s), STEEL, { y: -0.1, z: 0.012, axis: 'x' }), lathe(side([[0.031, 0.05], [0.0325, 0.048], [0.031, 0.044]], s), WORN, { y: -0.1, z: 0.012, axis: 'x' })])].flat(),
   ammo: (at, kind, small) => [box(small ? 0.035 : 0.076, 0.012, 0.022, 0, at[1] + 0.03, at[2], paint(TAN, BAND[kind]), { b: 0.002 })],
 };
-// a part turned upside down about height y: the upright grip is turned on the lathe going up
-function flip({ paint, make }, y) { return { paint, make: lod => make(lod).map(([p, n, e]) => [p.clone().setY(2 * y - p.y), n.clone().setY(-n.y), e]).reduce((out, v, i, all) => (i % 3 ? out : out.concat([v, all[i + 2], all[i + 1]])), []) }; }

@@ -1,7 +1,7 @@
 // Close weapons, one system for every mode: their numbers, looks, swings and sounds, and what Pan mode throws.
 import * as THREE from '../../vendor/three.js';
 import { GUNS, MODELS, makeGun } from './guns.js';
-import { prism, lathe, strap, solid, slots, screw, rect, box, paint, BLUED, PARK, BLACK, BRASS, WORN, EDGED, IRON, RED, RUBBER, DARK, WALNUT, BEECH, CANVAS, LEATHER, CLAY, MORTAR, STONE, STONE2 } from './gunkit.js';
+import { side, prism, lathe, strap, solid, slots, screw, rect, box, paint, BLUED, PARK, BLACK, BRASS, WORN, EDGED, IRON, RED, RUBBER, DARK, WALNUT, BEECH, CANVAS, LEATHER, CLAY, MORTAR, STONE, STONE2 } from './gunkit.js';
 
 
 // reach in metres, rate: seconds between blows, swing: how the arms go, sound: what a hit sounds like
@@ -45,7 +45,7 @@ Object.assign(MODELS, {
     prism([[0.135, -0.055], [0.14, 0.165], [0.69, 0.165], [0.705, 0.14], [0.7, -0.055]], 0.012, WORN, { b: 0.003 }),
     prism([[0.135, -0.055], [0.7, -0.055], [0.69, -0.1], [0.16, -0.1]], 0.0065, EDGED, { b: 0.0026 }),
     prism([[0.135, 0.158], [0.135, 0.19], [0.695, 0.19], [0.71, 0.175], [0.695, 0.158]], 0.028, IRON, { b: 0.006 }),
-    [-1, 1].map(s => lathe([[0.0062, 0.026], [0.0064, 0]].map(([t, r]) => [t * s, r]), DARK, { y: 0.11, z: 0.63, axis: 'x', sides: 20 })), box(0.0126, 0.026, 0.13, 0, 0.02, 0.5, paint(RED, 0x6a1c14), { b: 0.004 }),
+    [-1, 1].map(s => lathe(side([[0.0062, 0.026], [0.0064, 0]], s), DARK, { y: 0.11, z: 0.63, axis: 'x', sides: 20 })), box(0.0126, 0.026, 0.13, 0, 0.02, 0.5, paint(RED, 0x6a1c14), { b: 0.004 }),
     [0.18, 0.26].map(z => screw(0.12, z, 0.012, 0.008))], 0.7),
   brick: look([prism(rect(-0.075, 0.155, -0.027, 0.047), 0.11, CLAY, { b: 0.007 }), [-0.02, 0.04, 0.1].map(z => lathe([[0.047, 0.019], [0.0485, 0]], paint(CLAY, 0x3a1a12), { z, axis: 'y' })),
     prism([[0.04, 0.045], [0.052, 0.051], [0.075, 0.05], [0.09, 0.053], [0.108, 0.046]], 0.09, MORTAR, { b: 0.003 }), prism([[0.1, 0.02], [0.13, 0.03], [0.14, 0.048], [0.11, 0.048]], 0.1115, MORTAR, { b: 0 })], 0.16),

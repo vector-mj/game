@@ -189,7 +189,7 @@ export function dress(gun, att) { // puts what is fitted onto a gun from makeGun
     gun.sight.y = y0 + (f.y - y0) * k; dots.push([gun.sight.y, s[2] + (f.dot - s[2]) * k]);
   }
   if (zoom) { const f = fit.scope(s, zoom, bare); parts.push(...f.parts); gun.sight.y = f.y; }
-  if (att.grip === 'grip') parts.push(...fit.grip(0, m.wl[1], m.wl[2] + 0.02));
+  if (att.grip === 'grip') parts.push(...fit.grip(m.wl[1], m.wl[2] + 0.02));
   if (att.grip === 'anglegrip') parts.push(...fit.anglegrip(m.wl[1] - 0.008, m.wl[2] + 0.02));
   if (att.grip === 'stock') parts.push(...fit.stock(m.butt));
   if (fit[att.muzzle]) { const f = fit[att.muzzle](z); parts.push(...f.parts); gun.muzzle.z += f.len; }

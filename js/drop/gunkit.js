@@ -7,7 +7,7 @@ const T = { blued: 0, park: 1, wood: 2, poly: 3, check: 4, weave: 5, camo: 6, tu
 const TILE = [0.16, 0.09, 0.26, 0.05, 0.02, 0.012, 0.22, 0.08]; // metres across each texture
 export const BLUED = P(0x363a43, T.blued, 0.85, 0.34), PARK = P(0x454844, T.park, 0.6, 0.55), BLACK = P(0x26282a, T.park, 0.5, 0.5),
   STEEL = P(0x8b9096, T.turned, 0.95, 0.3, 0.5), WORN = P(0x6d6b66, T.blued, 0.9, 0.4), BRASS = P(0xc59a48, T.turned, 1, 0.3, 0.3), COPPER = P(0xb5714a, T.turned, 1, 0.34, 0.3),
-  WALNUT = P(0x55301a, T.wood, 0, 0.42, 0.6), BIRCH = P(0x7e4a24, T.wood, 0, 0.4, 0.6), BEECH = P(0x683a1e, T.wood, 0, 0.45, 0.6),
+  WALNUT = P(0x55301a, T.wood, 0, 0.6, 0.5), BIRCH = P(0x7e4a24, T.wood, 0, 0.58, 0.5), BEECH = P(0x683a1e, T.wood, 0, 0.62, 0.5),
   POLY = P(0x353833, T.poly, 0.05, 0.62, 0.5), DARK = P(0x1d1f20, T.poly, 0.1, 0.58, 0.5), TAN = P(0x7a6a4a, T.poly, 0.05, 0.6, 0.5), OLIVE = P(0x4f5839, T.park, 0.35, 0.55), BONE = P(0xd6cfae, T.park, 0, 0.5),
   RUBBER = P(0x202121, T.check, 0, 0.85, 0.2), GRIPWOOD = P(0x5c3419, T.check, 0, 0.5, 0.5), CHECKED = P(0x30322f, T.check, 0.05, 0.65, 0.4),
   CANVAS = P(0x6e6a48, T.weave, 0, 0.95, 0.2), LEATHER = P(0x4a3020, T.poly, 0, 0.7, 0.3), TAPE = P(0xb89a5a, T.weave, 0, 0.85, 0),
@@ -90,12 +90,14 @@ export function lathe(pts, paint, { x = 0, y = 0, z = 0, axis = 'z', sides } = {
     return out;
   });
 }
+// a profile for one side or the other: kept running forward, so it still faces out
+export const side = (pts, s) => (s < 0 ? pts.map(([t, r]) => [-t, r]).reverse() : pts);
 // a plain round bar with its ends taken off
 export const rod = (r, z0, z1, paint, at = {}) => { const e = Math.min(r * 0.25, (z1 - z0) / 4); return lathe([[z0, 0], [z0, r - e], [z0 + e, r], [z1 - e, r], [z1, r - e], [z1, 0]], paint, at); };
 // the end of a barrel, with a hole down it
 export const bore = (z0, z1, r, y, paint, hole = r * 0.55) => [lathe([[z0, r], [z1 - 0.002, r], [z1, r - 0.0015], [z1, hole]], paint, { y }), lathe([[z1, hole], [z1 - 0.02, hole * 0.9], [z1 - 0.02, 0]], DARK, { y })];
 // pins and screws show on both sides; `w` is the thickness of what they go through
-export const screw = (y, z, w, r = 0.0045, paint = STEEL) => [-1, 1].flatMap(s => [lathe([[0, 0], [0, r], [0.0012, r * 0.85], [0.0012, 0]].map(([t, q]) => [t * s, q]), paint, { x: s * w / 2, y, z, axis: 'x', sides: 10 }),
+export const screw = (y, z, w, r = 0.0045, paint = STEEL) => [-1, 1].flatMap(s => [lathe(side([[0, 0], [0, r], [0.0012, r * 0.85], [0.0012, 0]], s), paint, { x: s * w / 2, y, z, axis: 'x', sides: 10 }),
   box(0.0006, r * 0.32, r * 1.5, s * (w / 2 + 0.0014), y, z, DARK, { a: 0.6 + z * 40 % 1, b: 0 })]);
 // a mounting rail: a bar with its teeth
 export const rail = (z0, z1, y, paint = BLACK, w = 0.019) => [prism(rect(z0, z1, y - 0.007, y - 0.002), w * 0.75, paint, { b: 0.001 }),
@@ -148,12 +150,14 @@ function geometry(parts, lod) {
         const [p, n, edge] = t[k], s = 1 / TILE[m.t];
         pos.push(p.x, p.y, p.z); _b.copy(n).normalize(); nor.push(_b.x, _b.y, _b.z);
         uv.push((side === 2 ? p.x : p.z) * s, (side === 1 ? p.x : p.y) * s);
-        col.push(c.r, c.g, c.b); mr.push(m.t, m.m, m.r, edge ? m.w : 0);
+        col.push(c.r, c.g, c.b); mr.push(m.t / 255, m.m, m.r, edge ? m.w : 0);
       }
     }
   }
   const g = new THREE.BufferGeometry();
-  for (const [name, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['mr', mr, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+  // packed small: a match holds many of these
+  for (const [name, a, n, Type, one] of [['position', pos, 3, Float32Array, 0], ['normal', nor, 3, Int16Array, 32767], ['uv', uv, 2, Float32Array, 0], ['color', col, 3, Uint16Array, 65535], ['mr', mr, 4, Uint8Array, 255]])
+    g.setAttribute(name, new THREE.BufferAttribute(Type.from(a, one ? v => Math.round(v * one) : v => v), n, !!one));
   return g;
 }
 export const levels = parts => [0, 1, 2].map(lod => geometry(parts, lod));
@@ -221,9 +225,10 @@ METAL.onBeforeCompile = s => {
   s.vertexShader = 'attribute vec4 mr; varying vec4 vMr; varying vec2 vSkin;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMr = mr; vSkin = uv;');
   s.fragmentShader = 'uniform highp sampler2DArray uGun; varying vec4 vMr; varying vec2 vSkin;\n' + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
-      vec4 skin = texture(uGun, vec3(vSkin, floor(vMr.x + 0.5)));
+      float layer = floor(vMr.x * 255.0 + 0.5);
+      vec4 skin = texture(uGun, vec3(vSkin, layer));
       float bare = 0.0;
-      if (abs(vMr.x - 6.0) < 0.5) diffuseColor.rgb *= skin.a < 0.3 ? 0.35 : skin.a > 0.7 ? 1.9 : 1.0;
+      if (abs(layer - 6.0) < 0.5) diffuseColor.rgb *= skin.a < 0.3 ? 0.35 : skin.a > 0.7 ? 1.9 : 1.0;
       else bare = vMr.w * smoothstep(0.42, 0.85, skin.a);
       diffuseColor.rgb *= skin.r * 1.9921875;
       diffuseColor.rgb = mix(diffuseColor.rgb, vMr.y > 0.3 ? vec3(0.42, 0.43, 0.45) : diffuseColor.rgb * 2.1 + 0.012, bare);`)
@@ -231,7 +236,7 @@ METAL.onBeforeCompile = s => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vMr.y, vMr.y > 0.3 ? 1.0 : vMr.y, bare);')
     .replace('#include <normal_fragment_maps>', `{
       vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-      float det = dot(sx, r1), bump = skin.b * (abs(vMr.x - 4.0) < 0.5 || abs(vMr.x - 5.0) < 0.5 ? 0.0007 : 0.00016);
+      float det = dot(sx, r1), bump = skin.b * (abs(vMr.x * 255.0 - 4.5) < 1.0 ? 0.0007 : 0.00016);
       vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
       normal = normalize(abs(det) * normal - g);
     }`);
