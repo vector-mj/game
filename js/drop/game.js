@@ -37,6 +37,7 @@ const LOOT = Object.keys(GUNS).filter(k => GUNS[k].loot), LOOTS = LOOT.reduce((t
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
 const IDLE = { lean: 0, mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
+export const SUPPLY = [['sniper', 'heavysniper', 'lmg', 'launcher'], ['dmr', 'heavyar', 'oldlmg']], ROCKET_DMG = { blast: 130, vehicle: 420 }; // what a supply drop may hold, and what a rocket does
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
@@ -934,9 +935,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       p.addScaledVector(d, Math.min(t, L)); r.mesh.lookAt(_k1.copy(p).add(d));
       if ((r.puff -= dt) <= 0 && r.t > 0.1 && p.distanceTo(cam.position) < 500) { r.puff = 0.025; fx.trail(p); }
       if (hit || r.t > 7) {
-        if (hitR) rideHurt(hitR, 420, r.by);
+        if (hitR) rideHurt(hitR, ROCKET_DMG.vehicle, r.by);
         if (hitS) shipHurt(500, r.by);
-        explode(p.clone(), { r: 6, dmg: 130, by: r.by, kind: 'Launcher', size: 1.3 });
+        explode(p.clone(), { r: 6, dmg: ROCKET_DMG.blast, by: r.by, kind: 'Launcher', size: 1.3 });
         scene.remove(r.mesh); G.rockets.splice(i, 1);
       }
     }
@@ -979,7 +980,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
           addItem('crate', d.x, h, d.z, { plain: true, cash: 500, ammo: 120, plates: 3, meds: 2, nades: { frag: 2, smoke: 1, stun: 1 } });
           addItem('wear', d.x, h, d.z + 2.2, { wear: pick(SUITS) }); addItem('wear', d.x, h, d.z - 2.2, { wear: pick(MASKS) });
           addItem('att', d.x, h, d.z + 1.2, { part: 'scope' }); addItem('att', d.x, h, d.z - 1.2, { part: 'silencer' });
-          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'heavysniper', 'lmg', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['dmr', 'heavyar', 'oldlmg']) });
+          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(SUPPLY[0]) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(SUPPLY[1]) });
           fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
         }
       } else if ((d.t += dt) > 120) { scene.remove(d.mesh, d.mesh.userData.smoke); G.drops.splice(i, 1); continue; }
