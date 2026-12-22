@@ -829,6 +829,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
     D.dispose();
   }
+  { // you lean out, and lying down at a run is a dive that lands you flat and unhurt
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, c = { ...pc }, tick = n => { for (let f = 0; f < n; f++) D.tick(1 / 30, c); };
+    const x = w.towns[0].x, z = w.towns[0].z - 25; me.s.pos.set(x, w.floor(x, z, w.height(x, z) + 0.2), z); Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; me.p.grounded = true; tick(10);
+    c.lean = 1; tick(15); assert(me.s.peek > 0.9, 'leaning'); c.lean = 0; c.mz = 1; c.run = true; tick(30); assert(me.s.peek < 0.05 && me.sprinting, 'running upright');
+    const from = me.s.pos.z; c.prone = true; tick(2); assert(me.dive && me.prone, 'dives'); tick(40);
+    assert(!me.dive && me.p.grounded && me.hp === 100 && me.s.pos.z - from > 2.5, 'lands ' + (me.s.pos.z - from));
+    D.dispose();
+  }
   { // cars and helicopters: get in, drive, steer, shoot them, run people over, blow them up; fly, land, jump out, shot down
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), HALF = 1024;
