@@ -9,6 +9,7 @@ import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
+import { keepIn } from './moves.js';
 import { SEATS } from './ship.js';
 import { GEAR } from './gear.js';
 import { makeNight, GOGGLES } from './night.js';
@@ -208,18 +209,19 @@ function view(dt) {
       if (first) { // at the eyes, the steps' bounce smoothed
         const e = w.s.eye;
         camY = camY === null ? e.y : camY + (e.y - camY) * Math.min(1, dt * 18);
-        camera.position.set(e.x, camY, e.z);
+        keepIn(world, piv.set(p.x, p.y + 0.6, p.z), camera.position.set(e.x, camY, e.z), 0.12); // a head can stick out past what stops the body
         fov = lerp(74, zoom ? 74 / zoom : 56, ads);
       } else {
         const h = st === 'down' ? 0.9 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         let side = 0.35 + 0.5 * w.s.peek;
-        side = Math.sign(side) * Math.min(Math.abs(side), world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2); // not out through a wall
+        side = Math.sign(side) * Math.min(Math.abs(side), Math.max(0, world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2)); // not out through a wall
         piv.set(p.x, camY, p.z).addScaledVector(cr, side);
         dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
         const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t, k = clamp((ads - 0.15) / 0.7, 0, 1);
-        tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.05, len)); // back against a wall, the eye stays on this side of it
-        camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
+        tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0, len)); // back against a wall, the eye stays on this side of it
+        tp.y -= 0.5; world.push(tp, 0.12, 0.6); tp.y += 0.5; // and a little off a wall beside it, or its edge would show the other side
+        camera.position.lerpVectors(tp, keepIn(world, dir.set(p.x, p.y + 0.6, p.z), eye.copy(w.s.eye), 0.12), k * k * (3 - 2 * k));
         if (w.swim) camera.position.y = Math.max(camera.position.y, 0.35);
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
       }
