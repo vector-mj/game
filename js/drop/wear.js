@@ -96,7 +96,7 @@ const LIMBS = [
   [[0, 1.56, 0], [0, 1.28, 0], CHEST, CHEST, 0.2, 0.135, 11, 4], [[0, 1.28, 0], [0, 1.02, 0], SPINE, HIPS, 0.17, 0.125, 10, 3], [[0, 1.02, 0], [0, 0.86, 0], HIPS, HIPS, 0.175, 0.13, 9, 2],
   [[0, 1.52, -0.2], [0, 1.22, -0.2], CHEST, CHEST, 0.15, 0.09, 8, 3], // over the pack
   [[0, 1.92, 0], [0, 1.72, -0.01], HEAD, HEAD, 0.112, 0.128, 10, 3],
-  [[0, 1.74, -0.02], [0, 1.56, -0.02], HEAD, CHEST, 0.09, 0.1, 8, 2],
+  [[0, 1.68, -0.03], [0, 1.54, -0.02], NECK, CHEST, 0.09, 0.1, 8, 2],
   ...[1, -1].flatMap(k => {
     const x = 0.2 * k, arm = k > 0 ? 6 : 9, leg = k > 0 ? 12 : 15, lx = 0.1 * k;
     return [[[x, 1.54, 0], [x, 1.24, 0], arm, arm, 0.062, 0.066, 5, 4], [[x, 1.22, 0], [x, 1.02, 0], arm + 1, arm + 1, 0.05, 0.05, 5, 3],
@@ -113,14 +113,16 @@ function ghillie(lod) {
     for (let i = 0; i < count; i++) {
       // spread evenly by the golden ratio, roughened
       const u = min(1, ((i + 0.5) / count) + (r() - 0.5) * 0.12), t = i * 2.39996 + r() * 0.5, n = new V(sin(t), 0, cos(t));
-      if (b0 === HEAD && n.z > 0.45 && (u > 0.2 || b1 !== HEAD)) continue; // the face stays clear
+      if ((b0 === HEAD && n.z > 0.45 && u > 0.2) || (b0 === NECK && n.z > 0.3)) continue; // the face stays clear
       const k = r(), column = k < 0.55 ? STRANDS : k < 0.84 ? LEAVES_ : k < 0.93 ? RAG : TWIG, p = at(u, t, 0.98 + 0.22 * r());
+      if (column === TWIG && b0 > CHEST + 2 && b0 < 12) continue;
       if (column === TWIG) hang(m, r, p, n, W(u), (0.14 + 0.1 * r()) * big, (0.07 + 0.03 * r()) * big, TWIG, pick([0x8a7048, 0x6f6a3c, 0x9a8258]), 1.1, 0.7 - r());
-      else hang(m, r, p, n, W(u), (0.09 + 0.14 * r()) * big, (0.06 + 0.05 * r()) * big, column, pick(LEAVES), column === LEAVES_ ? 0.7 : 0.4);
+      else hang(m, r, p, n, W(u), (0.09 + 0.14 * r()) * big * (b0 > CHEST + 2 && b0 < 12 ? 0.65 : 1), // shorter on the arms, out of your own view
+         (0.06 + 0.05 * r()) * big, column, pick(LEAVES), column === LEAVES_ ? 0.7 : 0.4);
     }
     if (lod < 2) for (let j = 0; j < rows; j++) for (let i = 0; i < around; i++) { // the net they are tied to
       const t0 = i / around * PI * 2, t1 = (i + 1) / around * PI * 2, u0 = j / rows, u1 = (j + 1) / rows;
-      if (b0 === HEAD && cos((t0 + t1) / 2) > 0.45 && (j > 0 || b1 !== HEAD)) continue;
+      if ((b0 === HEAD && cos((t0 + t1) / 2) > 0.45 && j > 0) || (b0 === NECK && cos((t0 + t1) / 2) > 0.3)) continue;
       m.quad([at(u0, t0, 1.02), at(u0, t1, 1.02), at(u1, t1, 1.02), at(u1, t0, 1.02)], NET, (j % 3) / 4, (j % 3 + 1) / 4, pick([0x5a5c34, 0x6e6238]), [W(u0), W(u0), W(u1), W(u1)], new V(sin((t0 + t1) / 2), 0, cos((t0 + t1) / 2)));
     }
   }

@@ -24,8 +24,8 @@ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       diffuseColor.rgb *= a > 0.84 ? vec3(0.55, 0.55, 0.5) : b > 0.86 ? vec3(1.45, 1.36, 1.12) : b < 0.44 ? vec3(0.9, 0.76, 0.6) : vec3(1.0); }
     if (k == 2.0) { vec3 q = floor(p * 75.0); float a = vn(q * 0.23) + 0.3 * h3(q), b = vn(q * 0.19 + 9.1) + 0.3 * h3(q + 5.0);
       diffuseColor.rgb *= a > 0.8 ? vec3(0.62) : b > 0.8 ? vec3(1.38, 1.34, 1.22) : b < 0.42 ? vec3(0.82, 0.8, 0.72) : vec3(1.0); }
-    if (k == 3.0) { float a = sin(p.y * 105.0 + 5.0 * vn(p * 11.0) + 2.0 * sin(p.x * 30.0 + p.z * 23.0));
-      diffuseColor.rgb *= a > 0.55 && vn(p * 19.0) > 0.36 ? vec3(0.45, 0.43, 0.38) : a < -0.8 ? vec3(1.28, 1.2, 0.98) : vec3(1.0); }
+    if (k == 3.0) { float a = sin(p.y * 62.0 + 9.0 * vn(p * 13.0) + 3.0 * sin(p.x * 31.0 + p.z * 24.0));
+      diffuseColor.rgb *= a > 0.7 && vn(p * 19.0) > 0.45 ? vec3(0.64, 0.62, 0.55) : a < -0.85 && vn(p * 23.0) > 0.4 ? vec3(1.18, 1.13, 0.98) : vec3(1.0); }
     if (k >= 1.0 && k <= 4.0) { float crease = vn(p * vec3(16.0, 58.0, 16.0)) - 0.5; diffuseColor.rgb *= 1.0 + 0.26 * crease + fine * 0.16 * (vn(p * 420.0) - 0.5); }
     if (k == 5.0) diffuseColor.rgb *= 1.0 + 0.2 * (vn(p * 60.0) - 0.5) + fine * (0.2 * sin(p.y * 900.0) * sin((p.x + p.z) * 900.0));
     if (k == 6.0) diffuseColor.rgb *= 1.0 + 0.1 * (vn(p * 90.0) - 0.5) + 0.07 * (vn(p * 25.0) - 0.5);

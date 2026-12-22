@@ -1507,6 +1507,15 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   a.s.setMask('shade'); a.s.setSuit(null); assert.equal(a.s.worn.length, 2); assert.equal(a.s.mask, 'shade');
   a.s.setMask('nothing'); assert(a.s.mask === null && a.s.worn.length === 0);
 }
+{ // Deadzone looks: seeded, both sexes, lighter the farther off, nothing broken
+  const { person, buildBody } = await import('./js/drop/body.js'), { wearParts, WEAR } = await import('./js/drop/wear.js');
+  const all = Array.from({ length: 48 }, (_, i) => person(i));
+  assert.deepEqual(person(5), all[5]);
+  for (const k of ['female', 'head', 'vest', 'pack', 'boots', 'gloves', 'hair']) assert(new Set(all.map(p => p[k])).size > 1, `deadzone looks: ${k} varies`);
+  const sound = g => g.index.count > 0 && g.attributes.position.array.every(Number.isFinite), lighter = list => list.every((g, i) => sound(g) && (!i || g.index.count < list[i - 1].index.count));
+  for (const seed of [0, 7, 23]) assert(lighter([0, 1, 2].map(l => buildBody({ skin: 0xc69c7d }, seed, l))), 'deadzone looks: a body');
+  for (const name in WEAR) assert(lighter([0, 1, 2].map(l => wearParts(name, true, l)[0][0])), `deadzone looks: ${name}`);
+}
 console.log('all ok');
 { // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out
   const { shotRoom } = await import('./js/drop/fx.js'), v = (own, gain) => ({ own, far: false, gain, from: 0, to: 2, g: { gain: { setTargetAtTime() {} } }, src: { stop() {} } });
