@@ -6,13 +6,14 @@ export const GEAR = { // time: seconds your hands are busy; loot: how often it i
   repair: { name: 'Repair kit', price: 900, max: 2, time: 3, loot: 3, col: 0x3f6d8f },
   mine: { name: 'Claymore', price: 700, max: 2, time: 1.2, loot: 3, col: 0x56603a, size: 0.5, down: true },
   beacon: { name: 'Respawn beacon', price: 4000, max: 1, time: 2.5, loot: 1, col: 0xc9a24a, size: 0.7, down: true, uses: 2 },
+  ammobox: { name: 'Ammo box', price: 800, max: 1, time: 1, loot: 2, col: 0x6a5a30, size: 0.55, down: true, uses: 480 },
 };
 export const noGear = () => Object.fromEntries(Object.keys(GEAR).map(k => [k, 0]));
 const KINDS = Object.keys(GEAR), LOOTS = KINDS.flatMap(k => Array(GEAR[k].loot).fill(k));
 export const lootGear = () => LOOTS[Math.floor(Math.random() * LOOTS.length)];
 export const nextGear = a => { const i = KINDS.indexOf(a.gk); for (let j = 1; j <= KINDS.length; j++) { const k = KINDS[(i + j) % KINDS.length]; if (a.gear[k] > 0) return k; } return a.gk; };
 
-export function makeGear({ G, M, me, ui, fx, world, scene, agents, explode }) {
+export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode }) {
   const placed = G.placed = [], proto = {}, V = THREE.Vector3;
   const ahead = o => ({ x: Math.sin(o.yaw), z: Math.cos(o.yaw) });
   const seesTo = (o, p, h) => { const from = new V(o.pos.x, o.pos.y + 0.3, o.pos.z), d = new V(p.x, p.y + h, p.z).sub(from), len = d.length(); return len < 0.5 || world.ray(from, d.divideScalar(len), len).t > len - 0.4; };
@@ -35,7 +36,16 @@ export function makeGear({ G, M, me, ui, fx, world, scene, agents, explode }) {
       const o = placed[i];
       if (!o) continue;
       o.t += dt;
-      if (o.kind === 'beacon') { // an enemy who stands by it breaks it
+      if (o.kind === 'ammobox') for (const v of agents) { // your side fills up beside it, a handful a second
+        if (v.state !== 'ground' || v.team !== o.by.team || G.t - (v.fedAt ?? -9) < 1 || v.s.pos.distanceToSquared(o.pos) > 5) continue;
+        const n = Math.min(60, o.uses, MAX.ammo - v.ammo), rocket = v.guns.includes('launcher') && v.rockets < MAX.rockets && o.uses - n >= 60;
+        if (n <= 0 && !rocket) continue;
+        v.fedAt = G.t; v.ammo += n; o.uses -= n; if (rocket) { v.rockets++; o.uses -= 60; }
+        if (v === me) fx.play('pickup', null, 0.45);
+        if (o.uses <= 0) { remove(o); break; }
+      }
+      if (!placed.includes(o)) continue;
+      if (o.kind === 'beacon' || o.kind === 'ammobox') { // an enemy who stands by it breaks it
         o.hit = agents.some(v => v.state === 'ground' && v.team !== o.by.team && v.s.pos.distanceToSquared(o.pos) < 2.3) ? o.hit + dt : 0;
         if (o.hit > 1.5) { if (o.by.team === me.team) ui.toast(GEAR[o.kind].name + ' destroyed'); fx.play('clink', o.pos, 1, { far: 20 }); remove(o); continue; }
       }

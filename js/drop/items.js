@@ -125,6 +125,14 @@ const MAKE = {
     put(g, new THREE.SphereGeometry(0.085, 16, 10), mat(0xf0b43c, 0.3, 0, { emissive: 0xb06a10 }), 0, 0.92, 0);
     put(g, box(0.18, 0.08, 0.02), STEEL, 0, 0.16, 0.265);
   },
+  ammobox(g) { // an open wooden chest of rounds with a white band
+    const wood = mat(0x6a5a30, 0.85);
+    put(g, block(1, 0.44, 0.56, 0.03), wood, 0, 0.22, 0);
+    put(g, box(1.02, 0.09, 0.58), WHITE, 0, 0.24, 0);
+    put(g, box(1, 0.07, 0.56), wood, 0, 0.55, -0.42, -1.1);
+    for (let k = 0; k < 9; k++) for (const z of [-0.12, 0.06]) { put(g, tube(0.04, 0.14, 10), BRASS, -0.38 + k * 0.095, 0.47, z); put(g, tube(0.026, 0.08, 10, 0.004), COPPER, -0.38 + k * 0.095, 0.58, z); }
+    for (const x of [-0.52, 0.52]) put(g, box(0.06, 0.1, 0.26), DARK, x, 0.3, 0);
+  },
   cash(g) { // three banded bundles of notes
     const note = paint(256, 128, x => { x.fillStyle = '#8fb884'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#2f5a38'; x.lineWidth = 7; x.strokeRect(9, 9, 238, 110); x.lineWidth = 3; x.beginPath(); x.ellipse(128, 64, 40, 44, 0, 0, 7); x.stroke(); x.fillStyle = '#2f5a38'; x.font = 'bold 44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 66); x.font = 'bold 24px serif'; for (const [px, py] of [[38, 32], [218, 32], [38, 98], [218, 98]]) x.fillText('50', px, py); });
     const edge = paint(64, 64, x => { x.fillStyle = '#c4d3ac'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#6f8a5c'; for (let y = 2; y < 64; y += 6) x.fillRect(0, y, 64, 2); });

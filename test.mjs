@@ -782,6 +782,13 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     T.judgeT = 1e9; die(); assert(me.state === 'ground' && !T.placed.length, 'the second time uses it up');
     o = set(); stand(me, 40, 0); stand(foe, o.pos.x - t0.x, o.pos.z - t0.z); foe.bot.goal.copy(o.pos); foe.bot.think = 99; tick(60); assert(!T.placed.length, 'an enemy breaks it');
   }
+  { // the ammo box feeds your side only, and runs out
+    clear(); stand(me); me.gear.ammobox = 1; me.gk = 'ammobox'; pc.gear = true; tick(1); pc.gear = false; tick(40);
+    const o = T.placed.at(-1); assert(o?.kind === 'ammobox');
+    me.ammo = 0; stand(me, o.pos.x - t0.x, o.pos.z - t0.z - 1); tick(40); assert(me.ammo >= 60 && me.ammo <= 120, `a handful a second: ${me.ammo}`);
+    for (let k = 0; k < 12; k++) { me.ammo = 0; tick(35); }
+    assert(!T.placed.includes(o), 'it runs out');
+  }
   T.dispose();
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on

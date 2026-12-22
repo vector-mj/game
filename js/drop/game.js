@@ -65,7 +65,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
   }
   const me = G.me = agents[0];
-  const gear = makeGear({ G, M, me, ui, fx, world, scene, agents, explode });
+  const gear = makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode });
   me.name = 'You'; me.bot = null;
   for (const a of agents) a.s.mark.visible = a.team === me.team && a !== me;
 
