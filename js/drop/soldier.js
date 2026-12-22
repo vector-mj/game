@@ -2,6 +2,7 @@
 // The feet step on the real ground, the gun follows the aim, the hands stay on the gun,
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
+import { gunDetail } from './gunkit.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
@@ -48,7 +49,7 @@ function body(look, seed, lod) {
 }
 export const LODS = [0, 9, 30]; // metres at which each level of detail takes over
 let finest = 0, serial = 0;
-export function setDetail(low) { finest = low ? 1 : 0; } // the low graphics setting never builds the finest
+export function setDetail(low) { finest = low ? 1 : 0; gunDetail(low); } // the low graphics setting never builds the finest
 
 const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V();
 function point(q, down, front) { // turns a bone so its -y runs along down, and its +z as near front as it can
