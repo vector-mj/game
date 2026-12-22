@@ -931,7 +931,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const drop = name => D.carried().find(e => e.name.startsWith(name)).drop(), take = name => D.nearby().find(e => e.name.startsWith(name))?.take();
     assert(drop('Launcher'), 'the launcher is put down'); tick(10);
     assert.deepEqual([me.guns, me.slot, me.rockets, D.nearby().length], [['rifle', null], 0, 0, 1]);
-    assert.equal(drop('Rifle'), false, 'the last gun stays');
+    assert.equal(drop('Kestrel'), false, 'the last gun stays');
     assert(take('Launcher') && me.rockets === 2, `no free rockets from dropping it: ${me.rockets}`);
     assert(drop('Armor plate') && drop('Ammo')); tick(10);
     assert.deepEqual([me.plates, me.ammo, D.items.length], [1, 30, 2], 'what you dropped is not picked up again by walking');
