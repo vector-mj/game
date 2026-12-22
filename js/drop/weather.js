@@ -40,7 +40,8 @@ void main() {
     kind: 'clear', gloom: 0, ...KINDS.clear,
     set(kind) { Object.assign(W, { rain: false, gloom: 0 }, KINDS[kind] ?? KINDS.clear, { kind: KINDS[kind] ? kind : 'clear' }); cover.value = W.cover; gloom.value = W.gloom; rain.visible = !!W.rain; },
     haze(color) { return color.lerp(GREY, W.grey).multiplyScalar(1 - W.gloom); }, // give it a fresh copy of the hour's haze colour
-    tick(dt, eye, world) { // is there a roof over the eye
+    tick(dt, eye, world, inside) { // is there a roof over the eye; inside: a room with none of it
+      rain.visible = !!W.rain && !inside;
       if (rain.visible && (look -= dt) <= 0) { look = 0.25; dry.value = world.ray(eye, UP, 30).what === 'wall' ? 7 : 0; }
     },
   };

@@ -4,6 +4,7 @@ import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
 import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
 import { pickSites, onSite, buildSite } from './big.js';
+import { makeJail } from './jail.js';
 
 export const SIZE = 2048, CELL = 8, N = SIZE / CELL, CHUNK = 32, HALF = SIZE / 2, STEP = 0.45;
 // what a box is made of, by its surface: bullets and blasts care
@@ -396,12 +397,28 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (up.what === 'wall') lamps.push({ x: sp.x, y: sp.y + 0.6 + up.t - 0.12, z: sp.z, floor: sp.y + 0.2, r: 2.6 });
   });
 
-  // the jail: a walled yard on a platform out at sea, where the fallen fight for a second chance
+  // the jail: a ruined washroom on a platform out at sea, where the fallen fight for a second chance (jail.js)
   const jail = { x: HALF - 140, y: 1.5, z: -(HALF - 140) };
   jail.a = { x: jail.x - 15, z: jail.z }; jail.b = { x: jail.x + 15, z: jail.z };
-  block(jail.x - 18, -18, jail.z - 12, jail.x + 18, jail.y, jail.z + 12, 0x8a8a84);
-  walls(jail.x - 18, jail.z - 12, jail.x + 18, jail.z + 12, jail.y, 3.2, 0.4, 0x6e6e68, [], S.concrete);
-  for (const [dx, dz, w, d, h] of [[-8, -4, 3, 1, 1.2], [8, 4, 3, 1, 1.2], [0, 0, 1.2, 4, 1.6], [-4, 6, 1, 3, 1.2], [4, -6, 1, 3, 1.2]]) block(jail.x + dx - w / 2, jail.y, jail.z + dz - d / 2, jail.x + dx + w / 2, jail.y + h, jail.z + dz + d / 2, 0x8d6a44, true, S.planks);
+  block(jail.x - 18.4, -18, jail.z - 15.1, jail.x + 18.4, jail.y, jail.z + 12.4, 0x8a8a84);
+  const room = makeJail(jail, b => { solid([...b, null]); });
+  jail.seats = room.seats;
+  const JS = 0.5, JX = 72, JZ = 48, steps = new Int16Array(JX * JZ);
+  let shut = null, goalAt = -1;
+  const jcell = q => clamp(Math.floor((q.x - jail.x + 18) / JS), 0, JX - 1) + JX * clamp(Math.floor((q.z - jail.z + 12) / JS), 0, JZ - 1);
+  const jmid = c => ({ x: jail.x - 18 + (c % JX + 0.5) * JS, z: jail.z - 12 + (Math.floor(c / JX) + 0.5) * JS });
+  const jnext = c => [c % JX ? c - 1 : -1, c % JX < JX - 1 ? c + 1 : -1, c - JX, c + JX < steps.length ? c + JX : -1].filter(n => n >= 0);
+  jail.way = (p, g) => { // for bots: the next bit of the shortest way across the room's floor, round what is in it
+    shut ??= Array.from({ length: steps.length }, (_, c) => { const m = jmid(c), q = va.set(m.x, jail.y, m.z); push(q, 0.38, 1.8); return Math.hypot(q.x - m.x, q.z - m.z) > 0.01; });
+    const to = jcell(g);
+    if (to !== goalAt) {
+      goalAt = to; steps.fill(32767); steps[to] = 0;
+      for (let q = [to], k = 0; k < q.length; k++) for (const n of jnext(q[k])) if (steps[n] === 32767 && !shut[n]) { steps[n] = steps[q[k]] + 1; q.push(n); }
+    }
+    let c = jcell(p);
+    for (let k = 0; k < 2; k++) c = jnext(c).reduce((a, n) => steps[n] < steps[a] ? n : a, c);
+    return steps[c] ? jmid(c) : g;
+  };
 
   // trees, plants and rocks, thick in the forests
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
@@ -439,6 +456,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const M = materials({ rich, size: rich ? 512 : 256, map: lookup(splat, MAP), depth: lookup(deep, W), half: HALF });
 
   const group = new THREE.Group(), c = new THREE.Color();
+  group.add(room.mesh);
   // small numbers, to spare a phone's memory
   const small = (T, l, k) => { const a = new T(l.length); for (let i = 0; i < l.length; i++) a[i] = Math.min(1, l[i]) * k; return a; }; // a loop: map() took most of the time
   const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.BufferAttribute(small(Uint16Array, l, 65535), 3, true), normal: l => new THREE.BufferAttribute(small(Int8Array, l, 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.BufferAttribute(small(Uint8Array, l, 255), 2, true) };

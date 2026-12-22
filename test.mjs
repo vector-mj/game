@@ -1329,6 +1329,35 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   G.dispose();
 }
 
+{ // Deadzone jail: the duel is fought in the washroom, unseen at the start, walled in and roofed; the bot finds you wherever you stand
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 }, J = w.jail, V = THREE.Vector3;
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new V(), aimD: new V(0, 0, 1) };
+  assert(w.ray(new V(J.a.x, J.y + 1.5, J.a.z), new V(1, 0, 0), 40).t < 29, 'the two can see each other at the start');
+  for (const [x, z] of [[-15, 0], [0, 5], [13, -5]]) assert(w.ray(new V(J.x + x, J.y + 1.6, J.z + z), new V(0, 1, 0), 9).what === 'wall', 'no roof');
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const p = new V(J.x + dx * 17, J.y, J.z + dz * 11); for (let k = 0; k < 60; k++) { p.x += dx * 0.1; p.z += dz * 0.1; w.push(p, 0.35, 1.8); } assert(Math.abs(p.x - J.x) < 18 && Math.abs(p.z - J.z) < 12, `out through a wall: ${p.x - J.x} ${p.z - J.z}`); }
+  for (const [x, z] of [[-15, 0], [-7.5, 10.6], [-8, -11], [13, 8], [16, -10]]) {
+    const G = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = G.me, other = G.agents.filter(a => a.team !== me.team);
+    other[0].state = 'jail'; other[1].state = 'jail'; other[2].state = 'jail'; for (const a of other.slice(0, 3)) a.timer = 1e9;
+    Object.assign(me, { state: 'dead', timer: 99, jailed: false }); G.jailOpen = true; G.t = 300; me.vision = 'nv';
+    G.tick(1 / 30, pc);
+    const foe = G.duel?.foe;
+    assert(foe && me.inJail && me.state === 'ground' && foe.inJail && !me.vision, 'the duel starts');
+    assert(me.s.pos.distanceTo(new V(J.a.x, J.y, J.a.z)) < 0.1, 'my end');
+    G.tick(1 / 30, pc);
+    const seated = G.agents.filter(a => a.seated);
+    assert(seated.length === 2 && seated.every(a => Math.abs(a.s.pos.y - J.y - 2.3) < 0.01 && a.s.pos.z < J.z - 12), 'two wait in the gallery');
+    cam.position.copy(me.s.pos);
+    for (let f = 0; f < 100; f++) G.tick(1 / 30, pc);
+    assert(seated.every(a => a.s.obj.visible && Math.abs(a.s.pos.y - J.y - 2.3) < 0.01), 'they are seen there');
+    me.s.pos.set(J.x + x, J.y, J.z + z); w.push(me.s.pos, 0.35, 1.8);
+    let f = 0; for (; f < 30 * 60 && G.duel && !G.duel.done; f++) G.tick(1 / 30, pc);
+    assert(G.duel?.done?.loser === me, `the bot does not reach ${x},${z}: it is at ${(foe.s.pos.x - J.x).toFixed(1)},${(foe.s.pos.z - J.z).toFixed(1)}`);
+    for (let k = 0; k < 90; k++) G.tick(1 / 30, pc);
+    assert(!G.duel && !foe.inJail && me.state === 'out', 'the winner drops back in');
+    G.dispose();
+  }
+}
+
 { // Deadzone night: day turns to night and back, goggles lie indoors, are picked up, switched and left behind
   const { darkAt, indoor } = await import('./js/drop/night.js');
   assert.deepEqual([0, 150, 180, 210, 450, 480, 510, 600, 780].map(darkAt), [0, 0, 0.5, 1, 1, 0.5, 0, 0, 0.5]);
