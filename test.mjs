@@ -22,7 +22,7 @@ import { makeWorld } from './js/drop/world.js';
 import { findLedge, ledgePos } from './js/drop/moves.js';
 import { conceal } from './js/drop/wear.js';
 import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
-import { makeGame } from './js/drop/game.js';
+import { makeGame, STAGES } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { makeRide, sail } from './js/drop/rides.js';
 import { into, out } from './js/drop/places.js';
@@ -928,6 +928,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   const ui = new Proxy({}, { get: (_, k) => k === 'feed' ? e => feed.push(e) : () => {} });
   const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
   const t0 = Date.now(), G = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui });
+  G.t = 3000; G.zone.t = 400; // late in a long match: daylight, bots at full sight and aim, the circle about to close
   for (let f = 0; f < 30 * 180; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
   const kills = feed.filter(e => !e.down).length, downs = feed.length - kills;
   assert(kills > 20 && downs > 5 && G.zone.stage >= 1 && G.agents.some(a => a.jailed), `squad: ${kills} kills, ${downs} downs, stage ${G.zone.stage}`);
@@ -1284,7 +1285,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     me.hp = 100; me.p.vy = 5.4; me.p.grounded = false; tick(30); assert.equal(me.hp, 100, 'a jump does not');
     me.s.pos.y += 3.4; me.p.grounded = false; me.p.vy = 0; tick(30); assert(me.hp < 97 && me.hp > 85, `out of an upstairs window stings: ${me.hp}`);
     const hold = () => { Object.assign(D.zone, { x: 0, z: 0, r: 1250, t: 0, stage: -1 }); me.hp = 100; }; // the circle stays open
-    for (let f = 0; f < 170 * 30 && !D.drops.length; f += 30) { hold(); tick(30); }
+    for (let f = 0; f < 280 * 30 && !D.drops.length; f += 30) { hold(); tick(30); }
     assert(D.drops.length === 1, 'a supply drop comes');
     const d0 = D.drops[0]; for (let f = 0; f < 40 * 30 && !d0.landed; f += 30) { hold(); tick(30); }
     const near = D.items.map(it => [it, Math.hypot(it.pos.x - d0.x, it.pos.z - d0.z)]);
@@ -1302,6 +1303,25 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     D.dispose();
   }
   console.log(`deadzone match: ${kills} kills and ${downs} downs in 180 s of squads, run in ${Date.now() - t0} ms`);
+}
+{ // Deadzone long matches and War's wide front
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 }, ui = new Proxy({}, { get: () => () => {} });
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const run = (G, s) => { for (let f = 0; f < 30 * s; f++) { cam.position.copy(G.me.s.pos); G.tick(1 / 30, pc); } };
+  const mins = STAGES.reduce((t, s) => t + s[0] + s[1], 0) / 60;
+  assert(mins > 27 && mins < 31, `a match is about half an hour: ${mins} min`);
+  const S = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui });
+  run(S, 120);
+  assert(S.alive > 75, `two minutes in, most are still alive: ${S.alive}`);
+  S.dispose();
+  const W = makeGame({ world: w, scene, fx, cam, mode: 'war', Q, ui });
+  const busiest = () => { const L = W.agents.filter(a => a.state === 'ground' || a.state === 'ride'); return Math.max(...L.map(a => L.filter(b => Math.hypot(a.s.pos.x - b.s.pos.x, a.s.pos.z - b.s.pos.z) < 50).length)); };
+  const first = busiest();
+  run(W, 90);
+  const later = busiest();
+  assert(first < 30 && later < 40, `War is spread out: ${first} and then ${later} of 100 in one 50 m circle`);
+  assert(W.agents.every(a => a.state === 'dead' || Number.isFinite(a.s.pos.x + a.s.pos.z + a.yaw)), 'no one is lost to a broken pose');
+  console.log(`deadzone long matches: ${mins.toFixed(0)} min of circles, ${S.alive} alive at 2 min; War: ${first} then ${later} in the busiest 50 m`);
 }
 { // Deadzone guns: each has a look and a sound that does not clip, and can be fired dry and loaded again
   const { GUNS, RELOADS, MODELS, makeGun } = await import('./js/drop/guns.js'), { shot, hand, HAND_NAMES, SHOT_NAMES } = await import('./js/drop/gunsound.js');
@@ -1321,6 +1341,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
   const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
   const G = makeGame({ world: w, scene, fx, cam, mode: 'sniper', Q, ui }), { GUNS } = await import('./js/drop/guns.js'), sniper = g => !g || GUNS[g].cls === 'sniper' || GUNS[g].melee;
+  G.t = 3000; // late in a match, when bots fight in earnest
   for (let f = 0; f < 30 * 240; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
   assert(G.agents.every(a => a.guns.every(sniper)), 'a bot holds something else');
   assert(G.items.some(i => i.kind === 'gun') && G.items.every(i => i.kind !== 'gun' || sniper(i.gun)), 'loot');
@@ -1371,7 +1392,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (let f = 0; f < 10; f++) G.tick(1 / 30, pc);
   assert(me.gear[it.gk] && !G.items.includes(it), 'walked over: taken');
   assert.deepEqual([press(), press(), press()], [it.gk, null, it.gk]);
-  G.t = 300; G.tick(1 / 30, pc); assert.equal(G.dark, 1);
+  G.t = 300; G.tick(1 / 30, pc); assert.equal(G.dark, 0, 'a long match is still light'); G.t = 750; G.tick(1 / 30, pc); assert.equal(G.dark, 1);
   G.carried().find(e => e.kind === 'goggle').drop();
   assert(!me.vision && !me.gear[it.gk] && G.items.some(i => i.kind === 'goggle' && i.gk === it.gk && i.from === me), 'put down');
   G.dispose();
