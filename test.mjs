@@ -922,6 +922,25 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
     D.dispose();
   }
+  { // the bag: a box is looked through, what you drop stays for others, the last gun stays with you
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    D.judgeT = 1e9; D.items.length = 0;
+    const t = w.towns[0]; me.s.pos.set(t.x, w.floor(t.x, t.z, w.height(t.x, t.z) + 1.5), t.z); Object.assign(me, { state: 'ground', hp: 100, guns: ['rifle', 'launcher'], slot: 1, mag: { rifle: 30, launcher: 1 }, rockets: 2, ammo: 90, plates: 2, meds: 0, cash: 0 }); me.s.mode = 'stand'; me.p.grounded = true; me.s.setGun('launcher');
+    tick(5);
+    const drop = name => D.carried().find(e => e.name.startsWith(name)).drop(), take = name => D.nearby().find(e => e.name.startsWith(name))?.take();
+    assert(drop('Launcher'), 'the launcher is put down'); tick(10);
+    assert.deepEqual([me.guns, me.slot, me.rockets, D.nearby().length], [['rifle', null], 0, 0, 1]);
+    assert.equal(drop('Rifle'), false, 'the last gun stays');
+    assert(take('Launcher') && me.rockets === 2, `no free rockets from dropping it: ${me.rockets}`);
+    assert(drop('Armor plate') && drop('Ammo')); tick(10);
+    assert.deepEqual([me.plates, me.ammo, D.items.length], [1, 30, 2], 'what you dropped is not picked up again by walking');
+    D.items.push({ kind: 'crate', pos: me.s.pos.clone(), base: me.s.pos.y + 0.12, mesh: new THREE.Group(), cash: 300, ammo: 40, plates: 0, meds: 1, nades: { frag: 1, smoke: 0, stun: 0 } }); tick(10);
+    assert.equal(me.cash, 0, 'a box is not emptied by walking over it');
+    assert(take('Box: $300') && me.cash === 300 && me.meds === 0, 'one thing at a time');
+    assert(take('Box: Med') && take('Box: Ammo') && take('Box: Frag') && !D.items.some(i => i.kind === 'crate'), 'an empty box is gone');
+    D.dispose();
+  }
   { // lying down is low and slow; a grenade goes where its line in the air showed
   const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 60, pc); } };
   for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }

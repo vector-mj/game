@@ -37,7 +37,7 @@ scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
 
-let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
+let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
@@ -62,10 +62,12 @@ function press(code) { // a key, mouse button or wheel step goes down
     else if (id === 'prone') toggleProne();
     else if (id === 'map') bigMap = !bigMap;
     else if (id === 'view') switchView();
+    else if (id === 'bag') showBag(!looting);
   }
 }
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && buying) closeBuy();
+  if (e.code === 'Escape' && looting) showBag(false);
   if (active() && bound(e.code)) e.preventDefault(); // Tab, Space and the like stay in the game
   if (!e.repeat) press(e.code);
 });
@@ -73,14 +75,14 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); fireHeld = useHeld = jumpHeld = downHeld = false; });
 canvas.addEventListener('mousedown', e => {
   if (!active() || touch) return;
-  if (!locked()) return lock();
+  if (!locked()) { if (looting) showBag(false); return lock(); }
   e.preventDefault(); press('Mouse' + e.button);
 });
 addEventListener('mouseup', e => { if (locked() && e.button > 2) e.preventDefault(); keys.delete('Mouse' + e.button); });
 addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (locked() && active()) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
-document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !G.over && !touch) pause(); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !G.over && !touch) pause(); });
 
 const zone = $('stickzone'), ring = $('stick');
 zone.addEventListener('pointerdown', e => { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; zone.setPointerCapture(e.pointerId); ring.style.cssText = `${stickLook()}display:block;left:${e.clientX}px;top:${e.clientY}px`; });
@@ -101,6 +103,7 @@ fireBtn.addEventListener('pointerdown', e => { fireHeld = true; edge.fire = true
 fireBtn.addEventListener('pointermove', lookMove);
 for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e => { fireHeld = false; if (e.pointerId === look.id) look.id = null; });
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
+tap('bag', () => showBag(!looting));
 tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
 tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
@@ -315,7 +318,7 @@ const ui = {
   banner(t, s) { $('banner').textContent = t; bannerT = s; },
   toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity = 1; toastT = 1.4; },
   face(y) { yaw = y; pitch = 0; camY = null; },
-  openBuy() { buying = true; document.exitPointerLock?.(); fillBuy(); $('buy').hidden = false; },
+  openBuy() { showBag(false); buying = true; document.exitPointerLock?.(); fillBuy(); $('buy').hidden = false; },
   end(r) {
     setTimeout(() => {
       if (!G || G.over !== r) return;
@@ -350,6 +353,7 @@ function hud(dt) {
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${gun === 'pistol' ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
+  if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
   if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); }
   if (touch) { // only the buttons that do something here, named for what they do
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
@@ -359,6 +363,8 @@ function hud(dt) {
     set('plate', !driver && !ship); set('med', !driver && !ship);
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
+    const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
+    set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');
     set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
     set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1);
@@ -372,10 +378,35 @@ function hud(dt) {
   const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
-  show($('prompt'), tossLine ? tossLine : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
+  const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
+  show($('prompt'), tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch); $('prone').classList.toggle('on', prone); $('throw').classList.toggle('on', aiming);
 }
+
+// ---------- the bag ----------
+let near = [], kept = [], autoLoot = localStorage.getItem('drop-auto') !== 'off';
+function showBag(on) {
+  on = on && !!G && G.me.state === 'ground';
+  if (on === looting) return;
+  looting = on; $('bagbox').hidden = !on;
+  if (on) { fillBag(); document.exitPointerLock?.(); } else lock();
+}
+function fillBag() {
+  near = G.nearby(); kept = G.carried();
+  const list = (of, key) => of.map((e, i) => `<button data-${key}="${i}">${e.name}</button>`).join('') || '<p class="keys">Nothing</p>';
+  show($('nearby'), list(near, 'take')); show($('carried'), list(kept, 'drop'));
+  $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
+}
+$('bagbox').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || !looting) return;
+  if (b.id === 'closebag') return showBag(false);
+  if (b.id === 'autoloot') { autoLoot = !autoLoot; G.auto = autoLoot; localStorage.setItem('drop-auto', autoLoot ? 'on' : 'off'); }
+  else if (b.dataset.take) { if (near[b.dataset.take]?.take() === false) ui.toast('You carry all you can'); }
+  else if (b.dataset.drop) kept[b.dataset.drop]?.drop();
+  fillBag();
+};
 
 // ---------- menus ----------
 function setLabels() {
@@ -396,13 +427,14 @@ function start(m) {
   $('hud').hidden = false; $('feed').innerHTML = '';
   fx.start();
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
+  G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
   paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
   ui.banner(G.M.br ? 'Jump when you are over the place you want' : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
-function pause() { if (!G || G.over) return; paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
-function toMenu() { if (G) G.dispose(); G = null; for (const id of ['end', 'pausemenu', 'buy', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.loop('plane', 0); fx.loop('wind', 0); document.exitPointerLock?.(); }
+function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
+function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.loop('plane', 0); fx.loop('wind', 0); document.exitPointerLock?.(); }
 for (const b of document.querySelectorAll('#modes button')) b.onclick = () => start(b.dataset.mode);
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
