@@ -33,6 +33,23 @@ export const GUNS = {
   launcher: { name: 'Launcher', cls: 'launcher', dmg: 0, rate: 0.6, mag: 1, reload: 3.2, spread: 0.01, ads: 0.003, kick: 0.1, side: 0.012, range: 600, rank: 0, rocket: true }, // locks on to vehicles; rockets are carried apart from bullets
 };
 
+// muzzle speed in metres a second, and how well it goes through walls, by class of gun
+const SPEED = { pistol: 340, smg: 380, shotgun: 330, rifle: 750, lmg: 720, dmr: 820, sniper: 880 }, PIERCE = { pistol: 0.7, smg: 0.7, shotgun: 0.35, rifle: 1, lmg: 1.1, dmr: 1.3, sniper: 1.4 };
+for (const g of Object.values(GUNS)) { g.speed ??= SPEED[g.cls]; g.pierce ??= PIERCE[g.cls]; }
+GUNS.heavysniper.pierce = 1.8;
+// what is left of a bullet's damage after `thick` metres of wall or wood; 0: it stops there
+export const piercing = (g, thick) => { const left = 1 - thick / (0.4 * g.pierce); return left >= 0.2 ? Math.min(0.75, left) : 0; };
+
+// the recoil pattern of each gun: [how much the climb grows in a burst, pull to one side, shots in one swing from side to side]
+const PATTERN = {
+  pistol: [0.15, 0.2, 5], oldpistol: [0.2, -0.3, 4], revolver: [0.1, 0.5, 3], smg: [0.35, 0.25, 14], drumsmg: [0.25, -0.2, 22], tubesmg: [0.2, 0.55, 9],
+  rifle: [0.45, 0.2, 16], heavyar: [0.55, -0.35, 11], bullpup: [0.35, 0.1, 20], lmg: [0.6, 0.15, 26], oldlmg: [0.4, -0.45, 18],
+};
+export function recoilOf(kind, n) { // shot n of a burst: [up, to the side], as parts of the gun's kick and side
+  const [climb, drift, swing] = PATTERN[kind] ?? [0, 0.3, 3];
+  return [0.85 + climb * Math.min(n, 8) / 8, drift + Math.sin(n * 2 * Math.PI / swing) * 0.8];
+}
+
 // the sounds of a reload: [how far through it, sound]
 export const RELOADS = {
   mag: [[0.2, 'magOut'], [0.78, 'magIn'], [0.9, 'bolt']],

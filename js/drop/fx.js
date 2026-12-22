@@ -22,7 +22,7 @@ export function makeFx(scene) {
   }
 
   // bullet trails: short bright streaks that fly at bullet speed
-  const TR = 48, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), TR), tr = [];
+  const TR = 96, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), TR), tr = [];
   trails.frustumCulled = false;
   let trNext = 0;
   for (let i = 0; i < TR; i++) { trails.setMatrixAt(i, zero); trails.setColorAt(i, c.set(0xffe0a0)); tr.push({ a: new V(), b: new V(), t: 0, len: 0, w: 0, on: false }); }

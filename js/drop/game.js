@@ -1,6 +1,7 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
+import { piercing, recoilOf } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
@@ -315,39 +316,80 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const ads = s.ads > 0.6, moving = Math.hypot(s.vel.x, s.vel.z) > 1;
     const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.prone ? (a === me ? 0.5 : 1.6) : a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
     if (a === me) { _o.copy(c.aimO); _d.copy(c.aimD); }
-    else { eyeOf(a, _o); _d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch)); }
+    else {
+      eyeOf(a, _o); _d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch));
+      const v = a.bot?.target;
+      if (v) { // they hold over for the drop, and lead you as far as their skill goes
+        const r = _o.distanceTo(v.s.pos), time = Math.max(0, r / g.speed - 1 / 30);
+        _d.multiplyScalar(r).addScaledVector(v.s.vel, time * a.bot.skill).setY(_d.y + 4.9 * time * time).normalize();
+      }
+    }
     for (let k = 0; k < (g.pellets ?? 1); k++) shoot(a, _o, cone(_d, spread), g, kind);
     s.fire(g.kick);
     const dist = s.pos.distanceTo(cam.position);
     if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
     if (!a.mag[kind] && g.how === 'enbloc' && a.near) { fx.play('ping', a === me ? null : s.muzzle, 0.6, { far: 9 }); fx.shell(s.port, s.gq, 'clip'); }
     fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true });
-    if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
+    if (a === me) { // each gun climbs and swings its own way: it can be learnt and held down
+      if (G.t - a.shotAt > g.rate + 0.2 || G.t < a.shotAt) a.burst = 0;
+      const [up, side] = recoilOf(kind, a.burst = (a.burst ?? -1) + 1);
+      a.shotAt = G.t;
+      ui.recoil(g.kick * up * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), g.side * (side + (rnd() - 0.5) * 0.6));
+    }
     for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < 3600) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
   }
+  // ---------- bullets: they take time to arrive, drop on the way, and can go through one thin wall ----------
+  const bullets = G.bullets = [], FIRST = 1 / 30, _bd = new V(), _be = new V(), _bf = new V(), _bg = new V(), THICK = 0.7;
   function shoot(a, o, d, g, kind) {
-    const w = world.ray(o, d, g.range * 1.6);
-    let t = w.t, victim = null, head = false;
-    for (const b of agents) {
-      if (b === a || b.team === a.team || !ALIVE.has(b.state) || b.state === 'ship' || b.inJail !== a.inJail) continue;
-      const h = hitTest(b, o, d, t);
-      if (h) { t = h.t; victim = b; head = h.head; }
+    const b = { a, g, kind, p: o.clone(), v: d.clone().multiplyScalar(g.speed), own: a.ride, hull: a.state !== 'ship', gone: 0, mul: 1, first: true, pierced: false, whizzed: false,
+      trace: a.vis && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0) };
+    if (!advance(b, FIRST)) bullets.push(b); // the first stretch at once, so a fight up close is as quick as ever
+  }
+  // how much solid there is behind the point p going along d: look back from a little way in
+  const thickness = (p, d) => THICK - world.ray(_bf.copy(p).addScaledVector(d, THICK), _bg.copy(d).negate(), THICK).t;
+  function advance(b, dt) { // one step of a bullet; true when it is spent
+    const { a, g, kind, p } = b, d = _bd.copy(b.v).multiplyScalar(dt);
+    d.y -= 4.9 * dt * dt; b.v.y -= 9.8 * dt;
+    let len = d.length();
+    d.divideScalar(len);
+    for (;;) {
+      const w = world.ray(p, d, len);
+      let t = w.t, victim = null, head = false;
+      for (const v of agents) {
+        if (v === a || v.team === a.team || !ALIVE.has(v.state) || v.state === 'ship' || v.inJail !== a.inJail) continue;
+        const h = hitTest(v, p, d, t);
+        if (h) { t = h.t; victim = v; head = h.head; }
+      }
+      const hull = b.hull ? hullHit(p, d, t) : null;
+      if (hull !== null) { t = hull; victim = null; }
+      const ride = rideHit(p, d, t, b.own);
+      if (ride) { t = ride.t; victim = null; }
+      const end = _be.copy(p).addScaledVector(d, t), far = end.distanceTo(cam.position), met = t < len;
+      if (b.trace) fx.tracer(b.first ? a.s.muzzle : p, end, g.range >= 900 ? 0xfff2d0 : g.how || g.smoke > 2 ? 0xffb060 : 0xffe0a0, g.cls === 'sniper' ? 0.02 : 0.009);
+      if (a !== me && victim !== me && !b.whizzed && me.state === 'ground') { // a bullet going past your head
+        const e = eyeOf(me, _e), k = _f.subVectors(e, p).dot(d);
+        if (k > (b.first ? 3 : 0) && k < t && _f.copy(p).addScaledVector(d, k).distanceTo(e) < 2.5) { b.whizzed = true; fx.play('whiz', _f, 0.8, { far: 3 }); }
+      }
+      b.first = false;
+      if (hull !== null) { shipHurt(g.dmg * 0.35 * b.mul, a); if (far < 300) fx.impact(end, _n.copy(d).negate(), 'wall'); }
+      if (ride) { rideHurt(ride.R, g.dmg * 0.5 * b.mul, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
+      if (victim) {
+        const gone = b.gone + t;
+        hurt(victim, a, g.dmg * b.mul * (head ? g.head ?? 1.5 : 1) * (gone > g.range ? Math.max(0.5, 1 - (gone - g.range) / g.range) : 1), d, end, head, kind);
+        return true;
+      }
+      if (!met) break;
+      if (w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg * b.mul);
+      if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
+      if (w.what !== 'wall' || t !== w.t || b.pierced) return true;
+      const thick = thickness(end, d), left = piercing(g, thick), step = t + thick + 0.02;
+      if (!left) return true;
+      p.addScaledVector(d, step); b.gone += step; len -= step; b.mul *= left; b.pierced = true;
+      if (far < 120) fx.impact(_be.copy(p), d, 'wall'); // out of the far side
+      if (len <= 0) return false;
     }
-    const hull = a.state !== 'ship' ? hullHit(o, d, t) : null;
-    if (hull !== null) { t = hull; victim = null; }
-    const ride = rideHit(o, d, t, a.ride);
-    if (ride) { t = ride.t; victim = null; }
-    const end = _w.copy(o).addScaledVector(d, t), far = end.distanceTo(cam.position);
-    if (a.vis && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0)) fx.tracer(a.s.muzzle, end, g.range >= 900 ? 0xfff2d0 : g.how || g.smoke > 2 ? 0xffb060 : 0xffe0a0, g.cls === 'sniper' ? 0.02 : 0.009);
-    if (hull !== null) { shipHurt(g.dmg * 0.35, a); if (far < 300) fx.impact(end, _n.copy(d).negate(), 'wall'); }
-    if (ride) { rideHurt(ride.R, g.dmg * 0.5, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
-    if (!victim && w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg);
-    if (victim) hurt(victim, a, g.dmg * (head ? g.head ?? 1.5 : 1) * (t > g.range ? Math.max(0.5, 1 - (t - g.range) / g.range) : 1), d, end, head, kind);
-    else if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
-    if (a !== me && victim !== me && me.state === 'ground') { // a bullet going past your head
-      const e = eyeOf(me, _e), k = _f.subVectors(e, o).dot(d);
-      if (k > 3 && k < t && _f.copy(o).addScaledVector(d, k).distanceTo(e) < 2.5) fx.play('whiz', _f, 0.8, { far: 3 });
-    }
+    p.addScaledVector(d, len); b.gone += len;
+    return b.gone >= g.range * 1.6 || p.y < -5;
   }
   function hurt(v, by, n, d, at, head, kind) {
     const s = v.s;
@@ -1332,6 +1374,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   G.tick = (dt, pc) => {
     G.t += dt;
+    for (let k = bullets.length - 1; k >= 0; k--) if (advance(bullets[k], dt)) bullets.splice(k, 1);
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
     ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt);
@@ -1355,6 +1398,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     pts.push(n.pos.clone());
     return pts;
   };
-  G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
+  G.fire = fire; G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

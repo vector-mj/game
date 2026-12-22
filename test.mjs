@@ -759,6 +759,23 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     for (let f = 0; f < 72; f++) { step(1); thigh = Math.min(thigh, me.s.Wp[8].distanceTo(chest.set(0.02, -0.14, 0.1).applyQuaternion(me.s.Wq[12]).add(me.s.Wp[12]))); }
     assert(thigh < 0.1 && me.hp === 100, `the needle into the thigh: hand ${thigh.toFixed(2)} m off, hp ${me.hp}`);
   }
+  { // a rifle bullet goes through a house wall with less on it
+    const H2 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H2.me, foe = H2.agents[9];
+    let tried = 0, hit = 0;
+    for (const p of w.spots) {
+      const o = new THREE.Vector3(p.x, p.y + 1.2, p.z), d = new THREE.Vector3(1, 0, 0), r = w.ray(o, d, 8);
+      if (r.what !== 'wall' || w.ray(o.clone().setX(o.x + r.t + 0.23), d, 1.5).what) continue; // a single wall with room behind it
+      const stand = (a, x) => { a.s.pos.set(x, p.y, p.z); Object.assign(a, { state: 'ground', armor: 0, hp: 100 }); a.s.mode = 'stand'; a.s.crouch = 0; a.p.grounded = true; };
+      stand(foe, p.x); stand(me, p.x + r.t + 1.2);
+      Object.assign(me, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0, cool: 0 }); me.s.setGun('rifle'); me.s.ads = 1;
+      H2.eyeOf(me, pc.aimO); pc.aimD.set(p.x, p.y + 1, p.z).sub(pc.aimO).normalize();
+      me.s.reload = me.s.act = null; H2.fire(me, { ...pc, fire: true, firePressed: true });
+      if (foe.hp < 100) { hit++; assert(100 - foe.hp < 20, `through a wall it does less: ${100 - foe.hp}`); }
+      if (++tried === 12) break;
+    }
+    assert(tried > 3 && hit >= tried - 2, `through walls: ${hit} of ${tried}`);
+    H2.dispose();
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
@@ -1010,6 +1027,13 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(SHOT_NAMES.includes(k), k + ' has a shot');
     for (const far of [false, true]) { const peak = loud(shot(k, far)); assert(peak > 0.3 && peak < 1, `${k} peaks at ${peak}`); }
   }
+}
+
+{ // Deadzone ballistics: a bullet goes through a thin wall or a floor and not a thick one; a recoil pattern repeats
+  const { GUNS, piercing, recoilOf } = await import('./js/drop/guns.js');
+  assert(piercing(GUNS.rifle, 0.22) > 0.3 && piercing(GUNS.rifle, 0.12) > piercing(GUNS.rifle, 0.22) && !piercing(GUNS.rifle, 0.7) && !piercing(GUNS.shotgun, 0.22), 'what stops a bullet');
+  assert(Object.values(GUNS).every(g => g.rocket || g.speed > 300), 'every gun has a muzzle speed');
+  assert.deepEqual(recoilOf('rifle', 3), recoilOf('rifle', 3)); assert(recoilOf('rifle', 9)[0] > recoilOf('rifle', 0)[0] && recoilOf('rifle', 4)[1] !== recoilOf('rifle', 12)[1]);
 }
 
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
