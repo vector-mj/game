@@ -1,10 +1,11 @@
-// A soldier: a low-poly body on a skeleton, posed by code each frame.
+// A soldier: a body from body.js on a skeleton, posed by code each frame.
 // The feet step on the real ground, the gun follows the aim, the hands stay on the gun,
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
-export { GUNS, makeGun };
+import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
+export { GUNS, makeGun, person };
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
@@ -27,52 +28,8 @@ const PARENT = BONES.map(b => b[1]), OFFSET = BONES.map(b => new V(...b[2]));
 // two more, only for what is worn: the veil's drape swings on them, behind the hips
 const TAILS = [new V(0, 0, -0.17), new V(0, -0.3, -0.03)];
 const BIND = (() => { const at = []; BONES.forEach(([, p], i) => at.push(OFFSET[i].clone().add(at[p] ?? new V()))); at.push(at[1].clone().add(TAILS[0])); at.push(at.at(-1).clone().add(TAILS[1])); return at.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); })();
-const flat = g => g.index ? g.toNonIndexed() : g, box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 6) => new THREE.CylinderGeometry(a, b, h, n);
-// The body. Torso, arms, legs and neck are smooth tubes whose rings each blend between two bones, so the
-// waist, elbows and knees bend without gaps. A ring: [height, half width, half depth, forward, colour, bone, bone, share of the second].
-const TUBES = [
-  [0, [[1.585, 0.06, 0.055, 0, 'shirt', 3, 4, 0.3], [1.54, 0.165, 0.094, -0.012, 'shirt', 3, 3, 0], [1.47, 0.2, 0.112, -0.006, 'shirt', 3, 3, 0], [1.38, 0.196, 0.12, 0.004, 'shirt', 3, 3, 0], [1.3, 0.182, 0.114, 0.012, 'shirt', 2, 3, 0.6],
-    [1.2, 0.162, 0.104, 0.012, 'shirt', 2, 2, 0], [1.1, 0.156, 0.1, 0.008, 'shirt', 1, 2, 0.5], [1.02, 0.166, 0.11, 0.005, 'shirt', 1, 2, 0.1], [1.02, 0.17, 0.114, 0.005, 'belt', 1, 1, 0], [0.97, 0.17, 0.114, 0.005, 'belt', 1, 1, 0],
-    [0.97, 0.168, 0.112, 0.005, 'pants', 1, 1, 0], [0.9, 0.165, 0.112, 0, 'pants', 1, 1, 0], [0.84, 0.12, 0.09, 0, 'pants', 1, 1, 0]], 12],
-  [0, [[1.52, 0.183, 0.118, -0.006, 'vest', 3, 3, 0], [1.4, 0.207, 0.137, 0.005, 'vest', 3, 3, 0], [1.27, 0.19, 0.128, 0.013, 'vest', 2, 3, 0.5], [1.13, 0.173, 0.118, 0.013, 'vest', 2, 2, 0]], 12],
-  [0, [[1.7, 0.042, 0.042, 0.005, 'skin', 5, 5, 0], [1.63, 0.05, 0.05, 0, 'skin', 4, 5, 0.3], [1.57, 0.056, 0.054, -0.005, 'skin', 3, 4, 0.6]], 8],
-  ...[1, -1].flatMap(k => {
-    const x = 0.2 * k, b = k > 0 ? 6 : 9, l = k > 0 ? 12 : 15, lx = 0.1 * k;
-    return [
-      [x, [[1.575, 0.03, 0.03, 0, 'shirt', 3, b, 0.7], [1.53, 0.06, 0.062, 0, 'shirt', b, b, 0], [1.42, 0.057, 0.058, 0, 'shirt', b, b, 0], [1.285, 0.05, 0.052, 0, 'shirt', b, b + 1, 0.15], [1.22, 0.046, 0.048, -0.004, 'shirt', b, b + 1, 0.5],
-        [1.155, 0.049, 0.05, 0.004, 'shirt', b, b + 1, 0.85], [1.07, 0.047, 0.048, 0.002, 'shirt', b + 1, b + 1, 0], [0.995, 0.043, 0.044, 0, 'shirt', b + 1, b + 1, 0], [0.995, 0.044, 0.045, 0, 'glove', b + 1, b + 1, 0], [0.945, 0.036, 0.03, 0, 'glove', b + 1, b + 2, 0.6]], 8],
-      [lx, [[1.0, 0.09, 0.1, 0, 'pants', 1, l, 0.2], [0.92, 0.098, 0.105, 0.006, 'pants', 1, l, 0.7], [0.8, 0.091, 0.096, 0.01, 'pants', l, l, 0], [0.67, 0.078, 0.083, 0.012, 'pants', l, l, 0], [0.575, 0.068, 0.073, 0.016, 'pants', l, l + 1, 0.15],
-        [0.51, 0.065, 0.07, 0.016, 'pants', l, l + 1, 0.5], [0.445, 0.063, 0.068, 0.01, 'pants', l, l + 1, 0.85], [0.36, 0.064, 0.07, -0.008, 'pants', l + 1, l + 1, 0], [0.27, 0.054, 0.058, 0, 'pants', l + 1, l + 1, 0], [0.25, 0.059, 0.063, 0, 'boot', l + 1, l + 1, 0],
-        [0.12, 0.055, 0.061, 0.006, 'boot', l + 1, l + 2, 0.6]], 10],
-    ];
-  }),
-];
-const ball = (r, sx, sy, sz, w = 12, h = 8) => new THREE.SphereGeometry(r, w, h).scale(sx, sy, sz);
 // where a hand or foot is on a ladder, up from the body: it holds its rung, then goes two rungs on. y: how high the body is; o: whose turn
 const rung = (y, o) => { const t = y / 0.6 + o, n = Math.floor(t), u = Math.min(1, (t - n) * 2); return (n + u * u * (3 - 2 * u) - o) * 0.6 - y + 0.15; };
-const PARTS = [ // the rest, each on one bone: bone, shape, where it sits when standing, colour
-  [5, ball(0.108, 0.9, 1.05, 1), [0, 1.75, 0.012], 'skin'], [5, ball(0.072, 1, 0.8, 1, 10, 6), [0, 1.69, 0.042], 'skin'], [5, box(0.024, 0.042, 0.03).rotateX(-0.25), [0, 1.742, 0.108], 'skin'],
-  [5, new THREE.SphereGeometry(0.132, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.92, 1.07), [0, 1.775, -0.004], 'helmet'], [5, cyl(0.137, 0.141, 0.022, 12).scale(1, 1, 1.07), [0, 1.775, -0.004], 'helmet'],
-  [5, box(0.15, 0.036, 0.03), [0, 1.77, 0.1], 'glasses'], [5, box(0.05, 0.03, 0.03), [0, 1.86, 0.11], 'glasses'],
-  ...[1, -1].map(k => [5, ball(0.04, 0.6, 1, 1, 8, 6), [0.103 * k, 1.75, 0], 'belt']),
-  [3, box(0.25, 0.27, 0.035), [0, 1.36, 0.14], 'vest'], [3, box(0.25, 0.28, 0.03), [0, 1.37, -0.14], 'vest'],
-  ...[-0.085, 0, 0.085].map(x => [3, box(0.075, 0.1, 0.045), [x, 1.255, 0.16], 'pouch']), [3, box(0.05, 0.09, 0.035), [0.12, 1.45, 0.155], 'belt'],
-  ...[1, -1].map(k => [3, box(0.05, 0.022, 0.25), [0.115 * k, 1.535, 0], 'pouch']),
-  [3, box(0.23, 0.27, 0.09), [0, 1.39, -0.19], 'pack'], [3, box(0.17, 0.12, 0.05), [0, 1.33, -0.245], 'pouch'], [3, cyl(0.045, 0.045, 0.22, 8).rotateZ(Math.PI / 2), [0, 1.55, -0.19], 'pack'],
-  ...[[0.155, 0.99, 0.06], [-0.155, 0.99, 0.06], [0.1, 0.99, -0.12], [-0.1, 0.99, -0.12]].map(at => [1, box(0.06, 0.08, 0.05), at, 'pouch']),
-  [15, box(0.05, 0.16, 0.09), [-0.19, 0.83, 0], 'pouch'], [12, box(0.03, 0.12, 0.1), [0.192, 0.72, 0.005], 'pants'],
-  [3, cyl(0.068, 0.088, 0.05, 10), [0, 1.568, -0.006], 'shirt'], // collar
-  [3, box(0.055, 0.11, 0.045), [-0.13, 1.42, 0.15], 'glove'], [3, cyl(0.004, 0.006, 0.24, 4), [-0.145, 1.59, 0.14], 'sole'], // radio and aerial
-  [5, box(0.008, 0.008, 0.09).rotateY(0.5), [0.09, 1.71, 0.075], 'sole'], [5, box(0.03, 0.01, 0.02), [0.06, 1.71, 0.115], 'sole'], // microphone
-  ...[1, -1].flatMap(k => [[5, box(0.014, 0.03, 0.11), [0.127 * k, 1.8, 0], 'pouch'], [5, box(0.012, 0.11, 0.016), [0.094 * k, 1.7, 0.035], 'belt']]), // helmet rails and chin strap
-  [1, cyl(0.178, 0.178, 0.036, 12).scale(1, 1, 0.68), [0, 1.0, 0.004], 'belt'], [15, cyl(0.099, 0.099, 0.026, 10).scale(1, 1, 1.08), [-0.1, 0.82, 0.008], 'belt'], // gun belt and leg strap
-  ...[1, -1].flatMap(k => {
-    const x = 0.2 * k, b = k > 0 ? 6 : 9, lx = 0.1 * k, l = k > 0 ? 12 : 15;
-    return [[b, box(0.02, 0.085, 0.07), [x + 0.058 * k, 1.42, 0], 'vest'], [b + 1, box(0.092, 0.028, 0.098), [x, 1.0, 0], 'belt'], [b + 1, ball(0.05, 1, 1.1, 0.7, 8, 6), [x, 1.22, -0.045], 'pad'], [l + 1, ball(0.068, 1, 1.15, 0.6, 8, 6), [lx, 0.51, 0.068], 'pad'],
-      [b + 2, box(0.07, 0.085, 0.036), [x, 0.895, 0], 'glove'], [b + 2, box(0.066, 0.062, 0.03).rotateX(0.35), [x, 0.83, 0.012], 'glove'], [b + 2, box(0.022, 0.05, 0.022), [x - 0.028 * k, 0.885, 0.026], 'glove'],
-      [l + 2, box(0.095, 0.075, 0.17), [lx, 0.05, 0.02], 'boot'], [l + 2, ball(0.047, 1, 0.8, 1.25, 8, 6), [lx, 0.04, 0.105], 'boot'], [l + 2, box(0.1, 0.02, 0.255), [lx, 0.01, 0.035], 'sole']];
-  }),
-];
 export const LOOK = { pants: 0x86846a, shirt: 0x938d70, vest: 0x62664c, pouch: 0x6c7052, pack: 0x716c52, skin: 0xc69c7d, helmet: 0x6b6f52, glasses: 0x1d1f20, glove: 0x2f2c27, pad: 0x3a3a33, boot: 0x3b3128, belt: 0x2b2a26, sole: 0x1e1b18 };
 export const LOOKS = { // camo for squads, and the two sides in War
   wood: {}, sand: { pants: 0xa8977a, shirt: 0xb5a588, vest: 0x8c7a5c, pouch: 0x947f5e, pack: 0x8f7d60, helmet: 0x9a8868 },
@@ -80,39 +37,18 @@ export const LOOKS = { // camo for squads, and the two sides in War
   blue: { vest: 0x34507c, pouch: 0x3d5a88, helmet: 0x3a5078, pack: 0x3a4c6a }, red: { vest: 0x7c3434, pouch: 0x883d3d, helmet: 0x783a3a, pack: 0x6a3a3a },
 };
 export const SKINS = [0xc69c7d, 0x8d5e45, 0xe0b89a, 0x6b4532, 0xa97a5c];
-const CAMO = [1, 1, 1.28, 0.68, 1, 0.82];
-const bodies = new Map(), MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
-function body(look) {
-  const key = JSON.stringify(look);
-  if (bodies.has(key)) return bodies.get(key);
-  const pos = [], nor = [], col = [], idx = [], wt = [], c = new THREE.Color();
-  const add = (g, colours, bones) => { // g: unindexed, with normals
-    const p = g.attributes.position.array, n = g.attributes.normal.array;
-    for (let v = 0; v < p.length / 3; v++) { pos.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); nor.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]); col.push(...colours(v)); idx.push(...bones(v).slice(0, 2), 0, 0); wt.push(...bones(v).slice(2), 0, 0); }
-  };
-  for (const [x, list, n] of TUBES) { // rings top to bottom, closed at both ends
-    const rings = [...list].sort((p, q) => q[0] - p[0]), P = [], I = [], V = [];
-    rings.forEach(([y, rx, rz, cz]) => { for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; P.push(x + Math.sin(t) * rx, y, cz + Math.cos(t) * rz); } });
-    const top = rings.length * n, end = top + 1;
-    P.push(x, rings[0][0], rings[0][3], x, rings.at(-1)[0], rings.at(-1)[3]);
-    for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; I.push(a, a + n, b, b, a + n, b + n); }
-    for (let i = 0; i < n; i++) { I.push(top, i, (i + 1) % n); I.push(end, (rings.length - 1) * n + (i + 1) % n, (rings.length - 1) * n + i); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-    const ring = I.map(v => v === top ? 0 : v === end ? rings.length - 1 : Math.floor(v / n)); // which ring each corner belongs to
-    const patch = v => CAMO[Math.abs(Math.imul(Math.floor(v / 6) + Math.round(x * 90) + n * 31, 2654435761) >>> 27) % CAMO.length];
-    add(g.toNonIndexed(), v => { const part = rings[ring[v]][4], k = part === 'shirt' || part === 'pants' ? patch(v) : 1; c.set(look[part]); return [c.r * k, c.g * k, c.b * k]; }, v => { const r = rings[ring[v]]; return [r[5], r[6], 1 - r[7], r[7]]; });
-  }
-  for (const [bone, shape, at, colour] of PARTS) {
-    const g = flat(shape.clone().translate(...at)); c.set(look[colour]);
-    const rgb = [c.r, c.g, c.b];
-    add(g, () => rgb, () => [bone, 0, 1, 0]);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
-  bodies.set(key, g);
+const MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+// Shapes are made when first seen and kept: 48 different people in each uniform, three levels of detail each.
+const bodies = new Map(), PEOPLE = 48, EMPTY = new THREE.BufferGeometry();
+function body(look, seed, lod) {
+  const key = JSON.stringify(look) + seed + ':' + lod;
+  let g = bodies.get(key);
+  if (!g) bodies.set(key, g = buildBody(look, seed, lod));
   return g;
 }
+export const LODS = [0, 9, 30]; // metres at which each level of detail takes over
+let finest = 0, serial = 0;
+export function setDetail(low) { finest = low ? 1 : 0; } // the low graphics setting never builds the finest
 
 const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V();
 function point(q, down, front) { // turns a bone so its -y runs along down, and its +z as near front as it can
@@ -121,7 +57,6 @@ function point(q, down, front) { // turns a bone so its -y runs along down, and 
   _x.crossVectors(_y, _z);
   return q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
-const GRIP = [point(new Q(), new V(-0.25, -0.25, 0.93), new V(0, 1, 0)), point(new Q(), new V(0, -0.955, -0.296), new V(0, 0.3, 1))]; // how each hand turns on the gun
 
 // Two bones from a toward t, with lengths l1 and l2, bending toward pole. Puts the middle joint in j.
 export function twoBone(a, t, l1, l2, pole, j) {
@@ -186,12 +121,17 @@ export class Soldier {
   constructor(look = {}) {
     const bones = BONES.map((b, i) => { const n = new THREE.Bone(); n.position.copy(OFFSET[i]); return n; });
     PARENT.forEach((p, i) => p >= 0 && bones[p].add(bones[i]));
+    const { seed = ++serial, ...colours } = look;
+    this.seed = seed % PEOPLE;
+    const skeleton = new THREE.Skeleton(bones, BIND.slice(0, bones.length).map(m => m.clone()));
+    // one mesh per level of detail, on the same bones; only the one in view is drawn
+    const full = { ...LOOK, ...colours };
+    this.skin = skeleton;
+    const lod = this.levels(skeleton, BODYMAT, i => body(full, this.seed, i));
+    this.mesh = lod.levels[1].object;
     this.obj = new THREE.Group();
-    this.mesh = new THREE.SkinnedMesh(body({ ...LOOK, ...look }), MAT);
-    this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones));
-    this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     this.mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0).scale(1, 1.4, 1), MARK); this.mark.position.y = 2.3; this.mark.renderOrder = 10; this.mark.visible = false;
-    this.obj.add(this.mesh, this.mark);
+    this.obj.add(bones[0], lod, this.mark);
     Object.assign(this, { bones, Wq: bones.map(() => new Q()), Wp: bones.map(() => new V()), pos: this.obj.position, eye: new V(), muzzle: new V(), gq: new Q(), guns: {}, gun: null });
     // set by the game each frame
     Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, prone: 0, swim: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, vault: null, peek: 0, dive: false, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
@@ -210,16 +150,40 @@ export class Soldier {
   redress() {
     for (const m of this.worn) this.obj.remove(m);
     this.skeleton ??= new THREE.Skeleton([...this.bones, ...this.tail], BIND);
-    this.worn = [this.suit, this.mask].filter(Boolean).flatMap(name => wearParts(name, !this.mask)).map(([geo, mat]) => {
-      const m = new THREE.SkinnedMesh(geo, mat); m.bind(this.skeleton, new THREE.Matrix4()); m.castShadow = true; m.frustumCulled = false;
-      this.obj.add(m); return m;
-    });
+    this.worn = [this.suit, this.mask].filter(Boolean).flatMap(name => wearParts(name, !this.mask, 2).map((_, k) => {
+      const at = i => wearParts(name, !this.mask, Math.max(i, finest))[k];
+      const lod = this.levels(this.skeleton, at(2)[1], i => at(i)[0]);
+      this.obj.add(lod); return lod;
+    }));
   }
-
+  // one mesh per level of detail, on the same bones; only the one in view is drawn, and its shape made when first seen
+  levels(skeleton, material, shape) {
+    const lod = new THREE.LOD();
+    LODS.forEach((far, i) => {
+      const m = new THREE.SkinnedMesh(EMPTY, material);
+      m.bind(skeleton, new THREE.Matrix4()); m.castShadow = true; m.frustumCulled = false;
+      lod.addLevel(m, far, 0.08);
+    });
+    lod.update = camera => {
+      THREE.LOD.prototype.update.call(lod, camera);
+      const i = lod.getCurrentLevel(), m = lod.levels[i].object;
+      if (m.geometry === EMPTY) m.geometry = shape(Math.max(i, finest));
+    };
+    return lod;
+  }
   setGun(kind) {
     if (this.gun) this.obj.remove(this.gun.obj);
-    this.gun = this.guns[kind] ??= makeGun(kind);
+    this.gun = this.guns[kind] ??= this.adorn(makeGun(kind));
     this.obj.add(this.gun.obj); this.cycle = null;
+  }
+  adorn(gun) { // each one's own touches on a gun: tape round the fore-end, a tag on a cord
+    const P = person(this.seed), [x, y, z] = gun.wrist[0].toArray(), parts = [];
+    if (GUNS[gun.kind].sidearm || gun.kind === 'launcher') return gun;
+    const tape = [0x8a7452, 0x2c2f24, 0x6a3428, 0x30404c][P.patch], tag = [0xc86a28, 0x3f8a52, 0xb8b4a8, 0x8a2a22][P.rank];
+    if (this.seed % 3) parts.push(B(0.064, 0.07, 0.022, 0, y + 0.006, z + 0.1, tape), B(0.064, 0.07, 0.012, 0, y + 0.006, z + 0.128, tape));
+    if (this.seed % 2) parts.push(B(0.003, 0.075, 0.003, 0.034, y - 0.045, z - 0.14, 0x1c1c1a), B(0.006, 0.03, 0.02, 0.035, y - 0.095, z - 0.14, tag));
+    if (parts.length) gun.obj.add(new THREE.Mesh(geometry(parts), MAT));
+    return gun;
   }
   pickUp(at) { this.grab = { t: 0, at: at.clone() }; } // a reach down to the ground
   sling() { // the other gun: a pistol in the thigh holster, a long gun across the back
