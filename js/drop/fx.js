@@ -98,9 +98,16 @@ void main() {
 }`;
 // what each thing throws when hit: dust, chips, mark picture, mark colour and size
 const STUFF = {
-  plaster: [0xd8d0c0, 0xcfc6b4, HOLE, 0x6a6458, 0.09], brick: [0xb8765c, 0x99493a, HOLE, 0x5a2f24, 0.09], concrete: [0xa8a49a, 0x86827a, HOLE, 0x55524c, 0.085],
+  plaster: [0xcfc6b4, 0x938a7a, HOLE, 0x6a6458, 0.09], brick: [0xb8765c, 0x8a4234, HOLE, 0x5a2f24, 0.09], concrete: [0xa8a49a, 0x6f6b64, HOLE, 0x55524c, 0.085],
   tiles: [0x9a6a58, 0x6e382c, HOLE, 0x3a201a, 0.08], wood: [0xb09066, 0xa87a44, SPLINTER, 0x7a5530, 0.09], metal: [0, 0x777b80, DENT, 0x8a9096, 0.055],
 };
+// a box with its corners knocked about
+function lumpGeo() {
+  const g = new THREE.BoxGeometry(1, 1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.55 + hash(x * 7 + z * 3 + 5, y * 11 + z * 5 + 9) * 0.7; p.setXYZ(i, x * k, y * k, z * k); }
+  g.computeVertexNormals();
+  return g;
+}
 const TAU = Math.PI * 2, rand = (a = 1) => (Math.random() - 0.5) * a;
 
 export function makeFx(scene, { low = false } = {}) {
@@ -151,18 +158,18 @@ export function makeFx(scene, { low = false } = {}) {
     };
   }
   const bits = pieces(low ? 450 : 800, new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial()); // blood, chips, sparks, shells
-  const chunks = pieces(low ? 90 : 200, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial()); // rubble and planks that stay a while
+  const chunks = pieces(low ? 90 : 200, lumpGeo(), new THREE.MeshLambertMaterial({ flatShading: true })); // rubble and planks that stay a while
   const shardGeo = new THREE.BufferGeometry().setFromPoints([new V(-0.5, 0, 0), new V(0.5, 0, 0), new V(0.15, 1, 0)]);
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false });
   const shards = pieces(low ? 100 : 240, shardGeo, glassMat);
-  const TE = low ? 120 : 260, teeth = new THREE.InstancedMesh(shardGeo, glassMat, TE); // what is left standing in a frame
+  const TE = low ? 120 : 260, teeth = new THREE.InstancedMesh(shardGeo, Object.assign(glassMat.clone(), { opacity: 0.32 }), TE); // what is left standing in a frame
   let teNext = 0;
   teeth.frustumCulled = false;
   for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
   scene.add(teeth);
   const floorUnder = (x, y, z) => fx.floorAt ? fx.floorAt(x, z, y) : y - 1.5;
   function burst(at, n, color, { dir = null, speed = 3, spread = 1, size = 0.03, life = 0.7, g = 9.8, floor, shade = 0.25, long = 1 } = {}) {
-    floor ??= floorUnder(at.x, at.y + 0.1, at.z);
+    floor ??= floorUnder(at.x + (dir?.x ?? 0) * 0.4, at.y + 0.1, at.z + (dir?.z ?? 0) * 0.4); // where they will come down
     for (let k = 0; k < n; k++) {
       dirV.set(rand(), rand(), rand()).normalize().multiplyScalar(spread);
       if (dir) dirV.add(dir);
@@ -172,12 +179,15 @@ export function makeFx(scene, { low = false } = {}) {
       p.vx = dirV.x; p.vy = dirV.y; p.vz = dirV.z;
     }
   }
-  // rubble thrown out: stuff lands on the floor under it and lies there
+  // a thrown piece comes down somewhere else than where it starts
+  const land = (p, y) => p.floor = floorUnder(p.x + p.vx * 0.4, y, p.z + p.vz * 0.4);
+  // rubble thrown out: stuff lands and lies there
   function rubble(x, y, z, n, color, { size = 0.09, speed = 3, out = null, plank = false, life = 22, spread = 0.6 } = {}) {
     for (let k = 0; k < n; k++) {
       const px = x + rand(spread), py = y + rand(spread), pz = z + rand(spread), w = size * (0.5 + Math.random());
-      const p = chunks.add(px, py, pz, color, plank ? w * 0.6 : w, plank ? w * 0.35 : w * 0.6, plank ? w * (3 + Math.random() * 4) : w, life, floorUnder(px, y, pz));
+      const p = chunks.add(px, py, pz, color, plank ? w * 0.6 : w * (0.8 + Math.random() * 0.8), plank ? w * 0.35 : w * 0.4, plank ? w * (3 + Math.random() * 4) : w, life, 0);
       p.vx = rand(speed) + (out?.x ?? 0); p.vy = Math.random() * speed * 0.8 + (out?.y ?? 0); p.vz = rand(speed) + (out?.z ?? 0);
+      land(p, y);
     }
   }
 
@@ -301,13 +311,14 @@ export function makeFx(scene, { low = false } = {}) {
     const X = a => along ? a : mid, Z = a => along ? mid : a, yaw = along ? 0 : -Math.PI / 2, n = low ? 3 : 5;
     for (let side = 0; side < 4; side++) for (let k = 0; k < n; k++) {
       const u = (k + 0.2 + Math.random() * 0.6) / n, flat = side < 2, span = flat ? w : h, a = a0 + (flat ? u * w : side === 2 ? 0 : w), y = flat ? (side ? high : low_) : low_ + u * h;
-      teeth.setMatrixAt(teNext++ % TE, m.compose(s.set(X(a), y, Z(a)), q.setFromEuler(e.set(0, yaw, [0, Math.PI, -Math.PI / 2, Math.PI / 2][side])), sc.set(span / n * (0.6 + Math.random() * 0.8), 0.04 + Math.random() ** 2 * 0.26, 1)));
+      teeth.setMatrixAt(teNext++ % TE, m.compose(s.set(X(a), y, Z(a)), q.setFromEuler(e.set(0, yaw, [0, Math.PI, -Math.PI / 2, Math.PI / 2][side] + rand(0.5))), sc.set(span / n * (0.5 + Math.random()) * (Math.random() < 0.5 ? -1 : 1), 0.02 + Math.random() ** 3 * 0.3, 1)));
     }
     teeth.instanceMatrix.needsUpdate = true;
     for (let k = 0, N = low ? 10 : 24; k < N; k++) {
       const a = a0 + Math.random() * w, y = low_ + Math.random() * h, size = 0.05 + Math.random() * 0.13;
-      const p = shards.add(X(a), y, Z(a), 0xcfe6ee, size * (0.6 + Math.random()), size, 0.01, 24, floorUnder(X(a), low_, Z(a)));
+      const p = shards.add(X(a), y, Z(a), 0xcfe6ee, size * (0.6 + Math.random()), size, 0.01, 24, 0);
       p.vx = rand(1.2) + (out?.x ?? 0) * (0.3 + Math.random()); p.vy = rand(1) + (out?.y ?? 0); p.vz = rand(1.2) + (out?.z ?? 0) * (0.3 + Math.random());
+      land(p, low_);
     }
     at2.set(X(a0 + w / 2), low_ + h / 2, Z(a0 + w / 2));
     burst(at2, low ? 10 : 22, 0xeaf6fa, { dir: out, speed: 3, spread: 1, size: 0.014, life: 0.6, shade: 0.2 });
@@ -357,7 +368,7 @@ export function makeFx(scene, { low = false } = {}) {
     // what a blast does to a wall it reaches: soot, pits and dust. size 1 is a grenade close by
     scar(at, box, size) {
       const room = face(at, box), n = nrm, mat = box[6], [dust, chip, cell, dark] = STUFF[mat] ?? STUFF.concrete;
-      mark(at, n, 0x1c1814, Math.max(0.15, Math.min(1.3 * size, room + 0.15)), SCORCH, 0, box);
+      mark(at, n, 0x1c1814, Math.max(0.45 * Math.min(1, size + 0.3), Math.min(1.3 * size, room + 0.2)), SCORCH, 0, box);
       for (let k = 0; k < (low ? 3 : 6) * size; k++) { // pits thrown round it
         s.copy(at); s.x += rand(1.4) * (1 - Math.abs(n.x)); s.y += rand(1.2) * (1 - Math.abs(n.y)); s.z += rand(1.4) * (1 - Math.abs(n.z));
         if (s.x >= box[0] && s.x <= box[3] && s.y >= box[1] && s.y <= box[4] && s.z >= box[2] && s.z <= box[5]) mark(s, n, dark, 0.05 + Math.random() * 0.08, cell, 0, box);

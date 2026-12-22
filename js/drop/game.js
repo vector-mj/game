@@ -617,9 +617,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.horde?.blast(at, r, dmg, by);
     from.copy(at); blown = true;
     world.blast(at, r * 0.7); blown = false;
-    if (dc < 120) for (const [x, z] of SIDEWAYS) { // soot and pits on the walls it reaches
-      const o = _se.set(at.x, at.y + 0.35, at.z), reach = r * 0.6, hit = world.ray(o, _sd.set(x, 0, z), reach);
-      if (hit.what === 'wall') fx.scar(_sp.copy(o).addScaledVector(_sd, hit.t), hit.box, size * (1 - 0.6 * hit.t / reach));
+    if (dc < 120) for (const [x, z] of SIDEWAYS) for (const h of [0.3, 1.5]) { // soot and pits on the walls it reaches
+      const o = _se.set(at.x, at.y + h, at.z), reach = r * 0.6, hit = world.ray(o, _sd.set(x, 0, z), reach);
+      if (hit.what === 'wall') fx.scar(_sp.copy(o).addScaledVector(_sd, hit.t), hit.box, size * (1 - 0.6 * hit.t / reach) * (h > 1 ? 0.7 : 1));
     }
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
