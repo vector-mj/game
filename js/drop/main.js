@@ -42,7 +42,7 @@ scene.add(sky, sun, sun.target, hemi);
 function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun; hemi.intensity = 1.6 * weather.ambient; weather.haze(scene.fog.color.copy(HORIZON)); fogFar = Q.view * weather.range; chunksAt = 0; world.sight = weather.range; }
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
-const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene);
+const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene, { low });
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;

@@ -506,8 +506,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   // ---------- bullets: they take time to arrive, drop on the way, and can go through one thin wall ----------
   const bullets = G.bullets = [], FIRST = 1 / 30, _bd = new V(), _be = new V(), _bf = new V(), _bg = new V(), THICK = 0.7;
-  const wrecked = list => { for (const b of list) fx.smoke(new V(b.x, b.y, b.z), b.mat === 'glass' ? 0xdfeaf0 : 0x8d6a44, 0.7); };
+  const flung = new V(), from = new V(); // which way what breaks is thrown: along a bullet, or away from a blast
+  let blown = false;
+  world.watch(b => fx.broke(b, blown ? flung.set(b.x - from.x, 0.3, b.z - from.z).normalize().multiplyScalar(3.5) : flung));
   world.reset();
+  fx.clear(); fx.floorAt = (x, z, y) => world.floor(x, z, y); fx.clouds = G.smokes;
   function shoot(a, o, d, g, kind) {
     const b = { a, g, kind, p: o.clone(), v: d.clone().multiplyScalar(g.speed), own: a.ride, hull: a.state !== 'ship', gone: 0, mul: 1, first: true, pierced: false, whizzed: false,
       trace: a.vis && !g.sub && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0) };
@@ -532,7 +535,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (z) { t = z.t; victim = null; head = z.head; }
       const hull = b.hull ? hullHit(p, d, t) : null;
       if (hull !== null) { t = hull; victim = null; }
-      wrecked(world.shot(w, t, g.dmg * b.mul)); // glass and cover on the way break
+      flung.copy(d).multiplyScalar(2.5); blown = false;
+      world.shot(w, t, g.dmg * b.mul); // glass and cover on the way break
       const ride = rideHit(p, d, t, b.own);
       if (ride) { t = ride.t; victim = null; }
       const end = _be.copy(p).addScaledVector(d, t), far = end.distanceTo(cam.position), met = t < len;
@@ -557,12 +561,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       if (!met) break;
       if (w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg * b.mul);
-      if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
+      if (w.what && far < 120 && !(w.box && w.box[4] < -9e3)) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what, w.mat, w.box); // not on what this shot broke
       if (w.what !== 'wall' || t !== w.t || b.pierced) return true;
       const thick = thickness(end, d), left = piercing(g, thick), step = t + thick + 0.02;
       if (!left) return true;
       p.addScaledVector(d, step); b.gone += step; len -= step; b.mul *= left; b.pierced = true;
-      if (far < 120) fx.impact(_be.copy(p), d, 'wall'); // out of the far side
+      if (far < 120 && !(w.box[4] < -9e3)) fx.impact(_be.copy(p), d, 'wall', w.mat, w.box); // out of the far side
       if (len <= 0) return false;
     }
     p.addScaledVector(d, len); b.gone += len;
@@ -608,6 +612,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- blasts: grenades, the gunship, fuel tanks ----------
+  const SIDEWAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]], _se = new V(), _sd = new V(), _sp = new V();
   function explode(at, { r = 7, dmg = 140, by = null, kind = 'Grenade', size = 1, face = null } = {}) {
     gear.blast(at, r);
     const dc = at.distanceTo(cam.position);
@@ -630,7 +635,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (v.state === 'dead') v.s.fling(new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k));
     }
     G.horde?.blast(at, r, dmg, by, face);
-    wrecked(world.blast(at, r * 0.7));
+    from.copy(at); blown = true;
+    world.blast(at, r * 0.7); blown = false;
+    if (dc < 120) for (const [x, z] of SIDEWAYS) for (const h of [0.3, 1.5]) { // soot and pits on the walls it reaches
+      const o = _se.set(at.x, at.y + h, at.z), reach = r * 0.6, hit = world.ray(o, _sd.set(x, 0, z), reach);
+      if (hit.what === 'wall') fx.scar(_sp.copy(o).addScaledVector(_sd, hit.t), hit.box, size * (1 - 0.6 * hit.t / reach) * (h > 1 ? 0.7 : 1));
+    }
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
     if (S && S.wait <= 0) { const d = at.distanceTo(S.pos) - 6; if (d < r) shipHurt(dmg * (1 - Math.max(0, d) / r), by); }
@@ -699,7 +709,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (!n.cloud) { n.cloud = { x: p.x, y: p.y + 1.5, z: p.z, r: 0 }; G.smokes.push(n.cloud); n.emit = 0; n.hiss = 0; }
       const e = n.t - N.fuse, cl = n.cloud;
       cl.r = e < 13 ? Math.min(6.5, 1 + e * 2) : Math.max(0, 6.5 - (e - 13) * 3);
-      if (e < 13 && (n.emit -= dt) <= 0 && p.distanceTo(cam.position) < 350) { n.emit = 0.15; fx.smoke(_r.set(p.x + (rnd() - 0.5) * cl.r, p.y + 0.6 + rnd() * 1.8, p.z + (rnd() - 0.5) * cl.r), 0xd0d0c8); }
+      if (e < 13 && (n.emit -= dt) <= 0 && p.distanceTo(cam.position) < 350) { n.emit = 0.6; fx.smoke(_r.set(p.x, p.y + 0.2, p.z), 0xb8b8b0, 0.35); } // the can spits; the cloud itself is drawn from G.smokes
       if (e < 8 && (n.hiss -= dt) <= 0) { n.hiss = 2; fx.play('hiss', p, 0.6, { far: 10 }); }
       if (e > 15) { G.smokes.splice(G.smokes.indexOf(cl), 1); scene.remove(n.mesh); G.nades.splice(k, 1); }
     }
