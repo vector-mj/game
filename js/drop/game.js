@@ -1357,7 +1357,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.ledge = a === me && P.grounded && !down && !swim && !a.prone ? findLedge(world, p, a.yaw, Math.hypot(P.vx, P.vz)) : null; // only you: bots do not climb
     if (c.jump && a.ledge) {
       a.vault = a.ledge; a.ledge = null; a.slide = null; a.crouch = false; s.reload = s.act = null;
-      wrecked(world.shot?.(a.vault.way, a.vault.len, 0) ?? []); // through a window: the pane goes
+      for (const b of world.shot?.(a.vault.way, a.vault.len, 0) ?? []) fx.trail?.(new V(b.x, b.y - 0.5, b.z)); // through a window: the pane goes, with a small puff that hides nothing
       if (a.near) fx.play('land', a === me ? null : p, 0.45, { far: 8 });
       return climbing(a, 0);
     }

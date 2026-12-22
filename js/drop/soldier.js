@@ -496,6 +496,7 @@ export class Soldier {
       if (V_ && (V_.kind === 'climb' || !s) && V_.u > 0.05 && V_.u < 0.75) { // a hand, or both, on the top edge
         free = true; const k2 = s ? -1 : 1;
         at.set(V_.edge.x, V_.edge.y + 0.04, V_.edge.z).addScaledVector(left, k2 * 0.22); pole.set(k2, -0.3, -0.5).applyQuaternion(Wq[3]);
+        if (this.first) at.lerp(this.seen([k2 * 0.24, -0.25, 0.44], _g), 0.85); // planted where you can see it
       } else if (!holding) {
         free = true;
         const k2 = s ? -1 : 1;
