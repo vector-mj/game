@@ -380,6 +380,22 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   // a buy station in each town, by the crossing
   const stations = towns.map(t => { const x = t.x + 5, z = t.z + 5, y = floor(x, z, t.y + 2); block(x - 0.45, y, z - 0.3, x + 0.45, y + 1.9, z + 0.3, 0x2f3a33); block(x - 0.32, y + 1.05, z + 0.3, x + 0.32, y + 1.7, z + 0.36, 0x5fd38a, false); return { x, y, z }; });
+  // lamps for the night: by each buy station, round the towns, and a bulb in some of the rooms (night.js lights them)
+  const lamps = [], post1 = (x, z) => {
+    const y = height(x, z);
+    if (y < 0.3 || floor(x, z, y + 30) > y + 0.1 || road(x, z) < 4.5) return; // not in the sea, in a house or on a road
+    block(x - 0.06, y, z - 0.06, x + 0.06, y + 3.2, z + 0.06, 0x3c4038, true, S.metal);
+    block(x - 0.16, y + 3.2, z - 0.16, x + 0.16, y + 3.34, z + 0.16, 0x2c302a, false, S.metal);
+    lamps.push({ x, y: y + 3.12, z, floor: y + 0.3, r: 5 });
+  };
+  for (const t of stations) post1(t.x - 2, t.z + 1);
+  for (const t of towns) for (let k = 0; k < 10; k++) { const a = k * 2.4 + 0.8, r = t.r * (0.25 + 0.07 * k); post1(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r); }
+  spots.forEach((sp, k) => {
+    if (k % 3) return;
+    const up = ray(va.set(sp.x, sp.y + 0.6, sp.z), vb.set(0, 1, 0), 5);
+    if (up.what === 'wall') lamps.push({ x: sp.x, y: sp.y + 0.6 + up.t - 0.12, z: sp.z, floor: sp.y + 0.2, r: 2.6 });
+  });
+
   // the jail: a walled yard on a platform out at sea, where the fallen fight for a second chance
   const jail = { x: HALF - 140, y: 1.5, z: -(HALF - 140) };
   jail.a = { x: jail.x - 15, z: jail.z }; jail.b = { x: jail.x + 15, z: jail.z };
@@ -633,7 +649,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   const cell = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), grassy = (x, z) => grassAt[(cell(z) * N + cell(x)) * 4] > 0;
   return {
-    grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
+    grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, lamps, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }
