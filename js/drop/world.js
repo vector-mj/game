@@ -327,6 +327,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     const wall = pick(r, [0x8f9a98, 0x9a7a5c, 0x6f8476]), doors = [[side, 4.2, 4.2], [side ^ 1, 1.3, 2.2]];
     walls(x0, z0, x1, z1, y, 5.6, 0.3, wall, doors, S.metal);
     for (const door of doors) doorway(x0, z0, x1, z1, y, door, 0x54524c);
+    ST.shedTrim(K, x0, z0, x1, z1, y, side);
     for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) block(a - 0.1, y, b - 0.1, a + 0.1, y + 5.6, b + 0.1, 0x5e605d, false, S.metal);
     for (let s = 0; s < 4; s++) { const F = facade(x0, z0, x1, z1, s); for (let u = (s < 2 ? x0 : z0) + 2; u < (s < 2 ? x1 : z1) - 1.5; u += 3) F(u - 0.6, u + 0.6, y + 4.4, y + 5, 0, 0.04, GLASS, S.glass); }
     block(x0 - 0.3, y + 5.6, z0 - 0.3, x1 + 0.3, y + 5.9, z1 + 0.3, 0x6a6e6c, true, S.metal);
@@ -351,8 +352,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       ring(x - hx, z - hz, x + hx, z + hz, y0 + 2.45, y0 + 2.62, 0.04, rib, S.metal); ring(x - hx, z - hz, x + hx, z + hz, y0, y0 + 0.16, 0.04, rib, S.metal);
       const F = facade(x - hx, z - hz, x + hx, z + hz, along ? 3 : 1), m = along ? z : x; // the doors at one end
       for (const u of [-0.55, -0.12, 0.12, 0.55]) F(m + u - 0.025, m + u + 0.025, y0 + 0.16, y0 + 2.45, 0, 0.05, 0xb8b6ae, S.metal);
-    }
       ST.container(K, x, y0, z, along, color);
+    }
     spots.push({ x: cx + 7, y: height(cx + 7, cz), z: cz });
   }
   const house = (r, x, z, y, turn) => {
@@ -416,9 +417,9 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     for (const [a, b] of [[tx - 4, tz - 4], [tx + 3.7, tz - 4], [tx - 4, tz + 3.7], [tx + 3.7, tz + 3.7]]) block(a, y + 7.1, b, a + 0.3, y + 8.8, b + 0.3, tw);
     block(tx - 4.3, y + 8.8, tz - 4.3, tx + 4.3, y + 9.1, tz + 4.3, 0x5b5b5b);
     block(tx + 0.3, y + 9.1, tz + 0.3, tx + 0.45, y + 13, tz + 0.45, 0x9a9a9a, false);
-    block(tx + 1.6, y + 6, tz - 1.2, tx + 3.2, y + 6.9, tz + 1.2, 0x4a4f55); // the desk
     ST.airTrim(K, tx, y + 9.1, tz);
     ST.towerTrim(K, tx, tz, y);
+    block(tx + 1.6, y + 6, tz - 1.2, tx + 3.2, y + 6.9, tz + 1.2, 0x4a4f55); // the desk
     block(tx + 2.4, y + 6.9, tz - 0.9, tx + 2.5, y + 7.4, tz + 0.9, 0x5fd38a, false);
     field.desk = { x: tx + 1, y: y + 6, z: tz };
     field.tower = { x: tx, z: tz };
@@ -433,10 +434,10 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   // a buy station in each town, by the crossing
   const stations = towns.map(t => { const x = t.x + 5, z = t.z + 5, y = floor(x, z, t.y + 2); block(x - 0.45, y, z - 0.3, x + 0.45, y + 1.9, z + 0.3, 0x2f3a33); block(x - 0.32, y + 1.05, z + 0.3, x + 0.32, y + 1.7, z + 0.36, 0x5fd38a, false); return { x, y, z }; });
+  ST.roadside(K, { towns, roads, height, road, clear: (x, z, sign) => height(x, z) > 1.5 && !onSite(sites, x, z, 10) && !inField(x, z, 40) && (sign || !town(x, z, 6)) && !bridges.some(b => Math.hypot(b.x - x, b.z - z) < SPAN + 8) });
   // lamps for the night: by each buy station, round the towns, and a bulb in some of the rooms (night.js lights them)
   const lamps = [], post1 = (x, z) => {
     const y = height(x, z);
-  ST.roadside(K, { towns, roads, height, road, clear: (x, z, sign) => height(x, z) > 1.5 && !onSite(sites, x, z, 10) && !inField(x, z, 40) && (sign || !town(x, z, 6)) && !bridges.some(b => Math.hypot(b.x - x, b.z - z) < SPAN + 8) });
     if (y < 0.3 || floor(x, z, y + 30) > y + 0.1 || road(x, z) < 4.5) return; // not in the sea, in a house or on a road
     ST.lampPost(K, x, y, z);
     lamps.push({ x, y: y + 3.12, z, floor: y + 0.3, r: 5 });

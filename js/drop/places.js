@@ -89,7 +89,14 @@ export function building(K, r, o) {
   if (flat) for (let side = 0; side < 4; side++) { // a low wall round the roof: over it or behind it
     const len = SIDES[side][0];
     along(side, -len / 2, len / 2, top, top + 1, 0, 0.25, wall, true, surf);
-  } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); }
+  } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); ST.gableTrim(K, x0, z0, x1, z1, top, 1.6, y, b.roofColor); }
+  if (flat) {
+    const [x0, z0, x1, z1] = span(b, -hw, -hd, hw, hd);
+    ST.coping(K, x0, z0, x1, z1, top + 1);
+    // a front corner, away from the top of the last flight
+    if (w > 7) { const [x, z] = out(b, -Math.sign(stairSide(b, b.flights - 1)) * (hw - 1.4), -hd + 0.9); ST.roofUnits(K, x, z, top); }
+  }
+  if (b.furnish) ST.frontage((s0, s1, y0, y1, d0, d1, color, surf) => { const [u0, v0, u1, v1] = SIDES[0][1](s0, s1, -d1, -d0), [x0, z0, x1, z1] = span(b, u0, v0, u1, v1); K.soft(x0, y0, z0, x1, y1, z1, color, surf); }, y, w);
   if (rich) { const F = (s0, s1, y0, y1, d0, d1, color) => along(0, s0, s1, y0, y1, d0, d1, color, false, S.planks); F(-0.78, -0.65, y, y + TOPW, -0.07, 0, trim); F(0.65, 0.78, y, y + TOPW, -0.07, 0, trim); F(-1.05, 1.05, y + TOPW + 0.2, y + TOPW + 0.3, -0.7, 0, trim); }
 
   if (b.furnish) for (let f = 0; f < floors; f++) furnish(K, b, f, r(), holes[f]);
@@ -374,6 +381,8 @@ export const LOTS = {
     else if (k < 0.82) { // tanks, a pipe between them and a chimney
       for (const a of [-6, 2]) { K.block(x + a, y - 0.5, z - 3, x + a + 5, y + 5, z + 2, 0x7d868a, true, S.metal); K.block(x + a - 0.1, y + 5, z - 3.1, x + a + 5.1, y + 5.25, z + 2.1, 0x54585a, true, S.metal); }
       K.block(x - 1, y + 3.2, z - 0.8, x + 2, y + 3.6, z - 0.4, 0x9a5844, true, S.metal);
+      for (const a of [-6, 2]) ST.tankTrim(K, x + a, y - 0.3, z - 3, x + a + 5, y + 5, z + 2);
+      ST.chimneyTrim(K, x, y - 0.3, z + 6.1, 1.1, 19.3);
       K.block(x - 1.1, y - 0.5, z + 5, x + 1.1, y + 19, z + 7.2, 0x9a5844, true, S.brick); K.block(x - 1.25, y + 19, z + 4.85, x + 1.25, y + 19.4, z + 7.35, 0x4a4038, false, S.concrete);
     } else K.containers(r, x, z, y - 0.3);
   },
@@ -381,8 +390,6 @@ export const LOTS = {
     const k = r(), g = y - 0.3;
     if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true, use: 'barracks' });
     else if (k < 0.58) building(K, r, { x, z, y, turn, floors: 2, w: 6, d: 7, wall: 0x6f7560, surf: S.metal, trim: 0x3a3c3e, roof: 'flat', furnish: false }); // a watch tower
-      for (const a of [-6, 2]) ST.tankTrim(K, x + a, y - 0.3, z - 3, x + a + 5, y + 5, z + 2);
-      ST.chimneyTrim(K, x, y - 0.3, z + 6.1, 1.1, 19.3);
     else if (k < 0.85) {
       for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) ST.sandbags(K, x + a, z + b, g, c);
       for (let n = 0; n < 3; n++) K.box1(x + (r() - 0.5) * 8, g, z + (r() - 0.5) * 8, 0.6, 1.1);
@@ -395,6 +402,7 @@ export function harbour(K, r, site) {
   const at = (u, v) => out(site, u, v);
   box(-56, y - 0.06, 0, 56, y + 0.015, 66, 0x8d897f, false);
   box(-58, -5, -1, 58, y, 1.5, 0x6e6a62); // the quay wall
+  ST.quayside(K, box, at, y, site.turn, [-30, 30]);
   for (const u of [-30, 30]) {
     box(u - 3, -5, -34, u + 3, y, 0, 0x7d786e); // a jetty
     for (let v = -32; v < 0; v += 8) for (const e of [-2.7, 2.45]) { const [x, z] = at(u + e + 0.125, v + 0.125); ST.bollard(K, x, y, z); }
@@ -402,13 +410,12 @@ export function harbour(K, r, site) {
   }
   for (const u of [-10, 12]) { // cranes, their arms out over the water
     for (const a of [u - 2, u + 1.6]) for (const v of [4, 9]) box(a, y, v, a + 0.4, y + 12, v + 0.4, 0xc99a2e, true, S.metal);
-  ST.quayside(K, box, at, y, site.turn, [-30, 30]);
     box(u - 2.2, y + 12, 3.8, u + 2.2, y + 13.4, 9.6, 0xc99a2e, true, S.metal);
     box(u - 0.35, y + 12.6, -18, u + 0.35, y + 13.2, 3.8, 0xc99a2e, true, S.metal);
     box(u - 0.04, y + 6, -17, u + 0.04, y + 12.6, -16.9, 0x2a2a2a, false, S.metal);
+    ST.craneTrim(K, box, at, y, u);
   }
   { const [x, z] = at(-34, 44); K.shed(r, x, z, 18, 18, y); }
   { const [x, z] = at(32, 42); building(K, r, { x, z, y: y + 0.3, turn: site.turn, floors: 3, w: 10, d: 10, wall: 0xaab4ae, surf: S.plaster, roof: 'flat', back: true, use: 'office' }); }
   for (const [u, v] of [[-32, 17], [0, 30], [8, 52], [34, 16]]) K.containers(r, ...at(u, v), y);
 }
-    ST.craneTrim(K, box, at, y, u);
