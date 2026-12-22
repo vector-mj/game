@@ -1631,6 +1631,22 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const seed of [0, 7, 23]) assert(lighter([0, 1, 2].map(l => buildBody({ skin: 0xc69c7d }, seed, l))), 'deadzone looks: a body');
   for (const name in WEAR) assert(lighter([0, 1, 2].map(l => wearParts(name, true, l)[0][0])), `deadzone looks: ${name}`);
 }
+{ // Deadzone downed: on hands and knees, which stay where they are put, and nothing under the ground
+  const flat = { floor: () => 0, push() {} }, s = new Soldier(), step = (n, vz) => { for (let i = 0; i < n; i++) { s.pos.z += vz / 60; s.vel.set(0, 0, vz); s.update(1 / 60, flat); } };
+  step(10, 0); s.mode = 'down'; step(120, 0);
+  assert(!s.gun.obj.visible && s.Wp[1].y < 0.65 && s.Wp[1].y > 0.4, 'deadzone downed: hips low, no gun');
+  for (const b of [8, 11, 13, 16]) assert(s.Wp[b].y > 0 && s.Wp[b].y < 0.12, `deadzone downed: joint ${b} on the ground, ${s.Wp[b].y}`);
+  step(60, 0.8);
+  let slid = 0, was = null;
+  for (let i = 0; i < 90; i++) {
+    step(1, 0.8);
+    const now = [8, 11, 13, 16].map(b => s.Wp[b].clone());
+    if (was) now.forEach((p, i) => { const down = i < 2 ? 0.028 : 0.076; assert(p.y > 0 && p.y < 0.2, 'deadzone downed: crawling on the ground'); if (p.y < down && was[i].y < down) slid = Math.max(slid, Math.hypot(p.x - was[i].x, p.z - was[i].z)); });
+    was = now;
+  }
+  assert(slid < 0.006, `deadzone downed: planted hands and knees stay put, slid ${slid}`);
+  s.mode = 'stand'; step(120, 0); assert(s.Wp[1].y > 0.9 && s.gun.obj.visible, 'deadzone downed: up again');
+}
 console.log('all ok');
 { // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out
   const { shotRoom } = await import('./js/drop/fx.js'), v = (own, gain) => ({ own, far: false, gain, from: 0, to: 2, g: { gain: { setTargetAtTime() {} } }, src: { stop() {} } });

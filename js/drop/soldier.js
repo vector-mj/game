@@ -46,10 +46,11 @@ const waiting = new Set(), dressed = new Map();
 let worker = typeof Worker === 'function' ? new Worker(new URL('./shapeworker.js', import.meta.url), { type: 'module' }) : null;
 if (worker) {
   worker.onerror = () => { worker = null; waiting.clear(); }; // then they are built here, as before
-  const unpack = ({ attributes, index }) => {
+  const unpack = ({ attributes, index, morph }) => {
     const g = new THREE.BufferGeometry();
     for (const [name, array, size, normalized] of attributes) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
     if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
+    if (morph) { g.morphAttributes.position = [new THREE.BufferAttribute(morph, 3)]; g.morphTargetsRelative = true; }
     return g;
   };
   worker.onmessage = ({ data }) => {
@@ -200,9 +201,12 @@ export class Soldier {
     lod.update = camera => {
       THREE.LOD.prototype.update.call(lod, camera);
       const i = lod.getCurrentLevel(), m = lod.levels[i].object;
-      if (m.geometry !== EMPTY && !m.userData.stand) return;
-      const want = Math.max(i, finest), g = shape(want, this.lazy);
-      m.userData.stand = !g; m.geometry = g ?? (m.geometry === EMPTY ? shape(2) : m.geometry);
+      if (m.geometry === EMPTY || m.userData.stand) {
+        const want = Math.max(i, finest), g = shape(want, this.lazy);
+        m.userData.stand = !g; m.geometry = g ?? (m.geometry === EMPTY ? shape(2) : m.geometry);
+        m.updateMorphTargets();
+      }
+      if (m.morphTargetInfluences?.length) m.morphTargetInfluences[0] = this.flatHands ?? 0; // fingers laid open on the ground
     };
     return lod;
   }
@@ -294,6 +298,7 @@ export class Soldier {
     this.bones[1].position.copy(Wp[1]).sub(pos);
     for (let i = 1; i < this.bones.length; i++) this.bones[i].quaternion.copy(_u.copy(Wq[PARENT[i]]).invert()).multiply(Wq[i]);
     this.bones[5].scale.setScalar(1);
+    for (const b of [12, 15]) this.bones[b].position.copy(OFFSET[b]);
     for (const b of this.tail) { b.rotation.set(0, 0, 0); b.scale.setScalar(1); }
   }
   throwHand(t, grip, sh, chest, fwd, left) { // pull the pin at the chest, wind back over the shoulder, throw
@@ -316,7 +321,7 @@ export class Soldier {
   update(dt, world) {
     if (!dt) return;
     const { Wq, Wp, pos, vel, feet } = this, mode = this.mode, dead = mode === 'dead', down = mode === 'down', air = mode === 'fall' || mode === 'chute', sit = mode === 'sit', climb = !!this.climb && !dead && !down; // sit: in a seat, set by the game: seatYaw, and wheel for the driver's hands
-    const speed = air || sit || climb ? 0 : Math.hypot(vel.x, vel.z), kneel = this.downT += ((down ? 1 : 0) - this.downT) * Math.min(1, dt * 7), crouch = down ? lerp(this.crouch, 1, kneel) : this.crouch, g = gait(speed);
+    const speed = air || sit || climb ? 0 : Math.hypot(vel.x, vel.z), kneel = this.downT += ((down ? 1 : 0) - this.downT) * Math.min(1, dt * 4.5), crouch = down ? lerp(this.crouch, 1, kneel) : this.crouch, g = gait(speed);
     const swim = air || sit ? 0 : this.swim, prone = down || air || sit || climb ? 0 : this.prone, lie = Math.max(prone, swim), flat = lie > 0.5, sliding = this.slide > 0.3 && this.grounded, stride = flat ? 0.8 : g[1] * (1 - 0.25 * crouch), duty = g[2], lift = g[3] * (1 - 0.3 * crouch), moving = this.grounded && speed > 0.3 && !sliding;
     this.t += dt;
     if (dead) { this.deadT += dt; return this.limp(dt, world); }
@@ -584,6 +589,9 @@ export class Soldier {
       for (let i = 1; i < Wp.length; i++) { Wp[i].sub(pivot).applyQuaternion(R).add(pivot); Wq[i].premultiply(R); }
       this.eye.sub(pivot).applyQuaternion(R).add(pivot);
     }
+    const all4 = this.downT < 0.01 ? 0 : ease(Math.min(1, this.downT * 1.02));
+    this.crawl(dt, world, all4);
+    if (all4 > 0.25) G.obj.visible = false; // no gun in the hands of one who is down
     G.obj.position.copy(gp).sub(pos); G.obj.quaternion.copy(gq);
     if (G.wrist[0].x > 0.15 && G.extra) // two pistols: the second one goes where the left hand goes
       G.extra.children.at(-1).position.copy(Wp[8]).sub(gp).applyQuaternion(_t.copy(gq).invert()).sub(G.wrist[0]).add(_g.set(TWIN, 0, -0.04));
@@ -610,6 +618,98 @@ export class Soldier {
       this.tail[1].rotation.set(sit ? 0 : tip * 0.45 + go * 0.25 + wave, 0, sway * 2 + bank * 0.3);
       this.tail[0].scale.set(1, sit ? 0.45 : 1, 1); // in a seat it is bunched up
     }
+  }
+
+  // Knocked down: on hands and knees. Knees and hands are put on the ground and stay there until they are
+  // picked up; the trunk hangs between them. k: how far from the other pose into this one
+  crawl(dt, world, k) {
+    const { Wq, Wp, pos, vel, bones } = this;
+    this.flatHands = k;
+    if (!k) {
+      if (this.limbs) { this.limbs = null; for (const b of [12, 15]) bones[b].position.copy(OFFSET[b]); }
+      return;
+    }
+    const fwd = _f.set(Math.sin(this.legYaw), 0, Math.cos(this.legYaw)), left = _l.set(fwd.z, 0, -fwd.x);
+    const floor = p => world.floor(p.x, p.z, pos.y + 0.5), place = (out, ahead, side) => { out.copy(pos).addScaledVector(fwd, ahead).addScaledVector(left, side); out.y = floor(out); return out; };
+    const speed = Math.hypot(vel.x, vel.z), moving = speed > 0.15, stride = 0.6, duty = 0.65, D = stride * duty;
+    const SPOT = [[-0.22, 0.12], [-0.22, -0.12], [0.33, 0.2], [0.33, -0.2]]; // left knee, right knee, left hand, right hand
+    if (!this.limbs) this.limbs = SPOT.map(([z, x]) => ({ at: place(new V(), z, x), from: new V(), step: null, was: 0, up: 0 }));
+    this.cphase = ((this.cphase ?? 0) + (moving ? speed / stride * dt : 0)) % 1;
+    this.going = moving ? (this.going ?? 0) + dt : 0;
+    const ph = this.cphase, rest = _n1;
+    this.limbs.forEach((m, i) => {
+      place(rest, ...SPOT[i]);
+      if (moving) { // a knee goes with the other side's hand
+        const p = (ph + [0, 0.5, 0.58, 0.08][i]) % 1;
+        let along, up = 0;
+        if (p < duty) along = D / 2 - D * p / duty;
+        else { const t = (p - duty) / (1 - duty); along = -D / 2 + D * ease(t); up = (i < 2 ? 0.045 : 0.08) * Math.sin(Math.PI * t); }
+        if (p < m.was) this.onStep?.(i % 2, 0.2);
+        m.was = p;
+        _n2.copy(rest).addScaledVector(_n3.set(vel.x / speed, 0, vel.z / speed), along); _n2.y = floor(_n2);
+        if (this.going < 0.2) m.at.lerp(_n2, this.going * 5); else m.at.copy(_n2); // ease in from where they rested
+        m.at.y = _n2.y; m.up = up; m.step = null;
+      } else {
+        if (!m.step && !this.limbs.some(o => o.step) && Math.hypot(m.at.x - rest.x, m.at.z - rest.z) > 0.11) { m.step = { t: 0 }; m.from.copy(m.at); }
+        m.up = 0;
+        if (m.step) { const t = m.step.t = Math.min(1, m.step.t + dt / 0.3); m.at.lerpVectors(m.from, rest, ease(t)); m.up = 0.05 * Math.sin(Math.PI * t); if (t >= 1) m.step = null; }
+        m.at.y = floor(m.at);
+      }
+    });
+    const [kl, kr, hl, hr] = this.limbs, slope = Math.atan2((hl.at.y + hr.at.y - kl.at.y - kr.at.y) / 2, 0.55);
+    const breathe = Math.sin(this.t * 2.4) * (moving ? 0.012 : 0.045), strain = moving ? 0 : Math.sin(this.t * 0.9) * 0.035, sway = moving ? Math.sin(2 * Math.PI * ph) : 0;
+    const Tq = this.Tq ??= bones.map(() => new Q()), knee = [_a, _b], root = [_c, _d], P1 = _e;
+    const yaw = this.legYaw + sway * 0.07, roll = sway * 0.05 + strain;
+    rot(Tq[1], yaw, 1.38 - slope, roll);
+    rot(Tq[2], this.legYaw, 1.46 - slope + breathe, roll * 0.6);
+    rot(Tq[3], this.legYaw - sway * 0.07, 1.52 - slope + breathe, -roll * 0.4);
+    const look = this.legYaw + clamp(wrap(this.aimYaw - this.legYaw), -0.9, 0.9), hang = moving ? 0.1 : 0.18 + 0.2 * Math.sin(this.t * 0.55);
+    rot(Tq[4], (look + this.legYaw) / 2, 0.85 - slope * 0.5);
+    rot(Tq[5], look, hang + breathe * 2, strain);
+    // the hips sit as high as the thighs put them over the knees
+    place(P1, -0.22, 0).addScaledVector(left, strain * 0.6);
+    let high = 0;
+    [kl, kr].forEach((m, s) => {
+      knee[s].copy(m.at); knee[s].y += 0.075 + m.up;
+      const hip = root[s].copy(OFFSET[12 + s * 3]).applyQuaternion(Tq[1]).add(P1), d = Math.hypot(hip.x - knee[s].x, hip.z - knee[s].z);
+      high += (m.at.y + 0.075 + Math.sqrt(Math.max(0.01, THIGH * THIGH - d * d))) / 2;
+    });
+    P1.y = high + 0.05 * Math.cos(1.38 - slope);
+    for (const s of [0, 1]) {
+      const b = 12 + s * 3, side = s ? -1 : 1;
+      root[s].copy(OFFSET[b]).applyQuaternion(Tq[1]).add(P1);
+      root[s].sub(knee[s]).setLength(THIGH).add(knee[s]); // the hip joint gives a little inside the pelvis
+      point(Tq[b], _n1.subVectors(knee[s], root[s]), fwd);
+      // the shin lies back along the ground, toes down
+      _n2.copy(knee[s]).addScaledVector(fwd, -SHIN).addScaledVector(left, side * 0.02); _n2.y = floor(_n2) + 0.075 + (s ? kr : kl).up;
+      _n2.sub(knee[s]).normalize();
+      point(Tq[b + 1], _n2, _n3.set(0, -1, 0));
+      rot(Tq[b + 2], this.legYaw + side * 0.08, 1.45);
+      this.feet[s].at.copy(knee[s]).addScaledVector(_n2, SHIN); this.feet[s].yaw = this.legYaw; this.feet[s].step = null; // to rise from
+    }
+    // arms straight down to the hands, elbows a little out and back
+    _n4.set(0, 0.2, 0);
+    Wp[2].copy(OFFSET[2]).applyQuaternion(Tq[1]).add(P1);
+    Wp[3].copy(OFFSET[3]).applyQuaternion(Tq[2]).add(Wp[2]);
+    [hl, hr].forEach((m, s) => {
+      const b = 6 + s * 3, side = s ? -1 : 1, sh = _n1.copy(OFFSET[b]).applyQuaternion(Tq[3]).add(Wp[3]), at = _n2.copy(m.at);
+      at.y += 0.027 + m.up;
+      const pole = _n4.copy(fwd).multiplyScalar(-1).addScaledVector(left, side * 0.45);
+      twoBone(sh, at, UPPER, FORE, pole, Wp[b + 1]);
+      point(Tq[b], _n3.subVectors(Wp[b + 1], sh), fwd);
+      point(Tq[b + 1], _n3.subVectors(at, Wp[b + 1]), fwd);
+      _n3.copy(fwd).addScaledVector(left, -side * 0.12).normalize();
+      point(Tq[b + 2], _n3, _n4.crossVectors(_n3, _y.set(0, 1, 0)).multiplyScalar(side).clone());
+    });
+    // turn every bone from where it was toward this, then lay the chain out again
+    for (let i = 1; i < bones.length; i++) Wq[i].slerp(Tq[i], k);
+    Wp[1].lerp(P1, k);
+    for (const s of [0, 1]) {
+      const b = 12 + s * 3, own = _n1.copy(root[s]).sub(P1).applyQuaternion(_u.copy(Tq[1]).invert());
+      bones[b].position.copy(OFFSET[b]).lerp(own, k);
+    }
+    for (let i = 2; i < bones.length; i++) Wp[i].copy(i === 12 || i === 15 ? bones[i].position : OFFSET[i]).applyQuaternion(Wq[PARENT[i]]).add(Wp[PARENT[i]]);
+    this.eye.set(0, 0.1, 0.08).applyQuaternion(Wq[5]).add(Wp[5]);
   }
 
   seen(at, out) { return out.fromArray(at).applyQuaternion(this.viewQ).add(this.eye); } // a place in front of the eyes

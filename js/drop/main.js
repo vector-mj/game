@@ -212,7 +212,7 @@ function view(dt) {
         keepIn(world, piv.set(p.x, p.y + 0.6, p.z), camera.position.set(e.x, camY, e.z), 0.12); // a head can stick out past what stops the body
         fov = lerp(74, zoom ? 74 / zoom : 56, ads);
       } else {
-        const h = st === 'down' ? 0.9 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
+        const h = st === 'down' ? 0.8 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         let side = 0.35 + 0.5 * w.s.peek;
         side = Math.sign(side) * Math.min(Math.abs(side), Math.max(0, world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2)); // not out through a wall

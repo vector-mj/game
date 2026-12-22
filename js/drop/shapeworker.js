@@ -6,7 +6,7 @@ import './melee.js'; // adds its own to the guns
 import { build } from './undead.js';
 
 // copied, not handed over: some shapes are kept here and given out again
-const pack = g => ({ attributes: Object.entries(g.attributes).map(([n, a]) => [n, a.array, a.itemSize, a.normalized]), index: g.index?.array });
+const pack = g => ({ attributes: Object.entries(g.attributes).map(([n, a]) => [n, a.array, a.itemSize, a.normalized]), index: g.index?.array, morph: g.morphAttributes.position?.[0].array });
 
 onmessage = async ({ data: { guns, dead, key, look, seed, name, face, lod, k } }) => {
   if (dead) return postMessage({ key, ...pack(build(...dead)) });

@@ -56,8 +56,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const G = { mode, M, dark: 0, auto: true, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
   const out = (o, a, far) => { const k = (a.s.peek || 0) * far; o.x -= Math.cos(a.yaw) * k; o.z += Math.sin(a.yaw) * k; return o; }; // moved to the side by a lean; a zombie has none
-  const eyeOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.5 : a.state === 'down' ? 0.5 : a.state === 'fall' || a.state === 'chute' ? 1.4 : a.prone ? 0.45 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z), a, PEEK.head);
-  const chestOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.2 : a.state === 'down' ? 0.3 : a.state === 'fall' || a.state === 'chute' ? 1 : a.prone ? 0.3 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z), a, PEEK.chest);
+  const eyeOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.5 : a.state === 'down' ? 0.7 : a.state === 'fall' || a.state === 'chute' ? 1.4 : a.prone ? 0.45 : lerp(1.62, 1.05, a.s.crouch)), a.s.pos.z), a, PEEK.head);
+  const chestOf = (a, o) => out(o.set(a.s.pos.x, a.s.pos.y + (a.swim ? 1.2 : a.state === 'down' ? 0.45 : a.state === 'fall' || a.state === 'chute' ? 1 : a.prone ? 0.3 : lerp(1.3, 0.82, a.s.crouch)), a.s.pos.z), a, PEEK.chest);
   const ground = (x, z) => Math.max(world.floor(x, z, world.height(x, z) + 1.5), -1.3);
 
   function makeAgent(i, team, look) {
@@ -470,7 +470,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (th !== null && th < max && (tb === null || th <= tb + 0.1)) return { t: th, head: true };
       return tb !== null && tb < max ? { t: tb, head: false } : null;
     }
-    if (st !== 'ground') { const t = sphere(o, d, p.x, p.y + (st === 'down' ? 0.3 : 1), p.z, st === 'down' ? 0.45 : 0.55); return t !== null && t < max ? { t, head: false } : null; }
+    if (st !== 'ground') { const t = sphere(o, d, p.x, p.y + (st === 'down' ? 0.42 : 1), p.z, st === 'down' ? 0.48 : 0.55); return t !== null && t < max ? { t, head: false } : null; }
     if (b.prone) { // head, back and legs in a line along the ground
       let near = null;
       for (const [along, y, r, head] of [[0.5, 0.42, 0.16, true], [0.1, 0.28, 0.3, false], [-0.6, 0.18, 0.25, false]]) { const t = sphere(o, d, p.x + Math.sin(b.yaw) * along, p.y + y, p.z + Math.cos(b.yaw) * along, r); if (t !== null && t < max && (!near || t < near.t)) near = { t, head }; }

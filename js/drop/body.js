@@ -60,14 +60,16 @@ export function person(seed) {
 export function builder(lod) {
   // round things get fewer sides with distance, and the smallest are left out
   const few = (n, least) => max(least, Math.round(n * [0.8, 0.55, 0.45][lod])), thick = r => Array.isArray(r) ? max(...r.map(thick)) : r;
-  const pos = [], col = [], idx = [], wt = [], ind = [], cloth = [], nor = [], c = new THREE.Color(), gone = new Set();
+  const pos = [], col = [], idx = [], wt = [], ind = [], cloth = [], nor = [], c = new THREE.Color(), gone = new Set(), mv = [];
+  let morphs = false;
   // A sheet of nu round (or across) by nv down. at(u, v) gives the point; u goes like the angle from +z toward +x, v goes down.
   // w: bones [a, b, share of b] and paint: [colour, kind of cloth], each for the whole sheet or per point
-  function grid(nu, nv, at, w, paint, closed = true) {
+  function grid(nu, nv, at, w, paint, closed = true, at2) { // at2: a second shape to morph into
     const base = pos.length / 3, cols = closed ? nu : nu + 1, P = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i < cols; i++) {
       const u = i / nu, v = j / nv, p = at(u, v), how = typeof paint === 'function' ? paint(p, u, v) : paint; // none: a hole in the sheet
       const [hex, kind = 0, shade = 1] = how ?? [0], b = typeof w === 'function' ? w(p, u, v) : w;
+      if (at2) { const q = at2(u, v); mv.push(q[0] - p[0], q[1] - p[1], q[2] - p[2]); morphs = true; } else mv.push(0, 0, 0);
       P.push(p); if (!how) gone.add(base + P.length - 1); pos.push(p[0], p[1], p[2]); c.set(hex); col.push(c.r * shade, c.g * shade, c.b * shade); cloth.push(kind, 0);
       ind.push(b[0], b[1], 0, 0); wt.push(1 - b[2], b[2], 0, 0);
     }
@@ -84,38 +86,44 @@ export function builder(lod) {
     for (const n of N) { const l = Math.hypot(...n) || 1; nor.push(n[0] / l, n[1] / l, n[2] / l); }
   }
   // a rounded block: e near 0 is a box, 1 a ball
-  function blob([cx, cy, cz], rx, ry, rz, w, paint, { e = 1, nu = 12, nv = 8, turn } = {}) {
+  function blob([cx, cy, cz], rx, ry, rz, w, paint, { e = 1, nu = 12, nv = 8, turn, open } = {}) {
     const size = max(rx, ry, rz);
     if ((lod === 1 && size < 0.007) || (lod === 2 && size < 0.024)) return;
     nu = few(nu, 5); nv = few(nv, 4);
     const m = turn && new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)), q = new V();
-    grid(nu, nv, (u, v) => {
+    const at = (c) => (u, v) => {
       const t = u * PI * 2, f = v * PI, r = pow(sin(f), e);
       q.set(rx * pow(sin(t), e) * r, ry * pow(cos(f), e), rz * pow(cos(t), e) * r);
       if (m) q.applyMatrix4(m);
-      return [cx + q.x, cy + q.y, cz + q.z];
-    }, w, paint);
+      return [c[0] + q.x, c[1] + q.y, c[2] + q.z];
+    };
+    grid(nu, nv, at([cx, cy, cz]), w, paint, true, open && at(open));
   }
   // a tube along a line of points, with round ends; radius: one, or [across flat, through] per point
-  function sweep(points, radius, w, paint, { n = 8, flat = [0, 0, 1], round = 1 } = {}) {
+  function sweep(points, radius, w, paint, { n = 8, flat = [0, 0, 1], round = 1, open, openFlat = flat } = {}) {
     const size = thick(radius);
     if ((lod === 1 && size < 0.0036) || (lod === 2 && size < 0.009)) return;
     n = few(n, 3);
+    const shape = (points, flat) => {
     const P = points.map(p => new V(...p)), R = P.map((_, i) => { const r = Array.isArray(radius[0]) ? radius[i] : Array.isArray(radius) ? radius : [radius, radius]; return r; });
     const T = P.map((p, i) => P[min(i + 1, P.length - 1)].clone().sub(P[max(i - 1, 0)]).normalize()), F = new V(...flat);
     const cap = (i, s) => { const r = R[i], k = min(r[0], r[1]) * 0.7 * round; return { p: P[i].clone().addScaledVector(T[i], s * k), t: T[i], r: [1e-4, 1e-4] }; };
     const rings = [cap(0, -1), ...P.map((p, i) => ({ p, t: T[i], r: R[i] })), cap(P.length - 1, 1)];
     const frames = rings.map(({ t }) => { const a = F.clone().addScaledVector(t, -F.dot(t)).normalize(); return [a, new V().crossVectors(a, t)]; });
-    grid(n, rings.length - 1, (u, v) => {
+    return [rings.length - 1, (u, v) => {
       const i = Math.round(v * (rings.length - 1)), g = rings[i], [a, b] = frames[i], t = u * PI * 2, ct = cos(t) * g.r[1], st = sin(t) * g.r[0];
       return [g.p.x + a.x * ct + b.x * st, g.p.y + a.y * ct + b.y * st, g.p.z + a.z * ct + b.z * st];
-    }, w, paint);
+    }];
+    };
+    const [nv, at] = shape(points, flat);
+    grid(n, nv, at, w, paint, true, open && shape(open, openFlat)[1]);
   }
   function done(offset) {
     const g = new THREE.BufferGeometry(), f = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
     for (let i = 1; i < cloth.length; i += 2) cloth[i] = offset;
     f('position', pos, 3); f('normal', nor, 3); f('color', col, 3); f('skinWeight', wt, 4); f('aCloth', cloth, 2);
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ind, 4)); g.setIndex(idx);
+    if (morphs) { g.morphAttributes.position = [new THREE.Float32BufferAttribute(mv, 3)]; g.morphTargetsRelative = true; }
     return g;
   }
   return { grid, blob, sweep, done, count: () => idx.length };
@@ -333,8 +341,12 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
   // where the gun is from each wrist: the pistol grip for the right hand, the fore-end for the left
   const C = s ? [0.03, -0.052, -0.01] : [-0.04, 0.008, 0.055], rel = (x, y, z) => [C[0] + x, C[1] + y, C[2] + z];
   const palmLine = s ? [[0, 0, 0], rel(-0.025, 0.028, -0.006), rel(-0.028, 0.012, 0.01)] : [[0, 0, 0], rel(0.02, -0.027, -0.024), rel(0.002, -0.042, 0.002)];
+  // the same hand laid open, for the ground: fingers straight down, palm in, thumb forward
+  const flatAt = ([y, z]) => [at[0], at[1] + y, z], openPalm = [[0, 0], [-0.042, 0.002], [-0.086, 0.004]].map(flatAt), inX = [1, 0, 0];
+  const openFinger = i => { const z = 0.029 - 0.02 * i, short = i === 3 ? 0.012 : 0; return [[-0.088, z], [-0.117, z * 1.07], [-0.142 + short, z * 1.14], [-0.162 + short * 2, z * 1.18]].map(flatAt); };
+  const openThumb = [[-0.012, 0.022], [-0.036, 0.046], [-0.058, 0.062], [-0.08, 0.07]].map(flatAt);
   const n = [8, 6, 4][lod];
-  sweep(palmLine.map(bind), [[0.023 * thin, 0.016 * thin], [0.036 * thin, 0.015 * thin], [0.038 * thin, 0.012 * thin]], W, palm, { n: n + 2, flat: flatN() });
+  sweep(palmLine.map(bind), [[0.023 * thin, 0.016 * thin], [0.036 * thin, 0.015 * thin], [0.038 * thin, 0.012 * thin]], W, palm, { n: n + 2, flat: flatN(), open: openPalm, openFlat: inX });
   const fingers = [0, 1, 2, 3].map(i => {
     const r = (i === 3 ? 0.0082 : 0.0097) * thin;
     if (!s) { const z = 0.029 - 0.0205 * i; return { r, line: [rel(-0.002, -0.043, z), rel(-0.033, -0.03, z), rel(-0.042, -0.004, z), rel(-0.034, 0.017 - 0.004 * (i === 3), z)] }; }
@@ -344,17 +356,17 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
   });
   if (lod > 1) { // too far to count them: a curled slab
     const mid = fingers[1].line.map((p, i) => p.map((v, a) => (v + fingers[2].line[i][a]) / 2));
-    sweep(mid.map(bind), [0.022, 0.016], W, palm, { n: 4 });
-  } else for (const { r, line } of fingers) {
-    const pts = line.map(bind);
-    sweep(pts.slice(0, 3), [[r * 1.12, r * 1.12], [r, r], [r * 0.93, r * 0.93]], W, palm, { n, flat: flatN(), round: 0.5 });
-    sweep(pts.slice(2), [[r * 0.9, r * 0.9], [r * 0.76, r * 0.76]], W, tips, { n, flat: flatN(), round: 1.2 });
-    if (!lod && glove !== null && P.gloves !== 'leather') blob(pts[0], r * 1.15, r * 1.15, r * 1.15, W, [mix(glove, 0x000000, 0.3), 5], { nu: 7, nv: 5 });
+    sweep(mid.map(bind), [0.022, 0.016], W, palm, { n: 4, open: openFinger(1.5), openFlat: inX });
+  } else for (const [i, { r, line }] of fingers.entries()) {
+    const pts = line.map(bind), flatPts = openFinger(i);
+    sweep(pts.slice(0, 3), [[r * 1.12, r * 1.12], [r, r], [r * 0.93, r * 0.93]], W, palm, { n, flat: flatN(), round: 0.5, open: flatPts.slice(0, 3), openFlat: inX });
+    sweep(pts.slice(2), [[r * 0.9, r * 0.9], [r * 0.76, r * 0.76]], W, tips, { n, flat: flatN(), round: 1.2, open: flatPts.slice(2), openFlat: inX });
+    if (!lod && glove !== null && P.gloves !== 'leather') blob(pts[0], r * 1.15, r * 1.15, r * 1.15, W, [mix(glove, 0x000000, 0.3), 5], { nu: 7, nv: 5, open: flatPts[0] });
   }
   const thumb = s ? [[0.008, -0.012, -0.008], rel(0.002, 0.052, -0.03), rel(0.026, 0.042, -0.008), rel(0.027, 0.03, 0.02)] : [[-0.004, 0.006, 0.02], rel(0.03, -0.012, -0.014), rel(0.032, 0.008, 0.016), rel(0.03, 0.018, 0.045)];
   const t = thumb.map(bind);
-  sweep(t.slice(0, 3), [[0.015 * thin, 0.014 * thin], [0.012 * thin, 0.011 * thin], [0.01 * thin, 0.0098 * thin]], W, palm, { n, flat: flatN(), round: 0.6 });
-  sweep(t.slice(2), [[0.0094 * thin, 0.0094 * thin], [0.0076 * thin, 0.007 * thin]], W, tips, { n, flat: flatN() });
+  sweep(t.slice(0, 3), [[0.015 * thin, 0.014 * thin], [0.012 * thin, 0.011 * thin], [0.01 * thin, 0.0098 * thin]], W, palm, { n, flat: flatN(), round: 0.6, open: openThumb.slice(0, 3), openFlat: inX });
+  sweep(t.slice(2), [[0.0094 * thin, 0.0094 * thin], [0.0076 * thin, 0.007 * thin]], W, tips, { n, flat: flatN(), open: openThumb.slice(2), openFlat: inX });
 }
 
 // ---------- boots ----------
