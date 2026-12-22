@@ -77,6 +77,8 @@ button, .link { font: inherit; color: inherit; cursor: pointer; }
 #modes button b { display: block; font-size: 19px; }
 #modes button span { font-size: 13px; opacity: .85; }
 #modes button[data-mode=war] { background: #b8573f; color: #fff; }
+#modes button[data-mode=zombie] { background: #6e8b4e; color: #fff; }
+@media (max-height: 520px) { .card { max-width: 800px; } #modes { grid-template-columns: repeat(4, 1fr); margin: 8px 0; } #modes button { padding: 8px; } #modes button b { font-size: 15px; } #modes button span { font-size: 11px; } }
 .big { display: inline-block; text-align: center; font-weight: 700; font-size: 18px; padding: 11px 30px; margin: 6px; }
 .link { display: inline-block; margin: 4px; padding: 8px 14px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px; background: none; text-decoration: none; }
 .keys { font-size: 13px; opacity: .8; }
@@ -169,6 +171,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
     <button data-mode="war"><b>War</b><span>50 blue against 50 red, first side to 100 kills</span></button>
     <button data-mode="sniper"><b>Sniper</b><span>Solo, and every gun is a sniper rifle</span></button>
     <button data-mode="pan"><b>Pans</b><span>No guns: swing and throw pans, rocks and bricks</span></button>
+    <button data-mode="zombie"><b>Zombies</b><span>Four of you against ten growing rounds</span></button>
   </div>
   <p class="keys">Bots take every place that no one else is in.</p>
   <p><button class="link" id="controls">Controls</button><button class="link" id="quality"></button><button class="link" id="blood"></button><button class="link" id="mouse"></button><a class="link" href="index.html">Back to Playfield</a></p>

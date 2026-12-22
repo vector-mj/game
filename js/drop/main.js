@@ -8,13 +8,14 @@ import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, nadeName } from './game.js';
 import { SEATS } from './ship.js';
 import { makeNight, GOGGLES } from './night.js';
+import { LAST } from './zombies.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 loadLayout();
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const touch = matchMedia('(pointer: coarse)').matches, low = (localStorage.getItem('drop-quality') ?? (touch ? 'low' : 'high')) === 'low';
-const Q = low ? { aa: false, ratio: 1, shadow: 1024, range: 35, view: 480, vis: 110, anim: 55, items: 40 } : { aa: true, ratio: 2, shadow: 2048, range: 60, view: 950, vis: 220, anim: 100, items: 70 };
+const Q = low ? { aa: false, ratio: 1, shadow: 1024, range: 35, horde: 28, view: 480, vis: 110, anim: 55, items: 40 } : { aa: true, ratio: 2, shadow: 2048, range: 60, horde: 44, view: 950, vis: 220, anim: 100, items: 70 };
 document.body.classList.toggle('touch', touch);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q.aa, powerPreference: 'high-performance' });
@@ -296,6 +297,7 @@ function drawMap() {
     if (a.team === me.team) dot(a.s.pos.x, a.s.pos.z, (a.state === 'dead' ? 2 : 3.5) * f, a.state === 'down' ? '#ff9c6a' : '#6cb8ff');
     else if (G.uav > 0 && a.state !== 'dead') dot(a.s.pos.x, a.s.pos.z, 3 * f, '#ff4b3a');
   }
+  for (const z of G.horde?.list ?? []) if (z.state !== 'dead') dot(z.s.pos.x, z.s.pos.z, 2.5 * z.K.size * f, '#ff4b3a');
   const mp = me.state === 'plane' && G.plane ? G.plane.pos : me.s.pos, ax = X(mp.x), az = Z(mp.z), s = Math.sin(yaw), c = Math.cos(yaw), r = 7 * f;
   mg.fillStyle = '#ffd84a'; mg.strokeStyle = '#000'; mg.lineWidth = f; mg.beginPath();
   mg.moveTo(ax + s * r, az + c * r); mg.lineTo(ax - s * r * 0.6 + c * r * 0.6, az - c * r * 0.6 - s * r * 0.6); mg.lineTo(ax - s * r * 0.6 - c * r * 0.6, az - c * r * 0.6 + s * r * 0.6); mg.closePath(); mg.fill(); mg.stroke();
@@ -326,6 +328,14 @@ const ui = {
     setTimeout(() => {
       if (!G || G.over !== r) return;
       const M = MODES[mode];
+      if (r.zombie) {
+        const best = Math.max(+localStorage.getItem('drop-zombie-best') || 0, r.win ? r.round : r.round - 1);
+        localStorage.setItem('drop-zombie-best', best);
+        $('endtitle').textContent = r.win ? 'You survived' : 'Overrun';
+        $('endtext').textContent = `Round ${r.round} of ${LAST}. Zombies down by you: ${G.me.kills}. Most rounds held: ${best}.`;
+        $('end').hidden = false; document.exitPointerLock?.();
+        return;
+      }
       $('endtitle').textContent = r.score ? (r.draw ? 'Draw' : r.win ? 'Blue wins' : 'Red wins') : r.win ? 'Winner' : '#' + r.place;
       $('endtext').textContent = r.score ? `${r.score[0]} to ${r.score[1]}. Your kills: ${r.kills}.` : r.win ? `${M.size > 1 ? 'Your squad is' : 'You are'} the last one standing. Kills: ${r.kills}.` : `Out of ${r.teams} ${M.size > 1 ? 'squads' : 'players'}. Kills: ${r.kills}.`;
       $('end').hidden = false; document.exitPointerLock?.();
@@ -379,8 +389,9 @@ function hud(dt) {
     if (driver || w.swim) fireHeld = false;
   }
   const M = G.M, z = G.zone;
-  show($('alive'), M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
-  show($('zone'), z ? (w.outside ? '<b style="color:#8fbcff">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
+  const H = G.horde;
+  show($('alive'), H ? `<b>Round ${H.round || 1}</b> of ${LAST} · ${H.phase === 'fight' ? H.left() + ' zombies' : 'quiet'} · ${me.kills} kills` : M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
+  show($('zone'), H ? (H.phase === 'break' ? `${H.round ? 'Next' : 'First'} round in ${fmt(Math.ceil(H.t))}${H.round ? ' · buy at the green station' : ''}` : '') : z ? (w.outside ? '<b style="color:#8fbcff">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
@@ -446,7 +457,7 @@ function start(m) {
   G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
   paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
-  ui.banner(G.M.br ? 'Jump when you are over the place you want' : 'Blue against red: first side to 100 kills', 4);
+  ui.banner(G.M.br ? 'Jump when you are over the place you want' : G.M.zombie ? `Hold the town: ${LAST} rounds, and they grow` : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
 function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }

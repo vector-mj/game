@@ -7,6 +7,7 @@ import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } f
 import { MODES, allowed, lootOf } from './modes.js';
 import { darkAt, GOGGLES, goggleMesh, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
+import { makeHorde } from './zombies.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
@@ -39,7 +40,7 @@ export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 50
 const IDLE = { melee: false, mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
-  const M = MODES[mode], start = M.start ?? 'pistol', loot = lootOf(M), LOOTS = loot.reduce((t, k) => t + GUNS[k].loot, 0), agents = [], items = [], UP = new V(0, 1, 0);
+  const M = MODES[mode], squad = M.size > 1 && (M.br || !!M.zombie), start = M.start ?? 'pistol', loot = lootOf(M), LOOTS = loot.reduce((t, k) => t + GUNS[k].loot, 0), agents = [], items = [], UP = new V(0, 1, 0);
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
   const G = { mode, M, dark: 0, auto: true, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
@@ -59,9 +60,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     s.onSound = name => { if (!a.near) return; fx.play(name, s.pos, 0.55, { far: 5 }); if (name === 'cylOpen' || name === 'breakOpen') for (let k = name === 'cylOpen' ? 6 : 2; k--;) fx.shell(s.port, s.gq, name === 'cylOpen' ? 'short' : 'hull'); };
     return a;
   }
-  const teams = M.br ? 100 / M.size : 2;
+  const teams = M.br ? 100 / M.size : M.zombie ? 1 : 2;
   for (let k = 0; k < teams; k++) {
-    const look = M.br ? LOOKS[CAMO[k % 4]] : LOOKS[k ? 'red' : 'blue'];
+    const look = M.br || M.zombie ? LOOKS[M.zombie ? 'urban' : CAMO[k % 4]] : LOOKS[k ? 'red' : 'blue'];
     for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
   }
   const me = G.me = agents[0];
@@ -125,7 +126,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.zone = { x: 0, z: 0, r: 1250, stage: -1, t: 0, wall: new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 80, 1, true), zoneSkin()) };
     G.zone.wall.renderOrder = 5; { const skin = G.zone.wall.material; G.zone.wall.onBeforeRender = () => { skin.uniforms.t.value = G.t; }; } scene.add(G.zone.wall);
     nextStage();
-  } else {
+  } else if (!M.zombie) {
     let far = -1;
     for (const a of world.towns) for (const b of world.towns) { const d = a === b ? 1e9 : Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - 650); if (far < 0 || d < far) { far = d; G.bases = [a, b]; } } // two towns a short march apart
     G.front = new V((G.bases[0].x + G.bases[1].x) / 2, 0, (G.bases[0].z + G.bases[1].z) / 2);
@@ -398,6 +399,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const h = hitTest(b, o, d, t);
       if (h) { t = h.t; victim = b; head = h.head; }
     }
+    const z = G.horde?.hit(o, d, t);
+    if (z) { t = z.t; victim = null; head = z.head; }
     const hull = a.state !== 'ship' ? hullHit(o, d, t) : null;
     if (hull !== null) { t = hull; victim = null; }
     const ride = rideHit(o, d, t, a.ride);
@@ -408,6 +411,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (ride) { rideHurt(ride.R, g.dmg * 0.5, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
     if (!victim && w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg);
     if (victim) hurt(victim, a, g.dmg * (head ? g.head ?? 1.5 : 1) * (t > g.range ? Math.max(0.5, 1 - (t - g.range) / g.range) : 1), d, end, head, kind);
+    else if (z) G.horde.damage(z.z, g.dmg * (head ? g.head ?? 1.5 : 1) * (t > g.range ? Math.max(0.5, 1 - (t - g.range) / g.range) : 1), a, head, end, d);
     else if (w.what && far < 120) fx.impact(end, w.what === 'ground' ? UP : _n.copy(d).negate(), w.what);
     if (a !== me && victim !== me && me.state === 'ground') { // a bullet going past your head
       const e = eyeOf(me, _e), k = _f.subVectors(e, o).dot(d);
@@ -426,7 +430,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dead = v.state === 'down' ? v.downHp <= 0 : v.hp <= 0;
     if (by === me) { ui.marker(head, dead, flesh <= 0); fx.play(dead ? 'kill' : 'marker', null, 0.5, { rate: 1 }); }
     if (!dead) return;
-    if (v.state === 'ground' && M.br && M.size > 1 && !v.inJail && agents.some(m => m.team === v.team && m !== v && m.state === 'ground')) down(v, by, kind);
+    if (v.state === 'ground' && squad && !v.inJail && agents.some(m => m.team === v.team && m !== v && m.state === 'ground')) down(v, by, kind);
     else kill(v, by, d, kind);
   }
   function down(v, by, kind) {
@@ -443,7 +447,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (v.inJail) return duelOver(v);
     dropLoot(v);
     if (v.near) fx.pool(v.s.pos);
-    if (M.br && M.size > 1 && !agents.some(a => a.team === v.team && a.state === 'ground')) for (const a of agents) if (a.team === v.team && a.state === 'down') kill(a, a.downBy, null, null);
+    if (squad && !agents.some(a => a.team === v.team && a.state === 'ground')) for (const a of agents) if (a.team === v.team && a.state === 'down') kill(a, a.downBy, null, null);
   }
 
   // ---------- blasts: grenades, the gunship, fuel tanks ----------
@@ -466,6 +470,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       hurt(v, by, dmg * k, dir, c, false, kind);
       if (v.state === 'dead') v.s.fling(new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k));
     }
+    G.horde?.blast(at, r, dmg, by);
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
     if (S && S.wait <= 0) { const d = at.distanceTo(S.pos) - 6; if (d < r) shipHurt(dmg * (1 - Math.max(0, d) / r), by); }
@@ -548,6 +553,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function stun(at, by) { // a white flash and a bang: those who see it are blind and deaf for a moment
     fx.play('bang', at, 1.4, { far: 25, echo: 0.8 });
     if (at.distanceTo(cam.position) < 300) fx.bang(at);
+    G.horde?.stun(at, 4);
     for (const v of agents) {
       if (!ALIVE.has(v.state) || v.inJail || v.state === 'fall' || v.state === 'chute' || v.state === 'ship') continue;
       const e = eyeOf(v, new V()), dir = new V().subVectors(at, e), d = dir.length();
@@ -576,7 +582,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.later.push({ t: 0.05, at: new V(t.x, t.y + 3, t.z), r: 14, dmg: 160, size: 2.5, kind: 'Fuel tank', by });
     for (let k = 0; k < 4; k++) G.fires.push({ x: t.x + Math.cos(k * 1.6) * 5, z: t.z + Math.sin(k * 1.6) * 5, y: t.y, r: 3.5, t: 8, by, emit: 0, loud: !k });
   }
-  const S = G.ship = F && !M.cls ? { // no gunship where only one kind of weapon is allowed
+  const S = G.ship = F && !M.cls && !M.noShip ? { // no gunship where only one kind of weapon is allowed
     mesh: makeShip(), pos: new V(), vel: new V(), yaw: 0, hp: 0, fuel: 0, team: -1, crew: [null, null, null, null], landed: true, wait: 0, alarm: 0, taking: null, takeT: 0, open: 0, ammo: {}, bomb: 'napalm', cool: [0, 0, 0, 0], hull: HULL.map(() => new V()), smoke: 0 } : null;
   if (S) { scene.add(S.mesh); park(); }
   function park() { // a new gunship waits on the apron, locked until someone takes the tower
@@ -696,7 +702,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const l = Math.hypot(x1 - x0, z1 - z0), t = world.towns.find(t => Math.hypot(t.x - x0, t.z - z0) < 1), k = Math.min(0.4, ((t?.r ?? 25) + 12) / l), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
       spot('car', x0 + ux * l * k + uz * 2.4, z0 + uz * l * k - ux * 2.4, Math.atan2(ux, uz)); // in the lane: the trees start 6 m from the middle of the road
     }
-    if (F && !M.cls) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
+    if (F && !M.cls && !M.zombie) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
     if (F && !M.noRides) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
     const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
     if (far && !M.noRides) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
@@ -861,6 +867,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const rh = rideHit(p, d, t, null); if (rh) { t = rh.t; hitR = rh.R; }
       const hh = hullHit(p, d, t); if (hh !== null && hh < t) { t = hh; hitS = true; hitR = null; }
       for (const b of agents) if (b !== r.by && ALIVE.has(b.state) && b.state !== 'ship' && b.state !== 'ride') { const h = hitTest(b, p, d, t); if (h) { t = h.t; hitR = null; hitS = false; } }
+      const zh = G.horde?.hit(p, d, t); if (zh) t = zh.t;
       const hit = t < L || (r.decoy && r.decoy.m.position.distanceToSquared(p) < 9); // a rocket on a flare bursts there
       p.addScaledVector(d, Math.min(t, L)); r.mesh.lookAt(_k1.copy(p).add(d));
       if ((r.puff -= dt) <= 0 && r.t > 0.1 && p.distanceTo(cam.position) < 500) { r.puff = 0.025; fx.trail(p); }
@@ -897,7 +904,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function dropsTick(dt) {
     if (!G.over && me.state !== 'plane' && (dropT -= dt) <= 0) {
-      dropT = 150 + rnd() * 60;
+      dropT = M.zombie ? 1e9 : 150 + rnd() * 60;
       const z = G.zone, s = M.br ? spotIn(z && z.t > z.wait - 20 ? z.to ?? z : z) : { x: G.front.x + (rnd() - 0.5) * 120, z: G.front.z + (rnd() - 0.5) * 120 };
       if (world.height(s.x, s.z) > 0.5) { G.drops.push({ x: s.x, z: s.z, y: ground(s.x, s.z) + 240, mesh: dropMesh(), landed: false, t: 0, smoke: 0 }); ui.toast('A supply drop is coming down: see the map'); fx.play('alarm', null, 0.25); }
     }
@@ -927,7 +934,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   G.wanted = null; let wantT = 240;
   function wantedTick(dt) {
     if (G.wanted && (G.wanted.t -= dt) <= 0) G.wanted = null;
-    if (G.over || (wantT -= dt) > 0) return;
+    if (G.over || M.zombie || (wantT -= dt) > 0) return;
     wantT = 240;
     const top = agents.filter(a => ALIVE.has(a.state) && a.state !== 'plane').sort((x, y) => y.kills - x.kills)[0];
     if (!top || top.kills < 3) return;
@@ -959,6 +966,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if ((G.burnT -= dt) > 0 || !G.fires.length) return;
     G.burnT = 0.5;
+    for (const f of G.fires) G.horde?.burn(f);
     for (const v of agents) {
       if (!ALIVE.has(v.state) || v.state === 'ship' || v.state === 'fall' || v.state === 'chute' || v.inJail) continue;
       const f = G.fires.find(f => Math.hypot(v.s.pos.x - f.x, v.s.pos.z - f.z) < f.r && Math.abs(v.s.pos.y - f.y) < 2.5);
@@ -968,6 +976,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- the jail: one duel for a second chance ----------
   function afterDeath(a) {
+    if (M.zombie) { a.state = 'out'; return; } // back when the round is won
     if (!M.br) return respawn(a);
     if (!a.jailed && G.jailOpen) { a.jailed = true; if (a === me) startDuel(); else { a.state = 'jail'; a.timer = 25 + rnd() * 20; } }
     else a.state = 'out';
@@ -1013,11 +1022,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return best;
   }
   function perceive(a) {
-    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (a.gear.nv || a.gear.heat ? 1 : 1 - 0.55 * G.dark); // the night hides you
+    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (a.gear.nv || a.gear.heat || M.zombie ? 1 : 1 - 0.55 * G.dark); // the night hides you
     if (b.target && !ALIVE.has(b.target.state)) b.target = null;
     if (b.target) { if (los(e, b.target)) { b.vis = true; b.lost = 0; b.seenAt.copy(b.target.s.pos); return; } b.vis = false; if ((b.lost += 0.4) > 6) b.target = null; }
     const cands = [];
-    for (const t of agents) {
+    for (const t of G.horde?.list ?? agents) {
       if (t.team === a.team || !ALIVE.has(t.state) || t.inJail !== a.inJail) continue;
       const dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z, d2 = dx * dx + dz * dz;
       if (d2 > (t.state === 'ship' ? 250 * 250 : range * range) || (d2 > 225 && !b.heard && t.state !== 'ship' && Math.abs(wrap(Math.atan2(dx, dz) - a.yaw)) > 1.9)) continue;
@@ -1051,11 +1060,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const b = a.bot, p = a.s.pos;
     b.want = null; b.revive = false;
     if (a.state === 'down') { const f = nearestMate(a, 'ground'); if (f) b.goal.copy(f.s.pos); return; }
-    if (b.target && b.vis) { if (!M.throws && !b.cover && (a.s.reload !== null || (a.hp + a.armor < 90 && a.hurtT < 2))) b.cover = findCover(a, b.target); return; }
+    if (b.target && b.vis) { if (!M.throws && !M.zombie && !b.cover && (a.s.reload !== null || (a.hp + a.armor < 90 && a.hurtT < 2))) b.cover = findCover(a, b.target); return; }
     b.cover = null;
     if (b.target) { b.goal.copy(b.seenAt); return; }
     if (a.hurtT > 3) { if (a.hp < 75 && a.meds) b.want = 'med'; else if (a.armor <= 100 && a.plates) b.want = 'plate'; }
-    const mate = M.br && M.size > 1 ? nearestMate(a, 'down', 40) : null;
+    const mate = squad ? nearestMate(a, 'down', 40) : null;
     if (mate) { b.goal.copy(mate.s.pos); b.revive = p.distanceTo(mate.s.pos) < 1.7; return; }
     if (a.inJail) { b.goal.copy(me.s.pos); return; }
     const z = G.zone, ring = z && z.t > z.wait - 20 ? z.to : z;
@@ -1074,10 +1083,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       b.goal.copy(it.pos); return;
     }
     b.chase = null;
-    if (a.team === me.team && M.br && me.state === 'ground' && !me.inJail) { if (p.distanceTo(me.s.pos) > 12) b.goal.copy(me.s.pos).add(b.offset); return; }
+    if (a.team === me.team && (M.br || M.zombie) && me.state === 'ground' && !me.inJail) { if (p.distanceTo(me.s.pos) > 12) b.goal.copy(me.s.pos).add(b.offset); return; }
     if (Math.hypot(b.goal.x - p.x, b.goal.z - p.z) < 3 || --b.goalT < 0) {
       b.goalT = 30;
-      if (!M.br) { const f = rnd() < 0.6 ? G.front : G.bases[1 - a.team]; b.goal.set(f.x + (rnd() - 0.5) * 140, 0, f.z + (rnd() - 0.5) * 140); }
+      if (M.zombie) b.goal.set(G.front.x + (rnd() - 0.5) * 50, 0, G.front.z + (rnd() - 0.5) * 50);
+      else if (!M.br) { const f = rnd() < 0.6 ? G.front : G.bases[1 - a.team]; b.goal.set(f.x + (rnd() - 0.5) * 140, 0, f.z + (rnd() - 0.5) * 140); }
       else { const s = spotIn(z); b.goal.set(s.x, 0, s.z); }
     }
   }
@@ -1144,7 +1154,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function brain(a, dt) {
     const b = a.bot, c = Object.assign(a.c, IDLE), p = a.s.pos;
-    if (M.cls && a.ammo < 5) a.ammo = 30; // where only one kind of gun is, a bot never runs dry
+    if ((M.cls || M.zombie) && a.ammo < 5) a.ammo = 30; // where only one kind of gun is, a bot never runs dry
     if (a.state === 'plane') { if (G.plane && G.plane.t * G.plane.speed >= b.jumpAt) c.jump = true; return; }
     if (a.state === 'fall' || a.state === 'chute') {
       const t = b.follow && (me.state === 'fall' || me.state === 'chute' || me.state === 'ground') ? _v.copy(me.s.pos).add(b.offset) : b.drop, dx = t.x - p.x, dz = t.z - p.z, dd = Math.hypot(dx, dz);
@@ -1346,7 +1356,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const st of world.stations) if (!a.inJail && Math.hypot(st.x - p.x, st.z - p.z) < 2.6 && Math.abs(st.y - p.y) < 2) return { kind: 'buy', text: 'Open the buy station' };
     return null;
   }
-  G.wares = () => WARES.filter(([id]) => (M.throws ? id === 'plates' || id === 'med' || id === 'uav' || id === 'rejoin' || NADES[id]?.thrown : (!GUNS[id] || allowed(M, id)) && !NADES[id]?.thrown) && (id !== 'rejoin' || (M.br && M.size > 1 && agents.some(a => a.team === me.team && a.state === 'out'))));
+  G.wares = () => WARES.filter(([id]) => !(M.zombie && id === 'uav') && (M.throws ? id === 'plates' || id === 'med' || id === 'uav' || id === 'rejoin' || NADES[id]?.thrown : (!GUNS[id] || allowed(M, id)) && !NADES[id]?.thrown) && (id !== 'rejoin' || (M.br && M.size > 1 && agents.some(a => a.team === me.team && a.state === 'out'))));
   G.buy = id => {
     const w = G.wares().find(x => x[0] === id);
     if (!w || me.state !== 'ground') return '';
@@ -1376,6 +1386,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       G.teamsLeft = live.size;
       if (!live.has(me.team)) G.over = { win: false, place: live.size + 1, teams };
       else if (live.size === 1) G.over = { win: true, place: 1, teams };
+    } else if (M.zombie) {
+      if (!agents.some(a => a.state === 'ground')) G.over = { win: false, zombie: true, round: G.horde.round };
     } else if (G.score[0] >= WAR_KILLS || G.score[1] >= WAR_KILLS || G.t >= WAR_TIME) G.over = { win: G.score[me.team] > G.score[1 - me.team], draw: G.score[0] === G.score[1], score: G.score.slice() };
     if (G.over) { G.over.kills = me.kills; ui.end(G.over); }
   }
@@ -1428,6 +1440,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
     if (S) shipTick(dt, pc);
+    G.horde?.tick(dt);
     ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt);
     if (pc.strike && me.strikes > 0 && me.state === 'ground') { const w = world.ray(pc.aimO, pc.aimD, 500); if (w.t > 499) ui.toast('Aim at the ground, nearer'); else callStrike(me, pc.aimO.clone().addScaledVector(pc.aimD, w.t)); }
     if (pc.flare) { const T = vehicleOf(me); if (T && me.seat === 0 && !popFlares(T)) ui.toast(T.flares ? 'Flares are out' : 'No flares'); }
@@ -1442,13 +1455,44 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.dispose = () => { G.horde?.dispose(); for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.arc = aim => { // the way your grenade would go if thrown now
     const { o, vel } = toss(me, aim), n = { pos: o, vel, rest: false }, pts = [o.clone()], fuse = NADES[me.nk].fuse;
     for (let i = 1; i / 60 < fuse && !n.rest && !(n.hit && NADES[me.nk].thrown); i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }
     pts.push(n.pos.clone());
     return pts;
   };
+  // ---------- zombie mode: a squad in a town, the horde, and what comes between rounds ----------
+  if (M.zombie) {
+    const near = t => world.spots.filter(s => Math.hypot(s.x - t.x, s.z - t.z) < t.r + 25), town = world.towns.reduce((a, b) => near(b).length > near(a).length ? b : a), spots = near(town);
+    G.front = new V(town.x, town.y, town.z);
+    dropT = 1e9;
+    const stand = (a, x, z) => { reset(a); place(a, x, z); a.state = 'ground'; };
+    agents.forEach((a, k) => {
+      stand(a, town.x + (k - 1.5) * 1.8, town.z - 4);
+      Object.assign(a, a === me ? { ammo: 90, cash: 500 } : { ammo: 120, armor: 50, nades: { ...none(), frag: 1 } });
+      if (a !== me) arm(a, ['smg', 'pistol']);
+    });
+    const restock = n => { // the fallen are back, and there is more to find and to buy
+      const who = agents.find(a => a.state === 'ground') ?? me, best = n >= 6 ? 'lmg' : n >= 3 ? 'rifle' : 'smg'; // your squad cannot shop: it is handed better guns
+      for (const [k, a] of agents.entries()) {
+        if (a.state === 'down') { Object.assign(a, { state: 'ground', hp: 60, revive: 0 }); a.s.mode = 'stand'; }
+        else if (a.state !== 'ground') { const p = who.s.pos; stand(a, p.x + (k - 1.5) * 0.8, p.z + 1); arm(a, ['pistol', null]); a.ammo = 90; }
+        if (a !== me) { a.hp = 100; a.ammo = 150; a.nades.frag = 1; if (a.guns[0] !== best) arm(a, [best, 'pistol']); }
+      }
+      for (let k = 0; k < 14; k++) {
+        const s = pick(spots), r = rnd(), at = new V(s.x + (rnd() - 0.5) * 2, s.y, s.z + (rnd() - 0.5) * 2);
+        if (r < 0.34) addItem('ammo', at.x, at.y, at.z, { n: 60, life: 200 });
+        else if (r < 0.54) addItem('plate', at.x, at.y, at.z, { n: 1, life: 200 });
+        else if (r < 0.68) addItem('med', at.x, at.y, at.z, { n: 1, life: 200 });
+        else if (r < 0.86) addItem('gun', at.x, at.y, at.z, { gun: lootGun(), life: 200 });
+        else addItem('nade', at.x, at.y, at.z, { nk: 'frag', life: 200 });
+      }
+      if (n % 2 === 0) dropT = 0; // a supply drop every second round
+    };
+    G.horde = makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, hurt, addItem, restock });
+    me.yaw = 0;
+  }
   G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter;
   return G;
 }

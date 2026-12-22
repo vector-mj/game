@@ -1088,6 +1088,39 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   G.dispose();
 }
 
+{ // Deadzone zombies: rounds grow, they come and hurt, bullets, blades and blasts fell them, the squad fights, all drawn in five calls
+  const { roundOf, LAST } = await import('./js/drop/zombies.js'), sum = n => Object.values(roundOf(n)).reduce((a, b) => a + b);
+  for (let n = 2; n <= LAST; n++) assert(sum(n) > sum(n - 1) && roundOf(n).walker > 0, `round ${n}`);
+  assert(roundOf(1).brute === 0 && roundOf(3).brute === 1 && roundOf(5).giant === 1 && roundOf(10).giant === 2);
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60, ratio: 1, horde: 28 };
+  let ended = null;
+  const ui = new Proxy({}, { get: (_, k) => k === 'end' ? r => { ended = r; } : () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const before = scene.children.length, G = makeGame({ world: w, scene, fx, cam, mode: 'zombie', Q, ui }), me = G.me, H = G.horde;
+  assert(G.agents.length === 4 && G.agents.every(a => a.team === me.team && a.state === 'ground') && !G.ship && !G.rides.length && !G.plane);
+  assert(G.wares().some(([id]) => id === 'rifle') && !G.wares().some(([id]) => id === 'uav'));
+  const tick = n => { for (let f = 0; f < n; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); } };
+  tick(30 * 11); assert(H.round === 1 && H.list.length > 0, 'round 1');
+  let most = 0;
+  for (let f = 0; f < 30 * 150 && H.round < 3 && !G.over; f++) { me.hp = 100; tick(1); most = Math.max(most, H.list.length); }
+  assert(H.round >= 2 && me.cash > 500, `the squad clears round 1: round ${H.round}, ${H.left()} left`);
+  H.queue.length = 0; H.list.length = 0; H.phase = 'break'; H.t = 1e9;
+  const z = H.add('brute', me.s.pos.clone().add(new THREE.Vector3(0, 0, 1.3))), hp = z.hp;
+  me.hp = 100; me.armor = 0; me.blade = 'cleaver'; me.cool = 0; me.s.act = null; me.yaw = pc.yaw = 0;
+  for (const a of G.agents.slice(1)) a.state = 'out';
+  pc.melee = true; tick(1); pc.melee = false; tick(80);
+  assert(z.hp < hp && me.hp < 100, `a blow each: ${z.hp} of ${hp}, you ${me.hp}`);
+  const o = z.s.pos.clone().add(new THREE.Vector3(0, 1.64 * 1.6, 10)), h = H.hit(o, new THREE.Vector3(0, 0, -1), 50);
+  assert(h?.z === z && h.head, 'a head shot lands');
+  G.explode(z.s.pos.clone().setY(z.s.pos.y + 1), { dmg: 2000, by: me });
+  assert(z.state === 'dead', 'a blast fells it');
+  tick(150); assert(!H.list.length, 'and it is cleared away');
+  me.armor = 0; me.hp = 1; H.add('walker', me.s.pos.clone().add(new THREE.Vector3(0, 0, 0.8))); tick(90);
+  assert(G.over?.zombie && !G.over.win && ended === G.over, 'all down: over');
+  G.dispose();
+  assert.equal(scene.children.length >= before, true);
+  assert(H.meshes.every(m => !m.parent) && H.meshes.length === 5);
+}
+
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();
   assert.equal(new Set(codes).size, codes.length);
