@@ -1133,3 +1133,16 @@ console.log('all ok');
   assert(!shotRoom(S, false, false, 0.1) && S.shots.length === 12, 'a faint shot is left out');
   assert(shotRoom(S, true, false, 0.8) && S.shots.length === 11 && S.shots[0].own, 'yours takes a place from another');
 }
+{ // Deadzone lobby: every gun has a full sheet in the armory, and the squad has a dry, open walk
+  const { gunSheet } = await import('./js/drop/armory.js'), { findLoop, MODE_LIST } = await import('./js/drop/lobby.js');
+  const { GUNS } = await import('./js/drop/guns.js'), { MODES } = await import('./js/drop/game.js');
+  assert(MODE_LIST.every(m => MODES[m.id]), 'each menu button starts a mode there is');
+  for (const k in GUNS) {
+    const d = gunSheet(k);
+    assert(d.found !== 'Not found on the island' && d.rows.length >= 6, k + ' can be found and has numbers');
+    assert(d.rows.every(([, v, f]) => !/NaN|undefined/.test(v) && (f === null || (f >= 0 && f <= 1))), k + ' numbers are whole');
+  }
+  const world = makeWorld(7, { rich: false }), L = findLoop(world);
+  assert(L.r > 10, 'a real walk was found, not the last resort');
+  for (let a = 0; a < 6.28; a += 0.05) assert(world.height(L.x + Math.sin(a) * L.r, L.z + Math.cos(a) * L.r) > 1, 'the walk is dry');
+}

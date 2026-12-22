@@ -67,11 +67,6 @@ h1 { margin: 0 0 4px; font: 800 46px/1 system-ui, sans-serif; letter-spacing: .0
 h2 { margin: 0 0 10px; font: 800 30px/1.1 system-ui, sans-serif; }
 .card p { margin: 8px 0; }
 button, .link { font: inherit; color: inherit; cursor: pointer; }
-#modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 8px; }
-#modes button, .big { padding: 12px 10px; border: 0; border-radius: 10px; background: #c9a24a; color: #1c1910; text-align: left; }
-#modes button b { display: block; font-size: 19px; }
-#modes button span { font-size: 13px; opacity: .85; }
-#modes button[data-mode=war] { background: #b8573f; color: #fff; }
 .big { display: inline-block; text-align: center; font-weight: 700; font-size: 18px; padding: 11px 30px; margin: 6px; }
 .link { display: inline-block; margin: 4px; padding: 8px 14px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px; background: none; text-decoration: none; }
 .keys { font-size: 13px; opacity: .8; }
@@ -144,6 +139,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
 #turn { display: none; position: fixed; inset: auto 0 40% 0; text-align: center; font-weight: 700; pointer-events: none; z-index: 30; }
 @media (orientation: portrait) { body.touch #turn { display: block; } }
 </style>
+<link rel="stylesheet" href="js/drop/lobby.css">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -171,20 +167,30 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <section><h3>Weapons</h3><div id="slots"></div></section>
   <footer><span>Tap to take or drop</span><button id="autoloot"></button><button id="closebag">Close</button></footer>
 </div>
-<div id="menu" class="screen"><div class="card">
-  <h1>Deadzone</h1>
-  <p>Jump from the plane, find guns and armor, and be the last one standing.</p>
-  <div id="modes">
-    <button data-mode="solo"><b>Solo</b><span>100 players, each on their own</span></button>
-    <button data-mode="duo"><b>Duo</b><span>You and a partner against 49 pairs</span></button>
-    <button data-mode="squad"><b>Squad</b><span>Four together, 25 squads in all</span></button>
-    <button data-mode="war"><b>War</b><span>50 blue against 50 red, first side to 100 kills</span></button>
+<div id="menu">
+  <nav id="side" class="shade">
+    <h1>Deadzone</h1>
+    <p class="tagline">Drop in, gear up, be the last one standing.</p>
+    <div id="modes"></div>
+    <p id="modetext"></p>
+    <button id="play">Start</button>
+    <div id="tabs"><button data-tab="armory">Armory</button><button data-tab="gfx">Graphics</button><button data-tab="ctl">Controls</button></div>
+    <a href="index.html">Back to Playfield</a>
+  </nav>
+  <section id="gfx" class="panel" hidden><h2>Graphics<button class="shut" aria-label="Close">×</button></h2>
+    <p><button class="link" id="quality"></button><button class="link" id="blood"></button></p><div id="gfxrows"></div>
+    <p class="keys">Changing Graphics low or high loads the page again.</p></section>
+  <section id="ctl" class="panel" hidden><h2>Controls<button class="shut" aria-label="Close">×</button></h2>
+    <p><button class="link" id="controls"><span class="pc">Change keys</span><span class="phone">Move and resize buttons</span></button><button class="link pc" id="mouse"></button></p>
+    <p class="keys pc" id="keyhelp"></p>
+    <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big.</p>
+    <p class="keys">Bots take every place that no one else is in.</p></section>
+  <div id="armory" hidden>
+    <aside><button id="armoryback">Back</button><div id="guns"></div></aside>
+    <div id="stage"><span class="shade">Drag to turn · pinch or wheel to zoom</span></div>
+    <aside id="sheet"></aside>
   </div>
-  <p class="keys">Bots take every place that no one else is in.</p>
-  <p><button class="link" id="controls">Controls</button><button class="link" id="quality"></button><button class="link" id="blood"></button><button class="link" id="mouse"></button><a class="link" href="index.html">Back to Playfield</a></p>
-  <p class="keys pc" id="keyhelp"></p>
-  <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big. Press Controls to move and resize every button.</p>
-</div></div>
+</div>
 <div id="pausemenu" class="screen" hidden><div class="card"><h2>Paused</h2><button class="big" id="resume">Back to the game</button><p><button class="link" id="pcontrols">Controls</button><button class="link" id="pquality"></button><button class="link" id="pblood"></button><button class="link" id="pmouse"></button><button class="link" id="leave">Leave the match</button></p></div></div>
 <div id="buy" class="screen" hidden><div class="card"><h2>Buy station</h2><p id="money"></p><div id="wares"></div><p id="buymsg"></p><button class="link" id="closebuy">Close</button></div></div>
 <div id="keys" class="screen" hidden><div class="card"><h2>Controls</h2><p class="keys">Pick an action, then press the new key, mouse button or wheel. Esc keeps the old one.</p><div id="binds"></div><button class="big" id="closekeys">Done</button><button class="link" id="resetkeys">Usual keys</button></div></div>
