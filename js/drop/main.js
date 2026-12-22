@@ -10,6 +10,7 @@ import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX } from './game.js';
 import { SEATS } from './ship.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
+import { makeLobby } from './lobby.js';
 loadLayout();
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -155,14 +156,11 @@ function controls(dt) {
 // ---------- camera: from the plane, falling, over the shoulder, through the sight ----------
 const cf = new THREE.Vector3(), cr = new THREE.Vector3(), piv = new THREE.Vector3(), dir = new THREE.Vector3(), tp = new THREE.Vector3(), eye = new THREE.Vector3();
 const lockAt = new THREE.Vector3(), tags = [], SHOWN = new Set(['ground', 'down', 'ride', 'ship', 'fall', 'chute']);
-let warnT = 0, camY = null, orbit = 0, air = false, fogFar = Q.view, chunksAt = 0;
+let warnT = 0, camY = null, air = false, fogFar = Q.view, chunksAt = 0;
 function view(dt) {
   let fov = 70;
   if (!G) {
-    orbit += dt * 0.04;
-    const t = world.towns[0] ?? { x: 0, z: 0, y: 10 };
-    camera.position.set(t.x + Math.sin(orbit) * 170, t.y + 75, t.z + Math.cos(orbit) * 170); camera.lookAt(t.x, t.y + 5, t.z);
-    air = false;
+    fov = lobby.view(dt); air = false;
   } else {
     G.me.s.fp = G.me.s.scoped = G.me.s.first = false;
     const me = G.me, w = G.watch(), mine = w === me, st = w.state, yw = mine ? yaw : w.yaw, pt = mine ? pitch : w.pitch * 0.5, p = w.s.pos;
@@ -216,7 +214,7 @@ function view(dt) {
     pc.aimO.copy(camera.position).addScaledVector(pc.aimD, Math.max(0, tp.subVectors(eye, camera.position).dot(pc.aimD)));
     if (shake > 0.001) { camera.rotateX((Math.random() - 0.5) * shake * 0.02); camera.rotateY((Math.random() - 0.5) * shake * 0.02); shake *= Math.exp(-dt * (shake > 1 ? 4 : 12)); }
   }
-  camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
+  camera.fov += (fov * (G ? lobby.scale : 1) - camera.fov) * Math.min(1, dt * 12);
   camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
   camera.updateProjectionMatrix();
   fogFar += ((air ? 1700 * Math.min(1, weather.range * 1.4) : Q.view * weather.range) - fogFar) * Math.min(1, dt * 0.8);
@@ -452,6 +450,7 @@ for (const id of ['mouse', 'pmouse']) $(id).onclick = () => { sens = SPEEDS[(SPE
 for (const id of ['blood', 'pblood']) $(id).onclick = () => { fx.blood = !fx.blood; localStorage.setItem('drop-blood', fx.blood ? 'on' : 'off'); setLabels(); };
 function start(m) {
   mode = m;
+  lobby.leave();
   if (G) G.dispose();
   for (const id of ['menu', 'end', 'pausemenu', 'buy']) $(id).hidden = true;
   $('hud').hidden = false; $('feed').innerHTML = '';
@@ -467,7 +466,6 @@ function start(m) {
 }
 function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
 function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
-for (const b of document.querySelectorAll('#modes button')) b.onclick = () => start(b.dataset.mode);
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
 function fillBuy() {
@@ -484,6 +482,8 @@ function closeBuy() { buying = false; $('buy').hidden = true; $('buymsg').textCo
 $('closebuy').onclick = closeBuy;
 function fit() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', fit); fit();
+const lobby = makeLobby({ renderer, scene, camera, world, sun, Q, start, weather: setWeather, fit });
+const render = dt => { if (!lobby.draw(dt)) renderer.render(scene, camera); };
 
 // ---------- each frame ----------
 function frame(dt) {
@@ -538,11 +538,11 @@ renderer.setAnimationLoop(now => {
   if (dt <= 0) return;
   last = now;
   frame(dt);
-  renderer.render(scene, camera);
+  render(dt);
   frames++;
   if (now - fpsAt > 1000) { $('fps').textContent = Math.round(frames * 1000 / (now - fpsAt)) + ' fps'; frames = 0; fpsAt = now; }
 });
 window.drop = { // for tests
-  world, camera, renderer, scene, fx, pc, start, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
-  run(n, input = {}) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { Object.assign(edge, input.edge ?? {}); fireHeld = !!input.fire; aimHeld = !!input.aim; for (const k of input.keys ?? []) keys.add(k); frame(1 / 60); } keys.clear(); fireHeld = aimHeld = false; renderer.render(scene, camera); },
+  world, camera, renderer, scene, fx, pc, start, lobby, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
+  run(n, input = {}) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { Object.assign(edge, input.edge ?? {}); fireHeld = !!input.fire; aimHeld = !!input.aim; for (const k of input.keys ?? []) keys.add(k); frame(1 / 60); } keys.clear(); fireHeld = aimHeld = false; render(); },
 };
