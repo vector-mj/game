@@ -424,7 +424,7 @@ function fillBag() {
     const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (nk ? MAX.nades : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
     const inside = `${itemIcon(kind, nk)}<b>${kind === 'cash' ? '$' + n : max ? `${n}<small>/${max}</small>` : n}</b><span>${label}</span>${max ? `<em><u style="width:${Math.min(1, n / max) * 100}%"></u></em>` : ''}`;
     return e ? `<button class="card k-${kind}" data-drop="${i}">${inside}</button>` : `<div class="card k-${kind} empty">${inside}</div>`;
-  }).join('') + parts);
+  }).join('') + kept.map((e, i) => e.kind !== 'wear' ? '' : `<button class="card k-wear" data-drop="${i}" aria-label="Take off the ${e.name}">${icon(e)}<span>${e.name}</span></button>`).join('') + parts);
   show($('slots'), [0, 1].map(k => {
     const i = kept.findIndex(e => e.slot === k), g = me.guns[k], w = GUNS[g];
     return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]} · <b>${me.mag[g] ?? 0}/${w.mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${Object.entries(me.att[g] ?? {}).map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;

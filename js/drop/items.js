@@ -1,5 +1,6 @@
 // Models of the things you carry, photographed for the backpack (icons.js).
 import * as THREE from '../../vendor/three.js';
+import { WEAR, wearParts } from './wear.js';
 
 const mat = (color, roughness = 0.75, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
 const BRASS = mat(0xc99a3c, 0.35, 0.55), COPPER = mat(0xb0673a, 0.35, 0.55), STEEL = mat(0x8d949a, 0.4, 0.5), DARK = mat(0x25282a, 0.6, 0.3), OLIVE = mat(0x56603a, 0.65, 0.15), TAN = mat(0xa89463, 0.9), YELLOW = mat(0xd8ac34, 0.6), WHITE = mat(0xd9d6cc, 0.5);
@@ -103,6 +104,9 @@ const MAKE = {
 };
 
 export function makeItem(kind) {
+  if (WEAR[kind]) { // the thing itself, as worn; a suit is shown from behind, where there is most of it
+    const g = new THREE.Group().add(...wearParts(kind).map(([geo, m]) => new THREE.Mesh(geo, m))); g.rotation.y = WEAR[kind].slot === 'suit' ? 2.6 : 0; g.updateMatrixWorld(); return g;
+  }
   if (!MAKE[kind]) return null;
   const g = new THREE.Group(); MAKE[kind](g); return g;
 }

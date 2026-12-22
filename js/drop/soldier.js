@@ -3,6 +3,7 @@
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
 import { GUNS, RELOADS, makeGun, geometry, B, C } from './guns.js';
+import { WEAR, wearParts } from './wear.js';
 export { GUNS, makeGun };
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
@@ -22,6 +23,9 @@ const BONES = [
   ['legR', 1, [-0.1, -0.05, 0]], ['shinR', 15, [0, -THIGH, 0]], ['footR', 16, [0, -SHIN, 0]],
 ];
 const PARENT = BONES.map(b => b[1]), OFFSET = BONES.map(b => new V(...b[2]));
+// two more, only for what is worn: the veil's drape swings on them, behind the hips
+const TAILS = [new V(0, 0, -0.17), new V(0, -0.3, -0.03)];
+const BIND = (() => { const at = []; BONES.forEach(([, p], i) => at.push(OFFSET[i].clone().add(at[p] ?? new V()))); at.push(at[1].clone().add(TAILS[0])); at.push(at.at(-1).clone().add(TAILS[1])); return at.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); })();
 const flat = g => g.index ? g.toNonIndexed() : g, box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 6) => new THREE.CylinderGeometry(a, b, h, n);
 // The body. Torso, arms, legs and neck are smooth tubes whose rings each blend between two bones, so the
 // waist, elbows and knees bend without gaps. A ring: [height, half width, half depth, forward, colour, bone, bone, share of the second].
@@ -185,7 +189,21 @@ export class Soldier {
     Object.assign(this, { t: 0, phase: 0, legYaw: 0, turning: false, moving: false, blend: 0, mw: 0, wasGrounded: true, fallSpeed: 0, lastSpeed: 0, lastYaw: 0, lastPitch: 0, placed: false, deadT: 0, downT: 0, landT: 0, fallDir: new V(0, 0, 1), sounded: 0, low: 0 });
     this.feet = [0, 1].map(() => ({ at: new V(), rest: new V(), yaw: 0, restYaw: 0, pitch: 0, step: null, was: 0 }));
     for (const k of ['dip', 'lean', 'swayX', 'swayY', 'kick', 'rise', 'hitX', 'hitY', 'hitZ', 'bank', 'cant']) this[k] = { x: 0, v: 0 };
+    this.tail = TAILS.map(at => { const n = new THREE.Bone(); n.position.copy(at); return n; });
+    bones[1].add(this.tail[0]); this.tail[0].add(this.tail[1]);
+    this.suit = this.mask = null; this.worn = [];
     this.setGun('pistol');
+  }
+
+  setSuit(name) { this.suit = WEAR[name]?.slot === 'suit' ? name : null; this.redress(); } // 'ghillie', 'veil' or null
+  setMask(name) { this.mask = WEAR[name]?.slot === 'mask' ? name : null; this.redress(); } // 'ghost', 'shade', 'bone' or null
+  redress() {
+    for (const m of this.worn) this.obj.remove(m);
+    this.skeleton ??= new THREE.Skeleton([...this.bones, ...this.tail], BIND);
+    this.worn = [this.suit, this.mask].filter(Boolean).flatMap(name => wearParts(name, !this.mask)).map(([geo, mat]) => {
+      const m = new THREE.SkinnedMesh(geo, mat); m.bind(this.skeleton, new THREE.Matrix4()); m.castShadow = true; m.frustumCulled = false;
+      this.obj.add(m); return m;
+    });
   }
 
   setGun(kind) {
@@ -268,6 +286,7 @@ export class Soldier {
     this.bones[1].position.copy(Wp[1]).sub(pos);
     for (let i = 1; i < this.bones.length; i++) this.bones[i].quaternion.copy(_u.copy(Wq[PARENT[i]]).invert()).multiply(Wq[i]);
     this.bones[5].scale.setScalar(1);
+    for (const b of this.tail) { b.rotation.set(0, 0, 0); b.scale.setScalar(1); }
   }
   throwHand(t, grip, sh, chest, fwd, left) { // pull the pin at the chest, wind back over the shoulder, throw
     const P1 = _n1.copy(chest).addScaledVector(fwd, 0.3), P2 = _n2.copy(sh).addScaledVector(fwd, -0.2).addScaledVector(left, -0.1), P3 = _n3.copy(sh).addScaledVector(fwd, 0.6);
@@ -559,6 +578,13 @@ export class Soldier {
     this.bones[1].position.copy(Wp[1]).sub(pos);
     for (let i = 1; i < this.bones.length; i++) this.bones[i].quaternion.copy(_u.copy(Wq[PARENT[i]]).invert()).multiply(Wq[i]);
     this.bones[5].scale.setScalar(this.fp ? 1e-4 : 1);
+    if (this.suit === 'veil') { // the drape: it lifts off the ground as you get low, and swings as you move
+      const up_ = Wp[1].y - pos.y, tip = air || lie > 0.5 ? 0 : Math.max(0, Math.acos(clamp((up_ - 0.04) / 0.66, 0, 1)) - lean * 0.35);
+      const go = air ? 0 : Math.min(1, speed / 5), wave = Math.sin(this.t * (2 + speed) + ph * 2) * (0.03 + 0.09 * go);
+      this.tail[0].rotation.set(sit ? 0.15 : tip * 0.65 + go * 0.2 + wave * 0.5, 0, sway * 1.5 + bank * 0.4);
+      this.tail[1].rotation.set(sit ? 0 : tip * 0.45 + go * 0.25 + wave, 0, sway * 2 + bank * 0.3);
+      this.tail[0].scale.set(1, sit ? 0.45 : 1, 1); // in a seat it is bunched up
+    }
   }
 
   seen(at, out) { return out.fromArray(at).applyQuaternion(this.viewQ).add(this.eye); } // a place in front of the eyes

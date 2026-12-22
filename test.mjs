@@ -20,6 +20,7 @@ import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
 import { findLedge, ledgePos } from './js/drop/moves.js';
+import { conceal } from './js/drop/wear.js';
 import { Soldier, twoBone, PEEK, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
@@ -1155,6 +1156,17 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(solid([[-2, 0, 0.8, 2, 1, 1], [-2, 1.4, 0.8, 2, 2.9, 1]]), null, 'not through a slit');
   const p = ledgePos({ ...low, t: 0.5 }, {}), q = ledgePos({ ...low, t: 1 }, {});
   assert(p.y > 0.5 && q.z === low.to.z && Math.abs(q.y) < 1e-9, 'the body passes over the top and ends on the far side');
+}
+{ // things to wear: hidden more when still and low in grass, not at all after firing; on the body and off again
+  const a = { state: 'ground', s: new Soldier(), crouch: false, prone: false }, f = grass => conceal(a, 100, grass);
+  assert.equal(f(true), 1);
+  a.s.setSuit('veil'); const veil = f(false); a.s.setSuit('ghillie');
+  assert(f(false) < veil && veil < 1, 'ghillie hides more than the veil');
+  a.prone = true; assert(f(true) < f(false), 'better lying in grass'); a.s.vel.set(3, 0, 0); assert(f(true) > 0.7, 'moving shows');
+  a.shotT = 99; assert.equal(f(true), 1, 'firing gives you away'); a.shotT = 0;
+  a.s.setMask('ghost'); assert.equal(a.s.worn.length, 2);
+  a.s.setMask('shade'); a.s.setSuit(null); assert.equal(a.s.worn.length, 2); assert.equal(a.s.mask, 'shade');
+  a.s.setMask('nothing'); assert(a.s.mask === null && a.s.worn.length === 0);
 }
 console.log('all ok');
 { // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out
