@@ -5,7 +5,7 @@ const { min, max, hypot, PI, sin, cos, floor } = Math;
 // marks on the decal sheet, as cells of an 8 by 8 grid: [column, row, across, down]
 export const DECAL = {
   dial: [0, 0, 1, 1], dial2: [1, 0, 1, 1], screen: [2, 0, 2, 1], radio: [4, 0, 2, 1], switches: [6, 0, 2, 1],
-  star: [0, 1, 2, 2], n27: [2, 1, 2, 1], n54: [4, 1, 2, 1], n08: [6, 1, 2, 1], danger: [2, 2, 3, 1], noStep: [5, 2, 2, 1], arrow: [7, 2, 1, 1],
+  badge: [0, 1, 2, 2], n27: [2, 1, 2, 1], n54: [4, 1, 2, 1], n08: [6, 1, 2, 1], danger: [2, 2, 3, 1], noStep: [5, 2, 2, 1], arrow: [7, 2, 1, 1],
   hazard: [0, 3, 4, 1], grille: [4, 3, 2, 2], plate: [6, 3, 2, 1], name: [0, 4, 4, 1], rescue: [0, 5, 4, 1], louvres: [6, 4, 2, 2], gunship: [0, 6, 4, 2],
 };
 
@@ -74,8 +74,7 @@ function decals(S) {
   cell('screen', () => { box(0, 0, 200, 100, '#22282a'); box(8, 8, 184, 84, '#0c2420'); g.strokeStyle = '#48d890'; g.lineWidth = 2; for (const r of [14, 26, 38]) { g.beginPath(); g.arc(60, 50, r, 0, 7); g.stroke(); } g.beginPath(); g.moveTo(60, 50); g.lineTo(90, 26); g.stroke(); disc(78, 62, 3, '#c8ffd8'); for (let i = 0; i < 5; i++) box(112, 18 + i * 14, 30 + 40 * rnd(), 5, '#48d890'); });
   cell('radio', () => { box(0, 0, 200, 100, '#2a2e2c'); box(12, 14, 96, 34, '#1a2a14'); word('118.40', 60, 32, 26, '#b8e060'); for (const x of [132, 172]) { disc(x, 34, 18, '#111'); disc(x, 34, 12, '#555c5e'); box(x - 1, 20, 3, 12, '#eee'); } for (let i = 0; i < 6; i++) box(14 + i * 30, 66, 20, 18, i === 1 ? '#a83828' : '#8a9092'); });
   cell('switches', () => { box(0, 0, 200, 100, '#23262a'); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const x = 18 + i * 27, y = 28 + j * 44; disc(x, y, 9, '#0c0d0e'); box(x - 3, y - (i + j) % 2 * 14 - 2, 6, 16, '#c8ccce'); box(x - 10, y + 13, 20, 4, '#d8d8c8'); } });
-  const star = (x, y, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, q = i % 2 ? r * 0.42 : r; g[i ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q); } g.fill(); };
-  cell('star', () => { g.strokeStyle = 'rgba(228,226,208,0.9)'; g.lineWidth = 11; g.beginPath(); g.arc(100, 100, 86, 0, 7); g.stroke(); g.fillStyle = 'rgba(228,226,208,0.9)'; star(100, 104, 74); });
+  cell('badge', () => { g.strokeStyle = 'rgba(228,226,208,0.9)'; g.lineWidth = 20; for (const y of [58, 100, 142]) { g.beginPath(); g.moveTo(28, y + 26); g.lineTo(100, y - 24); g.lineTo(172, y + 26); g.stroke(); } }); // our own mark: three chevrons
   for (const n of ['27', '54', '08']) cell('n' + n, () => word(n, 100, 54, 92, 'rgba(232,230,214,0.92)'));
   cell('danger', () => { box(6, 14, 288, 72, '#d8b02c'); box(12, 20, 276, 60, '#1c1d18'); word('DANGER ROTOR', 150, 52, 36, '#e8c038', 260); });
   cell('noStep', () => word('NO STEP', 100, 52, 36, 'rgba(236,232,210,0.85)'));

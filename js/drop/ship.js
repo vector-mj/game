@@ -37,7 +37,7 @@ export function makeShip(low = false) {
     add(loft([[-2.8, 0.08, -1.65, -1.35], [-1.9, 0.62, -2.2, -0.98], [-0.8, 0.78, -2.32, -0.88], [0.8, 0.78, -2.32, -0.88], [1.9, 0.62, -2.2, -0.98], [2.9, 0.08, -1.65, -1.35]], { seg: n(18, 8), x: x * 1.75 }), grey); // bulges that hold the main wheels
     add(new THREE.SphereGeometry(0.5, n(16, 8), n(10, 5)), deep, x * 2.05, 0.25, 7.4); glass.ball(0.36, 0x25414f, x * 2.34, 0.25, 7.4); // the observer's blister
     const flat = x * P / 2, at = 2.235;
-    mark('star', 1.5, 1.5, x * at, 0.1, -3.4, 0, flat); mark('gunship', 2.6, 1.3, x * at, 0.35, -8, 0, flat);
+    mark('badge', 1.5, 1.5, x * at, 0.1, -3.4, 0, flat); mark('gunship', 2.6, 1.3, x * at, 0.35, -8, 0, flat);
     mark('rescue', 2.2, 0.55, x * at, -0.5, 9.2, 0, flat); mark('hazard', 1.1, 0.27, x * at, 0.8, -6.2, 0, flat); mark('arrow', 0.5, 0.5, x * at, -0.3, -5.2, 0, flat);
     mark('n27', 1.5, 0.75, x * 0.215, 4.6, -14.7, 0, flat);
     mark('danger', 1.6, 0.53, x * at, -0.9, 5.2, 0, flat);
@@ -54,7 +54,7 @@ export function makeShip(low = false) {
     for (const at of [9.5, 16]) add(loft([[-1.8, 0.03, 2.3, 2.4], [-0.8, 0.15, 2.05, 2.44], [0.5, 0.18, 2.05, 2.46], [1.6, 0.05, 2.2, 2.4]], { seg: n(10, 5), x: x * at, cap: true }), deep); // flap tracks
     for (let i = 0; i < 4; i++) fine.tube([x * (17 + i), 2.62, 0.55 + i * 0.1], [x * (17 + i), 2.55, 0.05 + i * 0.1], 0.012, black, 4); // static wicks
     lamp.box(0.2, 0.12, 0.4, x > 0 ? 0xff3326 : 0x35e05a, x * 20.12, 2.63, 2.4);
-    mark('star', 2, 2, x * 15, 2.99, 1.9, -P / 2, x > 0 ? 0 : P);
+    mark('badge', 2, 2, x * 15, 2.99, 1.9, -P / 2, x > 0 ? 0 : P);
   }
   // tail: swept fin with its rudder, the dorsal strake and the tailplane
   add(foil([[1.3, -12.2, 5.2, 0, 0.5], [3, -13.1, 4.3, 0, 0.42], [6.6, -14.9, 2.6, 0, 0.26], [7.2, -15.4, 2, 0, 0.1]], n(9, 4)).rotateZ(P / 2), grey);
