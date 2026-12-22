@@ -679,7 +679,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const o = eyeOf(a, new V()), d = new V(), p = a.bot ? a.bot.throwPitch : 0;
     if (aim) d.copy(aim).add(_u.set(0, 0.15, 0)).normalize();
     else d.set(Math.sin(a.yaw) * Math.cos(p), Math.sin(p), Math.cos(a.yaw) * Math.cos(p));
-    o.addScaledVector(d, 0.4);
+    keepIn(world, o, _u.copy(o).addScaledVector(d, 0.4), 0.07); o.copy(_u); // not started on the far side of a door or a thin wall
     return { o, vel: d.multiplyScalar(NV).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)) };
   }
   function launch(a, nk, aim) {
@@ -1092,7 +1092,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((L.beep -= dt) <= 0) { L.beep = L.ok ? 0.08 : 0.28; fx.play('beep', null, 0.3, { rate: L.ok ? 1.3 : 1 }); }
   }
   function fireRocket(a, c) {
-    const s = a.s, o = a.vis ? s.muzzle.clone() : eyeOf(a, new V()), T = a === me ? (G.lock.ok ? G.lock.T : null) : vehicleOf(a.bot.target), d = new V();
+    const s = a.s, o = a.vis ? keepIn(world, eyeOf(a, new V()), s.muzzle.clone(), 0.1) : eyeOf(a, new V()), T = a === me ? (G.lock.ok ? G.lock.T : null) : vehicleOf(a.bot.target), d = new V();
     if (T) aimOf(T, d).sub(o).normalize();
     else if (a === me) d.copy(c.aimO).addScaledVector(c.aimD, world.ray(c.aimO, c.aimD, 600).t).sub(o).normalize(); // straight to what the sight is on
     else d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch));
@@ -1855,6 +1855,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.horde = makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, hurt, addItem, restock });
     me.yaw = 0;
   }
-  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
+  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.toss = toss; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
   return G;
 }
