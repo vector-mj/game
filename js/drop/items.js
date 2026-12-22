@@ -27,7 +27,16 @@ function cartridge(g, x, z, tip = 0) {
   put(c, lathe([[0.037, 0.46], [0.036, 0.52], [0.022, 0.6], [0, 0.645]]), COPPER);
 }
 
+const gogglesOf = lens => g => { // two tubes on a strapped body, their glass lit
+  put(g, block(0.8, 0.3, 0.26, 0.06), OLIVE, 0, 0.3, -0.12);
+  for (const x of [-0.2, 0.2]) { put(g, tube(0.17, 0.36, 24), DARK, x, 0.3, 0.14, Math.PI / 2); put(g, ring(0.14, 0.03), STEEL, x, 0.3, 0.33); put(g, tube(0.125, 0.02, 24), mat(lens, 0.3, 0.1, { emissive: lens, emissiveIntensity: 0.6 }), x, 0.3, 0.33, Math.PI / 2); }
+  put(g, new THREE.TorusGeometry(0.44, 0.035, 8, 24, Math.PI), DARK, 0, 0.34, -0.2, -Math.PI / 2);
+};
 const MAKE = {
+  nv: gogglesOf(0x4ee06a), heat: gogglesOf(0xf08a24),
+  rock(g) { const stone = mat(0x77746c, 0.95); put(g, new THREE.DodecahedronGeometry(0.4), stone, 0, 0.34, 0, 0.4, 0.3).scale.set(1.15, 0.85, 1); put(g, new THREE.DodecahedronGeometry(0.17), mat(0x5f5c55, 0.95), 0.44, 0.14, 0.22); },
+  brick(g) { const clay = mat(0x9c4a32, 0.95); put(g, block(0.96, 0.3, 0.46, 0.03), clay, 0, 0.15, 0); for (const x of [-0.26, 0, 0.26]) put(g, tube(0.075, 0.02, 14), DARK, x, 0.31, 0); put(g, box(0.5, 0.05, 0.47), mat(0xb9ab97, 1), 0.2, 0.3, 0); },
+  pan(g) { const iron = mat(0x2c2e31, 0.55, 0.5); put(g, lathe([[0, 0], [0.4, 0], [0.5, 0.15], [0.47, 0.16], [0.38, 0.04], [0, 0.04]]), iron); put(g, box(0.62, 0.07, 0.12), mat(0x6a4526, 0.8), 0.78, 0.13, 0); },
   ammo(g) { // an open can, a belt of rounds showing, three loose ones in front
     put(g, block(0.9, 0.52, 0.44, 0.035), OLIVE, 0, 0.26, -0.1);
     put(g, box(0.82, 0.03, 0.36), DARK, 0, 0.535, -0.1);

@@ -2,9 +2,12 @@
 // Also where you can stand and what stops you or a bullet.
 import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
+import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
 
 export const SIZE = 2048, CELL = 8, N = SIZE / CELL, CHUNK = 32, HALF = SIZE / 2, STEP = 0.45;
-const W = N + 1, G = 16; // G: size of a cell of the lookup grid
+// what a box is made of, by its surface: bullets and blasts care
+const MAT = { [S.plaster]: 'plaster', [S.brick]: 'brick', [S.tiles]: 'tiles', [S.metal]: 'metal', [S.planks]: 'wood', [S.bark]: 'wood', [S.concrete]: 'concrete', [S.glass]: 'glass' };
+const W = N + 1, G = 8; // G: size of a cell of the lookup grid
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (x, y, s) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -65,14 +68,15 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     const o = towns.slice(0, k).reduce((a, b) => Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? b : a);
     roads.push([o.x, o.z, t.x, t.z]);
   }
+  if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
+  const land = { H, W, CELL, HALF, towns, field }, rivers = carveRivers(land, roads), site = harbourSite(land, rivers), bridges = bridgeRoads(land, rivers, roads);
   const road = (x, z) => roads.reduce((m, [ax, az, bx, bz]) => {
     const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }, Infinity);
-  if (field) { const o = towns.reduce((a, b) => Math.hypot(b.x - field.x, b.z - field.z) < Math.hypot(a.x - field.x, a.z - field.z) ? b : a); roads.push([o.x, o.z, field.x, field.z + 40]); }
   const inField = (x, z, pad = 0) => !!field && Math.abs(x - field.x) < 230 + pad && Math.abs(z - field.z) < 60 + pad;
   const runway = (x, z) => !!field && Math.abs(x - field.x) < 210 && Math.abs(z - field.z) < 12;
-  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || inField(x, z, pad);
+  const town = (x, z, pad = 0) => towns.some(t => Math.hypot(x - t.x, z - t.z) < t.r + pad) || !!site && Math.hypot(x - site.x, z - site.z) < 90 + pad || inField(x, z, pad);
 
   // ground height under any point, on the same triangles that are drawn
   function height(x, z) {
@@ -83,10 +87,10 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   }
 
   // things that block: boxes [x0, y0, z0, x1, y1, z1] and upright circles { x, z, r, y, top }
-  const boxes = new Map(), posts = new Map(), key = (i, j) => i * 4096 + j;
+  const boxes = new Map(), posts = new Map(), doorAt = new Map(), key = (i, j) => i * 4096 + j;
   const cellsOf = (x0, z0, x1, z1, f) => { for (let i = Math.floor((x0 + HALF) / G); i <= Math.floor((x1 + HALF) / G); i++) for (let j = Math.floor((z0 + HALF) / G); j <= Math.floor((z1 + HALF) / G); j++) f(key(i, j)); };
   const file = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
-  const solid = b => cellsOf(b[0], b[2], b[3], b[5], k => file(boxes, k, b));
+  const solid = b => { boxes.last = b; b.low = b[1]; b.high = b[4]; cellsOf(b[0], b[2], b[3], b[5], k => file(boxes, k, b)); };
   const post = c => cellsOf(c.x - c.r, c.z - c.r, c.x + c.r, c.z + c.r, k => file(posts, k, c));
   const near = (map, x, z, f) => { const i = Math.floor((x + HALF) / G), j = Math.floor((z + HALF) / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) map.get(key(i + a, j + b))?.forEach(f); };
 
@@ -172,7 +176,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     bush: cards(7, 0.55, 0.75, 0.4, 0.8, 0x557a2e),
     shrub: cards(10, 0.95, 0.95, 0.6, 0.9, 0x4f7229),
   };
-  const meshes = Array.from({ length: (N / CHUNK) ** 2 }, () => ({ p: [], c: [], n: [], s: [], lp: [], lc: [], ln: [], lu: [] }));
+  const meshes = Array.from({ length: (N / CHUNK) ** 2 }, () => ({ p: [], c: [], n: [], s: [], g: [], lp: [], lc: [], ln: [], lu: [] }));
   const chunkOf = (x, z) => meshes[clamp(Math.floor((z + HALF) / (CHUNK * CELL)), 0, N / CHUNK - 1) * (N / CHUNK) + clamp(Math.floor((x + HALF) / (CHUNK * CELL)), 0, N / CHUNK - 1)];
   const put = (kind, x, y, z, turn, s) => {
     const m = chunkOf(x, z), cs = Math.cos(turn), sn = Math.sin(turn);
@@ -188,15 +192,29 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (L) { add(m.lp, m.ln, L.p, L.n); for (let v = 0; v < L.c.length; v += 3) m.lc.push(L.c[v] * tint, L.c[v + 1] * tint, L.c[v + 2] * tint * 0.96); for (const u of L.u) m.lu.push(u); }
   };
   const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().attributes, tmp = new THREE.Color();
-  const block = (x0, y0, z0, x1, y1, z1, color, blocks = true, surf = S.concrete, seen) => {
-    const m = chunkOf((x0 + x1) / 2, (z0 + z1) / 2), u = UNIT.position.array, ao = y1 - y0 > 1.5 ? 0.78 : 1; tmp.set(color); // walls are darker near the ground
+  // things that can go: doors, windows, wood. Their triangles sit in the chunk's mesh and are folded away when they do
+  const pieces = [], doors = [], nav = router();
+  let cur = null; // the piece being built
+  const piece = (x, z, y, hp, fn) => {
+    const m = chunkOf(x, z), P = cur = { m, x, y: y + 0.5, z, hp, max: hp, boxes: [], p: [m.p.length], g: [m.g.length], gone: false };
+    fn(); cur = null; P.p.push(m.p.length); P.g.push(m.g.length); pieces.push(P);
+    return P;
+  };
+  const pane = (x0, y0, z0, x1, y1, z1) => { // a sheet of glass: two triangles, and a box until it breaks
+    const X = x1 - x0 > z1 - z0, a = X ? [x0, y0, (z0 + z1) / 2] : [(x0 + x1) / 2, y0, z0], b = X ? [x1, y0, a[2]] : [a[0], y0, z1], c = [b[0], y1, b[2]], d = [a[0], y1, a[2]];
+    cur.m.g.push(...a, ...b, ...c, ...a, ...c, ...d);
+    solid([x0, y0, z0, x1, y1, z1, 'glass', cur]); cur.boxes.push(boxes.last);
+  };
+  const block = (x0, y0, z0, x1, y1, z1, color, blocks = true, surf = S.concrete, seen, mat = MAT[surf] ?? 'concrete') => {
+    const m = cur?.m ?? chunkOf((x0 + x1) / 2, (z0 + z1) / 2), u = UNIT.position.array, ao = y1 - y0 > 1.5 ? 0.78 : 1; tmp.set(color); // walls are darker near the ground
     for (let v = 0; v < u.length; v += 3) {
       if (seen && !seen(v / 18 | 0)) continue;
       const k = u[v + 1] < 0 ? ao : 1;
       m.p.push(x0 + (u[v] + 0.5) * (x1 - x0), y0 + (u[v + 1] + 0.5) * (y1 - y0), z0 + (u[v + 2] + 0.5) * (z1 - z0));
       m.n.push(UNIT.normal.array[v], UNIT.normal.array[v + 1], UNIT.normal.array[v + 2]); m.c.push(tmp.r * k, tmp.g * k, tmp.b * k); m.s.push(surf);
     }
-    if (blocks) solid([x0, y0, z0, x1, y1, z1]);
+    if (!blocks) return;
+    solid([x0, y0, z0, x1, y1, z1, mat, cur]); cur?.boxes.push(boxes.last);
   };
   function roof(x0, z0, x1, z1, y, rise, color, wall, surf) { // a gable along the longer side
     const m = chunkOf((x0 + x1) / 2, (z0 + z1) / 2), X = x1 - x0 >= z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
@@ -233,22 +251,12 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (s === 0) block(u0, y0, z0 - d1, u1, y1, z0 - d0, color, false, surf, seen); else if (s === 1) block(u0, y0, z1 + d0, u1, y1, z1 + d1, color, false, surf, seen);
     else if (s === 2) block(x0 - d1, y0, u0, x0 - d0, y1, u1, color, false, surf, seen); else block(x1 + d0, y0, u0, x1 + d1, y1, u1, color, false, surf, seen);
   };
-  const pane = (F, u, y0, y1, w, trim) => { // a window: glass, frame, sill and bars
-    F(u - w, u + w, y0, y1, 0, 0.03, GLASS, S.glass);
-    F(u - w - 0.09, u - w, y0, y1, 0, 0.07, trim); F(u + w, u + w + 0.09, y0, y1, 0, 0.07, trim);
-    F(u - w - 0.09, u + w + 0.09, y1, y1 + 0.12, 0, 0.08, trim); F(u - w - 0.15, u + w + 0.15, y0 - 0.1, y0, 0, 0.14, trim);
-    if (rich) { F(u - 0.022, u + 0.022, y0, y1, 0.03, 0.05, trim); F(u - w, u + w, y0 + (y1 - y0) * 0.6, y0 + (y1 - y0) * 0.6 + 0.045, 0.03, 0.05, trim); }
-  };
-  const glass = (x0, z0, x1, z1, y0, y1, gap, w, trim, door, t, shutter) => { // windows along the walls, none over the door
+  const glass = (x0, z0, x1, z1, y0, y1, gap, w, trim) => { // painted windows along the walls
     for (let s = 0; s < 4; s++) {
       const F = facade(x0, z0, x1, z1, s), a = s < 2 ? x0 : z0, b = s < 2 ? x1 : z1;
       for (let u = a + gap / 2; u < b - 1; u += gap) {
-        if (door?.[0] === s && Math.abs(u - (a + b) / 2) < door[1] / 2 + w + 0.2) continue;
-        pane(F, u, y0, y1, w, trim);
-        if (shutter) { F(u - w - 0.44, u - w - 0.11, y0, y1, 0, 0.045, shutter, S.planks); F(u + w + 0.11, u + w + 0.44, y0, y1, 0, 0.045, shutter, S.planks); }
-        if (t && rich) { // the same window from inside
-          const inner = s === 0 ? facade(x0, z0, x1, z0 + t, 1) : s === 1 ? facade(x0, z1 - t, x1, z1, 0) : s === 2 ? facade(x0, z0, x0 + t, z1, 3) : facade(x1 - t, z0, x1, z1, 2);
-          pane(inner, u, y0, y1, w, TRIM); }
+        F(u - w, u + w, y0, y1, 0, 0.03, GLASS, S.glass);
+        F(u - w - 0.09, u + w + 0.09, y1, y1 + 0.12, 0, 0.08, trim); F(u - w - 0.15, u + w + 0.15, y0 - 0.1, y0, 0, 0.14, trim);
       }
     }
   };
@@ -258,31 +266,12 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     F(m - w / 2 - 0.13, m - w / 2, y, y + h, 0, 0.07, trim, S.planks); F(m + w / 2, m + w / 2 + 0.13, y, y + h, 0, 0.07, trim, S.planks); F(m - w / 2 - 0.13, m + w / 2 + 0.13, y + h, y + h + 0.14, 0, 0.09, trim, S.planks);
   };
   const pick = (r, list) => list[Math.floor(r() * list.length)], spots = []; // spots: where loot lies
-  function house(r, cx, cz, w, d, y) {
-    const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, plain = pick(r, WALLS);
-    const luck = k => hash(Math.round(cx * 10), Math.round(cz * 10), k), brick = luck(1) < 0.4, wall = brick ? BRICKS[Math.floor(luck(2) * 3)] : plain, surf = brick ? S.brick : S.plaster;
-    const trim = luck(3) < 0.7 ? TRIM : DARK, door = [Math.floor(r() * 4), 1.3, 2.2], paint = [0x5a3b2a, 0x2f4f5c, 0x6b2f28, 0x3f5438][Math.floor(luck(4) * 4)];
-    block(x0 - 0.15, y - 0.8, z0 - 0.15, x1 + 0.15, y, z1 + 0.15, 0x8f897d);
-    walls(x0, z0, x1, z1, y, 2.9, 0.22, wall, [door], surf);
-    block(x0 + 0.22, y, z0 + 0.22, x1 - 0.22, y + 0.012, z1 - 0.22, 0x8a6a4a, false, S.planks); // floor boards
-    glass(x0, z0, x1, z1, y + 1, y + 2.1, 3.2, 0.5, trim, door, 0.22, luck(5) < 0.35 ? paint : 0);
-    doorway(x0, z0, x1, z1, y, door, trim);
-    { const F = facade(x0, z0, x1, z1, door[0]), m = door[0] < 2 ? cx : cz;
-      F(m + 0.79, m + 1.99, y + 0.02, y + 2.18, 0.08, 0.13, paint, S.planks); // the door, standing open against the wall
-      F(m - 1.05, m + 1.05, y + 2.45, y + 2.55, 0, 0.7, trim, S.planks); } // a little roof over it
-    if (!brick) for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) block(a - 0.09, y, b - 0.09, a + 0.09, y + 2.9, b + 0.09, trim, false, S.planks);
-    ring(x0, z0, x1, z1, y + 2.78, y + 3.02, 0.09, trim, S.planks);
-    block(x0, y + 2.9, z0, x1, y + 3.02, z1, 0xb89a74, true, S.planks);
-    roof(x0 - 0.4, z0 - 0.4, x1 + 0.4, z1 + 0.4, y + 3.02, 1.6, pick(r, ROOFS), wall, surf);
-    if (luck(6) < 0.6) { const a = cx + (luck(7) - 0.5) * (w - 2), b = cz + (luck(8) - 0.5) * (d - 2); block(a - 0.3, y + 3.1, b - 0.3, a + 0.3, y + 5, b + 0.3, 0x9a5844, false, S.brick); block(a - 0.37, y + 5, b - 0.37, a + 0.37, y + 5.12, b + 0.37, 0x8f897d, false); }
-    block(x0 + 0.5, y, z1 - 1.5, x0 + 1.5, y + 0.9, z1 - 0.5, 0x8d6a44, true, S.planks);
-    crate(x0 + 0.5, y, z1 - 1.5, x0 + 1.5, y + 0.9, z1 - 0.5);
-    spots.push({ x: cx + (r() - 0.5) * 3, y, z: cz + (r() - 0.5) * 3 });
-  }
   function crate(x0, y0, z0, x1, y1, z1) { // the battens on a crate
     for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) block(a - 0.03, y0, b - 0.03, a + 0.03, y1, b + 0.03, 0x5a4230, false, S.planks);
     ring(x0, z0, x1, z1, y1 - 0.09, y1 + 0.01, 0.025, 0x5a4230, S.planks);
   }
+  const box1 = (x, y, z, h, tall) => piece(x, z, y, 90, () => { block(x - h, y, z - h, x + h, y + tall, z + h, 0x8d6a44, true, S.planks); crate(x - h, y, z - h, x + h, y + tall, z + h); });
+  const moorings = [], K = { rich, block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
     block(x0 - 0.2, y - 0.8, z0 - 0.2, x1 + 0.2, y, z1 + 0.2, 0x7d786e);
@@ -293,20 +282,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     for (let s = 0; s < 4; s++) { const F = facade(x0, z0, x1, z1, s); for (let u = (s < 2 ? x0 : z0) + 2; u < (s < 2 ? x1 : z1) - 1.5; u += 3) F(u - 0.6, u + 0.6, y + 4.4, y + 5, 0, 0.04, GLASS, S.glass); }
     block(x0 - 0.3, y + 5.6, z0 - 0.3, x1 + 0.3, y + 5.9, z1 + 0.3, 0x6a6e6c, true, S.metal);
     ring(x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3, y + 5.86, y + 6, 0.06, 0x4c4e4c, S.metal);
-    for (let k = 0; k < 3; k++) { const x = x0 + 1.5 + r() * (w - 3), z = z0 + 1.5 + r() * (d - 3); block(x - 0.6, y, z - 0.6, x + 0.6, y + 1.1, z + 0.6, 0x8d6a44, true, S.planks); crate(x - 0.6, y, z - 0.6, x + 0.6, y + 1.1, z + 0.6); }
+    for (let k = 0; k < 3; k++) { const x = x0 + 1.5 + r() * (w - 3), z = z0 + 1.5 + r() * (d - 3); box1(x, y, z, 0.6, 1.1); }
     spots.push({ x: cx - w / 4, y, z: cz }, { x: cx + w / 4, y, z: cz + 1 });
-  }
-  function tower(r, cx, cz, w, d, y, h) {
-    const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, plain = pick(r, WALLS), brick = hash(Math.round(cx * 10), Math.round(cz * 10), 1) < 0.5;
-    const wall = brick ? BRICKS[Math.floor(hash(Math.round(cx), Math.round(cz), 2) * 3)] : plain, surf = brick ? S.brick : S.concrete;
-    block(x0, y - 0.8, z0, x1, y + h, z1, wall, true, surf);
-    ring(x0, z0, x1, z1, y, y + 0.7, 0.08, 0x77736a, S.concrete);
-    for (let f = y + 1; f < y + h - 1; f += 3) {
-      glass(x0, z0, x1, z1, f, f + 1.4, 2.2, 0.62, TRIM);
-      ring(x0, z0, x1, z1, f + 1.75, f + 1.95, 0.1, 0xcfc8b8, S.concrete);
-    }
-    for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) block(a - 0.14, y, b - 0.14, a + 0.14, y + h, b + 0.14, 0xcfc8b8, false);
-    for (const [a, b, c, e] of [[x0, z0, x1, z0 + 0.25], [x0, z1 - 0.25, x1, z1], [x0, z0, x0 + 0.25, z1], [x1 - 0.25, z0, x1, z1]]) { block(a, y + h, b, c, y + h + 0.8, e, wall, true, surf); block(a - 0.06, y + h + 0.8, b - 0.06, c + 0.06, y + h + 0.92, e + 0.06, 0xcfc8b8, false); }
   }
   function containers(r, cx, cz, y) { // some stacked
     for (let k = 0, n = 1 + Math.floor(r() * 4); k < n; k++) {
@@ -320,18 +297,38 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     }
     spots.push({ x: cx + 7, y: height(cx + 7, cz), z: cz });
   }
+  const house = (r, x, z, y, turn) => {
+    const brick = r() < 0.4, floors = r() < 0.45 ? 2 : 1;
+    building(K, r, { x, z, y, turn, floors, w: 8 + r() * 3, d: 9 + r() * 3, wall: pick(r, brick ? BRICKS : WALLS), surf: brick ? S.brick : S.plaster, trim: r() < 0.7 ? TRIM : DARK, roofColor: pick(r, ROOFS), back: r() < 0.6 });
+  };
+  const tower = (r, x, z, y, turn) => {
+    const brick = r() < 0.5;
+    building(K, r, { x, z, y, turn, floors: 2 + Math.floor(r() * 2), w: 9 + r() * 2, d: 9 + r() * 2, wall: pick(r, brick ? BRICKS : WALLS), surf: brick ? S.brick : S.concrete, roof: 'flat', back: true });
+  };
+  // each town is a place of its own: the biggest keeps the mix, the others are a works, barracks and villages
+  [...towns].sort((a, b) => b.r - a.r).forEach((t, i) => [t.kind, t.name] = [['city', 'Central'], ['factory', 'Ironworks'], ['base', 'Fort Ash'], ['village', 'Millbrook'], ['city', 'Crossing'], ['village', 'Oakvale'], ['factory', 'Kilns'], ['village', 'Hollow']][i]);
   for (const t of towns) {
     const r = random(seed + Math.round(t.x * 7 + t.z * 13)), n = Math.floor(t.r / 26), y = t.y + 0.3;
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
       if (!a || !b) continue; // the two main streets
       const x = t.x + a * 26 + (r() - 0.5) * 4, z = t.z + b * 26 + (r() - 0.5) * 4, k = r();
       if (Math.hypot(x - t.x, z - t.z) > t.r) continue;
-      if (k < 0.55) house(r, x, z, 8 + r() * 3, 9 + r() * 3, y);
+      const front = Math.abs(a) < Math.abs(b) ? (a > 0 ? 3 : 1) : (b > 0 ? 0 : 2); // the door towards the nearer main street
+      if (t.kind !== 'city') LOTS[t.kind](K, r, x, z, y, front);
+      else if (k < 0.55) house(r, x, z, y, front);
       else if (k < 0.7) shed(r, x, z, 14 + r() * 4, 15 + r() * 4, y);
-      else if (k < 0.82) tower(r, x, z, 9 + r() * 2, 9 + r() * 2, y, 6 + Math.floor(r() * 3) * 3);
+      else if (k < 0.82) tower(r, x, z, y, front);
       else containers(r, x, z, t.y);
     }
   }
+
+  for (const b of bridges) drawBridge(K, b);
+  for (const b of bridges) { // a boat tied up in the river a little way from each bridge
+    const [line, k] = rivers.flatMap(l => l.map((p, k) => [l, k])).reduce((a, c) => Math.hypot(c[0][c[1]][0] - b.x, c[0][c[1]][1] - b.z) < Math.hypot(a[0][a[1]][0] - b.x, a[0][a[1]][1] - b.z) ? c : a);
+    const spot = [3, -3, 4, -4].map(n => line[k + n] && [line[k + n], line[k + n - 1]]).find(q => q && height(...q[0]) < -1.5);
+    if (spot) moorings.push({ x: spot[0][0], z: spot[0][1], yaw: Math.atan2(spot[0][0] - spot[1][0], spot[0][1] - spot[1][1]) });
+  }
+  if (site) harbour(K, random(seed + 557), site);
 
   // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
   if (field) {
@@ -407,11 +404,13 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const lookup = (px, size) => Object.assign(new THREE.DataTexture(px, size, size), { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
   const deep = new Uint8Array(W * W * 4);
   H.forEach((h, k) => deep.fill(clamp((h + 16) / 32, 0, 1) * 255, k * 4, k * 4 + 4));
+  const GLAZE = new THREE.MeshPhongMaterial({ color: 0x9cc3d6, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
   const M = materials({ rich, size: rich ? 512 : 256, map: lookup(splat, MAP), depth: lookup(deep, W), half: HALF });
 
   const group = new THREE.Group(), c = new THREE.Color();
   // small numbers, to spare a phone's memory
-  const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.Uint16BufferAttribute(l.map(v => Math.min(1, v) * 65535), 3, true), normal: l => new THREE.Int8BufferAttribute(l.map(v => v * 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.Uint8BufferAttribute(l.map(v => v * 255), 2, true) };
+  const small = (T, l, k) => { const a = new T(l.length); for (let i = 0; i < l.length; i++) a[i] = Math.min(1, l[i]) * k; return a; }; // a loop: map() took most of the time
+  const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.BufferAttribute(small(Uint16Array, l, 65535), 3, true), normal: l => new THREE.BufferAttribute(small(Int8Array, l, 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.BufferAttribute(small(Uint8Array, l, 255), 2, true) };
   const geometry = lists => { const g = new THREE.BufferGeometry(); for (const [name, list] of Object.entries(lists)) g.setAttribute(name, PACK[name](list)); g.computeBoundingSphere(); return g; };
   const H_ = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
@@ -432,12 +431,64 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     }
     const chunk = new THREE.Group(), ground = new THREE.Mesh(geometry({ position: p, color: col, normal: nor }), M.ground), m = meshes[cj * (N / CHUNK) + ci];
     ground.receiveShadow = true; chunk.add(ground);
-    if (m.p.length) { const props = new THREE.Mesh(geometry({ position: m.p, color: m.c, normal: m.n, surf: m.s }), M.prop); props.castShadow = props.receiveShadow = true; chunk.add(props); }
-    chunk.userData = { x: (ci + 0.5) * CHUNK * CELL - HALF, z: (cj + 0.5) * CHUNK * CELL - HALF };
+    if (m.p.length) { const props = new THREE.Mesh(geometry({ position: m.p, color: m.c, normal: m.n, surf: m.s }), M.prop); props.castShadow = props.receiveShadow = true; chunk.add(props); m.pa = props.geometry.attributes.position; }
+    if (m.g.length) { const g = geometry({ position: m.g }); g.computeVertexNormals(); const panes = chunk.userData.panes = new THREE.Mesh(g, GLAZE); chunk.add(panes); m.ga = g.attributes.position; }
+    Object.assign(chunk.userData, { x: (ci + 0.5) * CHUNK * CELL - HALF, z: (cj + 0.5) * CHUNK * CELL - HALF });
     if (m.lp.length) { const leaves = new THREE.Mesh(geometry({ position: m.lp, color: m.lc, normal: m.ln, uv: m.lu }), M.leaf); leaves.castShadow = leaves.receiveShadow = true; chunk.add(leaves); chunk.userData.leaves = leaves; }
     group.add(chunk);
   }
-  meshes.length = 0; // the lists are on the card now
+  for (const m of meshes) m.p = m.c = m.n = m.s = m.g = m.lp = m.lc = m.ln = m.lu = null; // the lists are on the card now
+  meshes.length = 0;
+  for (const P of pieces) for (const k of ['p', 'g']) if (P[k][1] > P[k][0]) (P.keep ??= {})[k] = P.m[k + 'a'].array.slice(...P[k]);
+
+  // ---------- doors, windows and what breaks ----------
+  function show(P, on) {
+    for (const b of P.boxes) { b[1] = on ? b.low : -1e4; b[4] = on ? b.high : -1e4; }
+    for (const k in P.keep) {
+      const a = P.m[k + 'a'], [from, to] = P[k];
+      if (on) a.array.set(P.keep[k], from); else a.array.fill(0, from, to);
+      a.addUpdateRange(from, to - from); a.needsUpdate = true;
+    }
+  }
+  const swing = (d, open = !d.open) => { if (d.broken) return; d.open = open; show(d.shut, !open); show(d.ajar, open); };
+  const smash = (P, list) => {
+    P.gone = true; show(P, false);
+    if (P.door) { P.door.broken = true; show(P.door.shut, false); show(P.door.ajar, false); }
+    list.push({ x: P.x, y: P.y, z: P.z, mat: P.boxes[0]?.[6] });
+  };
+  // a bullet's way, w from ray, stopped at t: it breaks the glass before that and wears at what it stops in
+  function shot(w, t, dmg) {
+    const broke = [];
+    for (const g of w.glass) if (g.t < t && !g.piece.gone) smash(g.piece, broke);
+    const P = w.box?.[7];
+    if (P && !P.gone && t > w.t - 1e-6 && (P.hp -= dmg) <= 0) smash(P, broke);
+    return broke;
+  }
+  function blast(at, r) {
+    const broke = [];
+    for (const P of pieces) if (!P.gone && Math.abs(P.x - at.x) < r && Math.abs(P.z - at.z) < r && Math.hypot(P.x - at.x, P.y - at.y, P.z - at.z) < r) smash(P, broke);
+    return broke;
+  }
+  function reset() { // as it was made
+    for (const P of pieces) { P.hp = P.max; if (P.gone) { P.gone = false; show(P, true); } }
+    for (const d of doors) { d.broken = false; swing(d, d.start); }
+  }
+  function ram(p, r) { // something heavy at speed goes through wood
+    const broke = [];
+    near(boxes, p.x, p.z, b => { if (b[6] === 'wood' && b[7] && !b[7].gone && b[1] < p.y + 1.2 && b[4] > p.y + STEP && Math.hypot(p.x - clamp(p.x, b[0], b[3]), p.z - clamp(p.z, b[2], b[5])) < r) smash(b[7], broke); });
+    return broke;
+  }
+  // the door in reach of someone at p, looking along yaw
+  function door(p, yaw) {
+    let best = null, bd = 1.9;
+    near(doorAt, p.x, p.z, d => {
+      const dx = d.x - p.x, dz = d.z - p.z, far = Math.hypot(dx, dz);
+      if (!d.broken && far < bd && Math.abs(d.y - p.y) < 1.2 && (far < 0.9 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / far > 0.35)) { best = d; bd = far; }
+    });
+    return best;
+  }
+  const open = p => near(doorAt, p.x, p.z, d => { if (!d.open && !d.broken && Math.abs(d.y - p.y) < 1.2 && Math.hypot(d.x - p.x, d.z - p.z) < 1.3) swing(d, true); });
+  reset();
 
   const water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 3, SIZE * 3, 150, 150).rotateX(-Math.PI / 2), M.water);
 
@@ -460,8 +511,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   }
   // the first thing a ray from o along the unit vector d hits within max: { t, what }
   function ray(o, d, max) {
-    let best = max, what = null;
-    const seen = new Set(), slab = b => {
+    let best = max, what = null, box = null;
+    const glassed = [], seen = new Set(), slab = b => {
       let t0 = 0, t1 = Infinity;
       for (let a = 0; a < 3; a++) {
         const oa = a ? a > 1 ? o.z : o.y : o.x, da = a ? a > 1 ? d.z : d.y : d.x;
@@ -475,7 +526,12 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     };
     for (let s = 0; s <= max + G && s <= best + G; s += G / 2) {
       const x = o.x + d.x * Math.min(s, max), z = o.z + d.z * Math.min(s, max);
-      near(boxes, x, z, b => { if (seen.has(b)) return; seen.add(b); const t = slab(b); if (t < best) { best = t; what = 'wall'; } });
+      near(boxes, x, z, b => {
+        if (seen.has(b)) return; seen.add(b); const t = slab(b);
+        if (t >= best) return;
+        if (b[6] === 'glass') glassed.push({ t, piece: b[7] }); // sight and bullets go through it
+        else { best = t; what = 'wall'; box = b; }
+      });
       near(posts, x, z, c => {
         if (seen.has(c)) return; seen.add(c);
         const fx = o.x - c.x, fz = o.z - c.z, a = d.x * d.x + d.z * d.z, b = fx * d.x + fz * d.z, q = b * b - a * (fx * fx + fz * fz - c.r * c.r);
@@ -492,7 +548,8 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       best = b; what = 'ground';
       break;
     }
-    return { t: best, what };
+    const mat = what === 'wall' ? box[6] : what === 'tree' ? 'wood' : what === 'ground' ? 'earth' : null;
+    return { t: best, what, mat, box: what === 'wall' ? box : null, glass: glassed };
   }
 
   // ---------- grass: tufts near the eye only, put down again as it moves, swaying in the wind ----------
@@ -556,10 +613,10 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   return {
-    height, floor, push, ray, towns, roads, group, water, spots, stations, jail, field,
+    rivers, bridges, moorings, harbour: site, height, floor, push, ray, shot, blast, ram, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
-      for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; }
+      for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }
       grass.visible = stones.visible = y - height(x, z) < 40; // not from the air
       if (grass.visible && Math.hypot(x - grassX, z - grassZ) > 5) plant(x, z);
     },

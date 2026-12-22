@@ -6,8 +6,15 @@ import { dress } from './guns.js';
 
 const PART_ART = {
   dot: '<path fill="none" stroke="#aab2b8" stroke-width="3" d="M8 8h16v14H8z"/><circle cx="16" cy="15" r="2.5" fill="#ff3b2a"/><path fill="#70787e" d="M6 22h20v5H6z"/>',
-  scope: '<path fill="#8c949a" d="M2 11h7l2 2h10l2-3h7v12h-7l-2-3H11l-2 2H2z"/><path fill="#70787e" d="M11 19h4v7h-4zM18 19h4v7h-4z"/>',
-  grip: '<path fill="#70787e" d="M7 5h18v5H7z"/><path fill="#aab2b8" d="M13 10h8l-3 18h-8z"/>',
+  holo: '<path fill="none" stroke="#a89463" stroke-width="3" d="M7 6h18v15H7z"/><circle cx="16" cy="13" r="4" fill="none" stroke="#ff3b2a" stroke-width="1.5"/><path fill="#70787e" d="M4 21h24v6H4z"/>',
+  ...Object.fromEntries([2, 4, 6, 8].map(n => ['x' + n, `<path fill="#8c949a" d="M2 5h7l2 2h10l2-3h7v12h-7l-2-3H11l-2 2H2z"/><text x="16" y="29" fill="#e8e4da" font-size="13" font-weight="700" text-anchor="middle">${n}×</text>`])),
+  comp: '<path fill="#70787e" d="M2 13h10v7H2z"/><path fill="#aab2b8" d="M12 10h18v13H12z"/><path fill="#33383c" d="M15 10h3v5h-3zM21 10h3v5h-3z"/>',
+  flashhider: '<path fill="#70787e" d="M2 13h12v7H2z"/><path fill="#aab2b8" d="M14 11h16v3H14zM14 15h16v3H14zM14 19h16v3H14z"/>',
+  drum: '<path fill="#70787e" d="M13 2h7v10h-7z"/><circle cx="16" cy="20" r="11" fill="#8c949a"/><circle cx="16" cy="20" r="4" fill="#33383c"/>',
+  grip: '<path fill="#70787e" d="M7 5h18v5H7z"/><path fill="#aab2b8" d="M12 10h8v18h-8z"/>',
+  anglegrip: '<path fill="#70787e" d="M4 7h24v5H4z"/><path fill="#aab2b8" d="M6 12h20L12 25H6z"/>',
+  stock: '<path fill="#aab2b8" d="M30 9H12L2 7v20l8-2 6-10h14z"/><path fill="#70787e" d="M2 7h3v20H2z"/>',
+  ...Object.fromEntries(Object.entries({ subsonic: '#6fae68', piercing: '#5b96e0', burning: '#e8602e' }).map(([k, c]) => [k, [6, 14, 22].map(x => `<path fill="#c99a3c" d="M${x} 12h5v17h-5z"/><path fill="${c}" d="M${x} 12q0-7 2.500-10q2.500 3 2.500 10z"/>`).join('')])),
   extmag: '<path fill="#8c949a" d="M10 2h10l1 14q1 8 5 13l-9 2q-6-8-6-17z"/>',
   quickmag: '<path fill="#8c949a" d="M9 3h10l1 12q1 6 4 10l-9 2q-5-7-5-14z"/><path fill="#d9a441" d="M9 14l12-2 1 5-12 2z"/>',
   silencer: '<rect x="2" y="12" width="24" height="9" rx="2" fill="#8c949a"/><path fill="#70787e" d="M26 14h4v5h-4zM6 12h2v9H6zM11 12h2v9h-2z"/>',
@@ -16,7 +23,7 @@ const PART_ART = {
 const shots = {};
 export function itemIcon(kind, v) { // seen from a little above and to one side
   if (kind === 'att') return `<svg class="item" viewBox="0 0 32 32" aria-hidden="true">${PART_ART[v]}</svg>`;
-  const what = kind === 'nade' || kind === 'gear' ? v : kind;
+  const what = kind === 'nade' || kind === 'goggle' || kind === 'gear' ? v : kind;
   if (!(what in shots)) {
     const obj = makeItem(what);
     if (!obj) return '';

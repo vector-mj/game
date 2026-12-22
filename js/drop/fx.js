@@ -35,7 +35,7 @@ export function makeFx(scene) {
   }
 
   // bullet trails: short bright streaks that fly at bullet speed
-  const TR = 96, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), TR), tr = [];
+  const TR = 96, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false }), TR), tr = [];
   trails.frustumCulled = false;
   let trNext = 0;
   for (let i = 0; i < TR; i++) { trails.setMatrixAt(i, zero); trails.setColorAt(i, c.set(0xffe0a0)); tr.push({ a: new V(), b: new V(), t: 0, len: 0, w: 0, on: false }); }
@@ -132,8 +132,8 @@ export function makeFx(scene) {
       tr.forEach((t, i) => {
         if (!t.on) return;
         t.t += dt;
-        const head = Math.min(t.len, t.t * 700), tail = Math.max(0, head - 6);
-        if (tail >= t.len - 0.01) { t.on = false; trails.setMatrixAt(i, zero); return; }
+        const gone = t.t * 700, head = Math.min(t.len, gone), tail = Math.max(0, gone - 6); // the tail runs out past the end
+        if (tail >= t.len) { t.on = false; trails.setMatrixAt(i, zero); return; }
         const d = s.subVectors(t.b, t.a).normalize();
         trails.setMatrixAt(i, m.compose(sc.copy(t.a).addScaledVector(d, tail), q.setFromUnitVectors(up, d), new V(t.w, t.w, Math.max(0.01, head - tail))));
       });

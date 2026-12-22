@@ -23,7 +23,7 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
     world.push(at, 0.2, 0.5);
     at.y = world.floor(at.x, at.z, p.y + 0.5);
     if (a.state !== 'ground' || a.swim || at.y < -0.5) return false;
-    const mine = placed.filter(o => o.kind === k && (o.by === a || (k === 'beacon' && M.br && o.by.team === a.team))); // one beacon to a squad
+    const mine = placed.filter(o => o.kind === k && (o.by === a || (k === 'beacon' && (M.br || M.zombie) && o.by.team === a.team))); // one beacon to a squad
     if (mine.length >= GEAR[k].max) remove(mine[0]); // the oldest one goes
     const mesh = (proto[k] ??= makeItem(k)).clone();
     mesh.scale.setScalar(GEAR[k].size); mesh.position.copy(at); mesh.rotation.y = a.yaw; scene.add(mesh);
@@ -51,7 +51,7 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
       }
       if (o.kind === 'mine' && o.t > 1.5) { // armed: the first enemy to walk in front of it sets it off
         const f = ahead(o);
-        for (const v of agents) {
+        for (const v of [...agents, ...G.horde?.list ?? []]) {
           if ((v.state !== 'ground' && v.state !== 'down') || v.team === o.by.team || v.inJail) continue;
           const dx = v.s.pos.x - o.pos.x, dz = v.s.pos.z - o.pos.z, d = Math.hypot(dx, dz);
           if (d > 4 || Math.abs(v.s.pos.y - o.pos.y) > 1.5 || dx * f.x + dz * f.z < d * 0.5 || !seesTo(o, v.s.pos, 0.6)) continue;
@@ -79,7 +79,7 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
       move.x = ux * 0.7 - uz * side; move.z = uz * 0.7 + ux * side;
     }
   }
-  const beaconFor = a => placed.find(o => o.kind === 'beacon' && (M.br ? o.by.team === a.team : o.by === a) && (!G.zone || Math.hypot(o.pos.x - G.zone.x, o.pos.z - G.zone.z) < G.zone.r)); // no use outside the zone
+  const beaconFor = a => placed.find(o => o.kind === 'beacon' && (M.br || M.zombie ? o.by.team === a.team : o.by === a) && (!G.zone || Math.hypot(o.pos.x - G.zone.x, o.pos.z - G.zone.z) < G.zone.r)); // no use outside the zone
   function used(o) { if (--o.uses <= 0) remove(o); }
   const dispose = () => { for (const o of placed.slice()) remove(o); };
   function start(a) { // hands busy; it happens when they are done
