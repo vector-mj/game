@@ -4,10 +4,11 @@ import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
+import { MODES, allowed, lootOf } from './modes.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
-export const MODES = { solo: { name: 'Solo', size: 1, br: true }, duo: { name: 'Duo', size: 2, br: true }, squad: { name: 'Squad', size: 4, br: true }, war: { name: 'War', size: 50, br: false } };
+export { MODES };
 const CALLS = ['Fox', 'Raven', 'Bear', 'Wolf', 'Hawk', 'Viper', 'Moose', 'Otter', 'Lynx', 'Bison', 'Falcon', 'Badger', 'Rook', 'Ghost', 'Ash', 'Flint', 'Echo', 'Dusty', 'Tank', 'Sparrow', 'Pike', 'Jackal', 'Coyote', 'Heron', 'Gator', 'Mantis', 'Nomad', 'Ember', 'Frost', 'Moss'];
 const CAMO = ['wood', 'sand', 'urban', 'night'], ALIVE = new Set(['ground', 'down', 'fall', 'chute', 'ship', 'ride']);
 export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, meds: 3, ammo: 300, nades: 2, rockets: 4 };
@@ -30,12 +31,11 @@ function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, 
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
 const STAGES = [[80, 80, 0.55, 2], [50, 60, 0.55, 4], [45, 55, 0.5, 6], [40, 48, 0.45, 9], [30, 40, 0.4, 12], [20, 40, 0, 16]];
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
-const LOOT = Object.keys(GUNS).filter(k => GUNS[k].loot), LOOTS = LOOT.reduce((t, k) => t + GUNS[k].loot, 0);
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
 const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
-  const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
+  const M = MODES[mode], start = M.start ?? 'pistol', loot = lootOf(M), LOOTS = loot.reduce((t, k) => t + GUNS[k].loot, 0), agents = [], items = [], UP = new V(0, 1, 0);
   const _o = new V(), _d = new V(), _w = new V(), _e = new V(), _f = new V(), _g = new V(), _h = new V(), _n = new V(), _c = new V(), _u = new V(), _r = new V(), _v = new V();
   const G = { mode, M, auto: true, agents, items, nades: [], smokes: [], fires: [], bombs: [], later: [], burnT: 0, plane: null, zone: null, over: null, t: 0, score: [0, 0], uav: 0, jailOpen: M.br, duel: null, prompt: null, alive: 100, teamsLeft: 0, bases: null, front: null, judgeT: 0, promptT: 0 };
   const gunOf = a => a.guns[a.slot], rankOf = a => Math.max(...a.guns.filter(Boolean).map(g => GUNS[g].rank));
@@ -46,10 +46,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
     s.obj.visible = false; scene.add(s.obj);
-    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
+    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', guns: [start, null], slot: 0, mag: { [start]: GUNS[start].mag },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
+    s.setGun(start);
     s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.prone ? 0.25 : a.crouch ? 0.4 : 1), { far: 7 }); };
     s.onSound = name => { if (!a.near) return; fx.play(name, s.pos, 0.55, { far: 5 }); if (name === 'cylOpen' || name === 'breakOpen') for (let k = name === 'cylOpen' ? 6 : 2; k--;) fx.shell(s.port, s.gq, name === 'cylOpen' ? 'short' : 'hull'); };
     return a;
@@ -83,7 +84,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     let x = z.x, zz = z.z;
     for (let k = 0; k < 20; k++) { const ang = rnd() * 6.283, r = Math.sqrt(rnd()) * z.r * 0.7; x = z.x + Math.cos(ang) * r; zz = z.z + Math.sin(ang) * r; if (world.height(x, zz) > 1) break; }
     Object.assign(a, { ammo: 60, inJail: false });
-    arm(a, ['pistol', null]);
+    arm(a, [start, null]);
     drop(a, x, zz, 300);
   }
 
@@ -175,7 +176,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return it;
   }
   function removeItem(it) { scene.remove(it.mesh); const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
-  const lootGun = () => { let t = rnd() * LOOTS; for (const k of LOOT) if ((t -= GUNS[k].loot) < 0) return k; return 'rifle'; };
+  const lootGun = () => { let t = rnd() * LOOTS; for (const k of loot) if ((t -= GUNS[k].loot) < 0) return k; return 'rifle'; };
   for (const sp of world.spots) for (let n = 0; n < 3; n++) {
     const k = rnd(), at = new V(sp.x + (rnd() - 0.5) * 2.5, sp.y, sp.z + (rnd() - 0.5) * 2.5);
     world.push(at, 0.3, 1);
@@ -499,7 +500,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.later.push({ t: 0.05, at: new V(t.x, t.y + 3, t.z), r: 14, dmg: 160, size: 2.5, kind: 'Fuel tank', by });
     for (let k = 0; k < 4; k++) G.fires.push({ x: t.x + Math.cos(k * 1.6) * 5, z: t.z + Math.sin(k * 1.6) * 5, y: t.y, r: 3.5, t: 8, by, emit: 0, loud: !k });
   }
-  const S = G.ship = F ? { mesh: makeShip(), pos: new V(), vel: new V(), yaw: 0, hp: 0, fuel: 0, team: -1, crew: [null, null, null, null], landed: true, wait: 0, alarm: 0, taking: null, takeT: 0, open: 0, ammo: {}, bomb: 'napalm', cool: [0, 0, 0, 0], hull: HULL.map(() => new V()), smoke: 0 } : null;
+  const S = G.ship = F && !M.cls ? { // no gunship where only one kind of weapon is allowed
+    mesh: makeShip(), pos: new V(), vel: new V(), yaw: 0, hp: 0, fuel: 0, team: -1, crew: [null, null, null, null], landed: true, wait: 0, alarm: 0, taking: null, takeT: 0, open: 0, ammo: {}, bomb: 'napalm', cool: [0, 0, 0, 0], hull: HULL.map(() => new V()), smoke: 0 } : null;
   if (S) { scene.add(S.mesh); park(); }
   function park() { // a new gunship waits on the apron, locked until someone takes the tower
     Object.assign(S, { flares: 3, flareT: 0, hp: 1500, fuel: 90, team: -1, landed: true, wait: 0, taking: null, takeT: 0, open: 0, ammo: { napalm: 4, cluster: 2 }, bomb: 'napalm', flew: false });
@@ -618,7 +620,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const l = Math.hypot(x1 - x0, z1 - z0), t = world.towns.find(t => Math.hypot(t.x - x0, t.z - z0) < 1), k = Math.min(0.4, ((t?.r ?? 25) + 12) / l), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
       spot('car', x0 + ux * l * k + uz * 2.4, z0 + uz * l * k - ux * 2.4, Math.atan2(ux, uz)); // in the lane: the trees start 6 m from the middle of the road
     }
-    if (F) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
+    if (F && !M.cls) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
     if (F) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
     const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
     if (far) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
@@ -830,7 +832,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if (d.y <= h) { // down: the best guns, plates, meds and cash
           d.y = h; d.landed = true; d.mesh.userData.canopy.visible = false;
           addItem('crate', d.x, h, d.z, { plain: true, cash: 500, ammo: 120, plates: 3, meds: 2, nades: { frag: 2, smoke: 1, stun: 1 } });
-          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'heavysniper', 'lmg', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['dmr', 'heavyar', 'oldlmg']) });
+          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(M.cls ? loot : ['sniper', 'heavysniper', 'lmg', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(M.cls ? loot : ['dmr', 'heavyar', 'oldlmg']) });
           fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
         }
       } else if ((d.t += dt) > 120) { scene.remove(d.mesh, d.mesh.userData.smoke); G.drops.splice(i, 1); continue; }
@@ -895,7 +897,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else a.state = 'out';
   }
   function startDuel() {
-    const J = world.jail, foe = agents.find(a => a.state === 'jail' && a.team !== me.team) ?? agents.find(a => a.state === 'out' && a.team !== me.team), gun = pick(['pistol', 'revolver', 'oldpistol', 'smg', 'drumsmg', 'carbine', 'shotgun', 'double', 'rifle']);
+    const J = world.jail, foe = agents.find(a => a.state === 'jail' && a.team !== me.team) ?? agents.find(a => a.state === 'out' && a.team !== me.team), gun = M.cls ? pick(loot) : pick(['pistol', 'revolver', 'oldpistol', 'smg', 'drumsmg', 'carbine', 'shotgun', 'double', 'rifle']);
     for (const [a, at] of [[me, J.a], [foe, J.b]]) {
       if (!a) continue;
       reset(a); place(a, at.x, at.z, J.y);
@@ -1007,7 +1009,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const b = a.bot, kind = gunOf(a), g = GUNS[kind];
     const e = eyeOf(a, _e), tp = chestOf(t, _f), dx = tp.x - e.x, dy = tp.y - e.y, dz = tp.z - e.z, dist = Math.hypot(dx, dz);
     b.track += dt;
-    const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? 1.15 : 1);
+    const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? (M.cls === 'sniper' ? 1.7 : 1.15) : 1);
     if ((b.jit -= dt) <= 0) { b.jit = 0.25 + rnd() * 0.3; b.ex = (rnd() - 0.5) * 2 * err; b.ey = (rnd() - 0.5) * 2 * err; }
     const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
     a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
@@ -1066,6 +1068,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function brain(a, dt) {
     const b = a.bot, c = Object.assign(a.c, IDLE), p = a.s.pos;
+    if (M.cls && a.ammo < 5) a.ammo = 30; // where only one kind of gun is, a bot never runs dry
     if (a.state === 'plane') { if (G.plane && G.plane.t * G.plane.speed >= b.jumpAt) c.jump = true; return; }
     if (a.state === 'fall' || a.state === 'chute') {
       const t = b.follow && (me.state === 'fall' || me.state === 'chute' || me.state === 'ground') ? _v.copy(me.s.pos).add(b.offset) : b.drop, dx = t.x - p.x, dz = t.z - p.z, dd = Math.hypot(dx, dz);
@@ -1260,9 +1263,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const st of world.stations) if (!a.inJail && Math.hypot(st.x - p.x, st.z - p.z) < 2.6 && Math.abs(st.y - p.y) < 2) return { kind: 'buy', text: 'Open the buy station' };
     return null;
   }
-  G.wares = () => WARES.filter(([id]) => id !== 'rejoin' || (M.br && M.size > 1 && agents.some(a => a.team === me.team && a.state === 'out')));
+  G.wares = () => WARES.filter(([id]) => (!GUNS[id] || allowed(M, id)) && (id !== 'rejoin' || (M.br && M.size > 1 && agents.some(a => a.team === me.team && a.state === 'out'))));
   G.buy = id => {
-    const w = WARES.find(x => x[0] === id);
+    const w = G.wares().find(x => x[0] === id);
     if (!w || me.state !== 'ground') return '';
     if (me.cash < w[2]) return 'Not enough cash';
     if (id === 'plates') { if (me.plates >= MAX.plates) return 'You carry all the plates you can'; me.plates = Math.min(MAX.plates, me.plates + 3); }

@@ -1012,6 +1012,18 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
 }
 
+{ // Deadzone sniper mode: every gun on anyone, on the ground, for sale or dropped is a sniper rifle
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'sniper', Q, ui }), { GUNS } = await import('./js/drop/guns.js'), sniper = g => !g || GUNS[g].cls === 'sniper';
+  for (let f = 0; f < 30 * 240; f++) { cam.position.copy(G.watch().s.pos); G.tick(1 / 30, pc); }
+  assert(G.agents.every(a => a.guns.every(sniper)), 'a bot holds something else');
+  assert(G.items.some(i => i.kind === 'gun') && G.items.every(i => i.kind !== 'gun' || sniper(i.gun)), 'loot');
+  assert(G.wares().every(([id]) => !GUNS[id] || sniper(id)) && !G.ship && G.buy('rifle') === '', 'station');
+  assert(G.agents.filter(a => a.state === 'dead' || a.state === 'out').length > 10, 'bots still fight');
+  G.dispose();
+}
+
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();
   assert.equal(new Set(codes).size, codes.length);
