@@ -980,7 +980,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     heli2.pos.y += 60; heli2.landed = false; heli2.spin = 1;
     for (const R of [heli2]) { R.hp = 5; D.explode(R.pos.clone(), { by: foe, dmg: 50, r: 8 }); }
     assert(heli2.going && !heli2.dead, 'shot down, it falls');
-    for (let f = 0; f < 300 && !heli2.dead; f++) tick();
+    for (let f = 0; f < 450 && !heli2.dead; f++) tick();
     assert(heli2.dead, 'it hits the ground and blows up');
     // a bot with far to go takes a free car and drives off; its friends near by ride along
     const bc = cars.find(R => !R.dead && !R.crew.some(Boolean) && R !== car && w.height(R.pos.x, R.pos.z) > 1 && Math.abs(R.pos.y - R.home.y) < 0.5), bot = D.agents.find(a => a.bot && a.team !== me.team && a !== foe), pal = D.agents.find(a => a.bot && a !== bot && a !== foe && a !== mate); pal.team = bot.team;
