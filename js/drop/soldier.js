@@ -178,7 +178,7 @@ export class Soldier {
     this.obj.add(this.mesh, this.mark);
     Object.assign(this, { bones, Wq: bones.map(() => new Q()), Wp: bones.map(() => new V()), pos: this.obj.position, eye: new V(), muzzle: new V(), gq: new Q(), guns: {}, gun: null });
     // set by the game each frame
-    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, prone: 0, swim: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, vault: null, peek: 0, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
+    Object.assign(this, { vel: new V(), vy: 0, grounded: true, aimYaw: 0, aimPitch: 0, crouch: 0, prone: 0, swim: 0, ads: 0, sprint: 0, slide: 0, fp: false, first: false, mode: 'stand', seatYaw: 0, wheel: null, reload: null, act: null, vault: null, peek: 0, dive: false, cycle: null, help: null, grab: null, slungKind: null, onStep: null, onSound: null });
     // memory of the animation
     Object.assign(this, { t: 0, phase: 0, legYaw: 0, turning: false, moving: false, blend: 0, mw: 0, wasGrounded: true, fallSpeed: 0, lastSpeed: 0, lastYaw: 0, lastPitch: 0, placed: false, deadT: 0, downT: 0, landT: 0, fallDir: new V(0, 0, 1), sounded: 0, low: 0 });
     this.feet = [0, 1].map(() => ({ at: new V(), rest: new V(), yaw: 0, restYaw: 0, pitch: 0, step: null, was: 0 }));
@@ -354,7 +354,7 @@ export class Soldier {
     } else if (flat) { // lying: legs out behind, one knee drawing up at a time when crawling
       feet.forEach((f, s) => {
         const k = s ? -1 : 1, draw = Math.max(0, Math.sin(2 * Math.PI * ph) * k) * this.mw;
-        _b.copy(pos).addScaledVector(fwd, -1.05 + 0.3 * draw).addScaledVector(left, k * (0.16 + 0.12 * draw)); _b.y = floorAt(_b.x, _b.z);
+        _b.copy(pos).addScaledVector(fwd, -1.05 + 0.3 * draw).addScaledVector(left, k * (0.16 + 0.12 * draw)); _b.y = this.dive && !this.grounded ? Wp[1].y + 0.05 + k * 0.06 : floorAt(_b.x, _b.z); // in a dive they trail in the air
         f.at.lerp(_b, Math.min(1, dt * 14)); f.pitch = 1.3; f.yaw = this.legYaw + k * (0.3 + 0.6 * draw); f.step = null;
       });
     } else if (sliding) { // the front leg out straight, the other folded under

@@ -67,7 +67,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false, vault: null, ledge: null }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false, proneWas: false, dive: null, vault: null, ledge: null }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
@@ -1184,8 +1184,15 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (a === me || a.near) fx.play('slide', a === me ? null : p, 0.8, { far: 15 });
     }
     a.crouchWas = c.crouch;
-    const sl = a.slide;
-    if (sl) { // fast at first, slowing on the ground; it bends a little toward where you push
+    if (a === me && c.prone && !a.proneWas && a.prone && a.sprinting && P.grounded) { // lie down at a run: a dive
+      const v = Math.hypot(P.vx, P.vz) || 1; a.dive = { t: 0, x: P.vx / v, z: P.vz / v, v: 8 }; a.slide = null; s.reload = s.act = null; P.vy = 3.4; P.grounded = false;
+    }
+    a.proneWas = c.prone;
+    const sl = a.slide, dv = a.dive;
+    if (dv) { // flying, then skidding to a stop
+      dv.t += dt; dv.v = Math.max(0, dv.v - (P.grounded ? 22 : 2) * dt); P.vx = dv.x * dv.v; P.vz = dv.z * dv.v;
+      if ((P.grounded && dv.v < 1.1) || !a.prone || swim || down) { a.dive = null; if (a.near) fx.play('slide', a === me ? null : p, 0.6, { far: 10 }); }
+    } else if (sl) { // fast at first, slowing on the ground; it bends a little toward where you push
       sl.t += dt; sl.v -= 7 * dt;
       const tx = c.mx || sl.x, tz = c.mz || sl.z, e = Math.min(1, dt * 1.2), x = sl.x + (tx - sl.x) * e, z = sl.z + (tz - sl.z) * e, n = Math.hypot(x, z) || 1;
       sl.x = x / n; sl.z = z / n; P.vx = sl.x * sl.v; P.vz = sl.z * sl.v; a.crouch = true;
@@ -1214,7 +1221,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const peek = !down && !a.prone && !swim && !sprint && !a.slide && P.grounded ? c.lean || 0 : 0; // bots do not lean
     s.peek += (peek - s.peek) * (1 - Math.exp(-dt * 10));
     const e = 1 - Math.exp(-dt * 9);
-    s.swim += (+swim - s.swim) * (1 - Math.exp(-dt * 7)); s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * 6)); s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
+    s.swim += (+swim - s.swim) * (1 - Math.exp(-dt * 7)); s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * (a.dive ? 12 : 6))); s.dive = !!a.dive; s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
     a.sprinting = sprint;
   }
   function air(a, dt, c) {
@@ -1235,8 +1242,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'out') return;
     if (st === 'plane') { if (c.jump && G.plane) leave(a); return; }
     a.using = c.use;
-    if (st !== 'ground') { a.vault = a.ledge = s.vault = null; s.peek = 0; }
-    if (a.vault) c = { ...c, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, nade: false, use: false }; // both hands busy
+    if (st !== 'ground') { a.vault = a.ledge = a.dive = s.vault = null; s.peek = 0; s.dive = false; }
+    if (a.vault || a.dive) c = { ...c, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, nade: false, use: false }; // both hands busy
     if (st !== 'ground') { a.prone = false; s.prone = 0; }
     if (st !== 'ground' && st !== 'down') { a.swim = false; s.swim = 0; }
     if (st === 'ship') return crewTick(a, dt, c);

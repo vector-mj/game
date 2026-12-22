@@ -367,7 +367,7 @@ function hud(dt) {
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
     set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');
-    set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
+    set('prone', mine && st === 'ground', prone ? 'STAND' : me.sprinting ? 'DIVE' : 'PRONE');
     const onFoot = mine && st === 'ground' && !prone && !w.swim;
     set('leanl', onFoot); set('leanr', onFoot); $('leanl').classList.toggle('on', tilt < 0); $('leanr').classList.toggle('on', tilt > 0);
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
