@@ -1646,6 +1646,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
   assert(slid < 0.006, `deadzone downed: planted hands and knees stay put, slid ${slid}`);
   s.mode = 'stand'; step(120, 0); assert(s.Wp[1].y > 0.9 && s.gun.obj.visible, 'deadzone downed: up again');
+  s.mode = 'chute'; step(10, 0); const c = s.chute, sail = c.children[0]; assert(c.visible && sail.morphTargetInfluences[0] > 0.3, 'deadzone chute: still bundled');
+  step(120, 0); assert(Math.abs(sail.morphTargetInfluences[0]) < 0.01 && sail.position.y > 6, 'deadzone chute: open');
+  s.mode = 'stand'; step(1, 0); assert(!c.visible, 'deadzone chute: gone on landing');
 }
 console.log('all ok');
 { // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out
