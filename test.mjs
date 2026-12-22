@@ -999,6 +999,19 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
   console.log(`deadzone match: ${kills} kills and ${downs} downs in 180 s of squads, run in ${Date.now() - t0} ms`);
 }
+{ // Deadzone guns: each has a look and a sound that does not clip, and can be fired dry and loaded again
+  const { GUNS, RELOADS, MODELS, makeGun } = await import('./js/drop/guns.js'), { shot, hand, HAND_NAMES, SHOT_NAMES } = await import('./js/drop/gunsound.js');
+  const loud = d => d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  for (const n of HAND_NAMES) assert(loud(hand(n)) > 0.2 && loud(hand(n)) < 1, n);
+  for (const [k, g] of Object.entries(GUNS)) {
+    assert(MODELS[k] && makeGun(k).obj.geometry.attributes.position.count > 0, k + ' has a model');
+    for (const [, n] of RELOADS[g.how ?? 'mag']) assert(HAND_NAMES.includes(n), `${k}: no sound ${n}`);
+    if (g.rocket) continue;
+    assert(SHOT_NAMES.includes(k), k + ' has a shot');
+    for (const far of [false, true]) { const peak = loud(shot(k, far)); assert(peak > 0.3 && peak < 1, `${k} peaks at ${peak}`); }
+  }
+}
+
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();
   assert.equal(new Set(codes).size, codes.length);

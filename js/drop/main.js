@@ -350,7 +350,7 @@ function hud(dt) {
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
   armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
-  show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${gun === 'pistol' ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
+  show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }

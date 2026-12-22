@@ -29,8 +29,9 @@ const plumeSkin = () => new THREE.ShaderMaterial({
 function nadeMesh(nk) { const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, NMAT[nk] ??= new THREE.MeshLambertMaterial({ color: NADES[nk].col })), new THREE.Mesh(NTOP, NMAT.top ??= new THREE.MeshLambertMaterial({ color: 0x77776e }))); return g; }
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
 const STAGES = [[80, 80, 0.55, 2], [50, 60, 0.55, 4], [45, 55, 0.5, 6], [40, 48, 0.45, 9], [30, 40, 0.4, 12], [20, 40, 0, 16]];
-const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, sniper: 80 }, LOOT = { pistol: 12, smg: 26, shotgun: 18, rifle: 26, sniper: 10 };
-export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Rifle', 1200], ['sniper', 'Sniper', 1500], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
+const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
+const LOOT = Object.keys(GUNS).filter(k => GUNS[k].loot), LOOTS = LOOT.reduce((t, k) => t + GUNS[k].loot, 0);
+export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
 const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
@@ -50,7 +51,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
     s.onStep = (side, v) => { if (a.near) fx.play('step', s.pos, (a === G.me ? 0.3 : 0.55) * v * (a.prone ? 0.25 : a.crouch ? 0.4 : 1), { far: 7 }); };
-    s.onSound = name => { if (a.near) fx.play(name, s.pos, 0.55, { far: 5 }); };
+    s.onSound = name => { if (!a.near) return; fx.play(name, s.pos, 0.55, { far: 5 }); if (name === 'cylOpen' || name === 'breakOpen') for (let k = name === 'cylOpen' ? 6 : 2; k--;) fx.shell(s.port, s.gq, name === 'cylOpen' ? 'short' : 'hull'); };
     return a;
   }
   const teams = M.br ? 100 / M.size : 2;
@@ -72,7 +73,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const b = G.bases[a.team], ang = rnd() * 6.283, r = 6 + rnd() * 30, x = lerp(b.x, G.front.x, 0.35), z = lerp(b.z, G.front.z, 0.35); // a little way out from your town
     place(a, x + Math.cos(ang) * r, z + Math.sin(ang) * r);
     Object.assign(a, { state: 'ground', armor: 100, plates: 2, meds: 1, ammo: 150, nades: { frag: 1, smoke: 1, stun: 1 } });
-    arm(a, [a === me ? 'rifle' : pick(['rifle', 'rifle', 'smg', 'smg', 'shotgun', 'sniper']), a !== me && rnd() < 0.12 ? 'launcher' : 'pistol']);
+    arm(a, [a === me ? 'rifle' : pick(['rifle', 'rifle', 'heavyar', 'bullpup', 'carbine', 'smg', 'smg', 'drumsmg', 'tubesmg', 'lmg', 'shotgun', 'autoshot', 'double', 'boltrifle', 'sniper', 'dmr']), a !== me && rnd() < 0.12 ? 'launcher' : 'pistol']);
     a.yaw = Math.atan2(G.front.x - a.s.pos.x, G.front.z - a.s.pos.z);
     if (a.bot) { a.bot.target = null; a.bot.goal.set(G.front.x + (rnd() - 0.5) * 120, 0, G.front.z + (rnd() - 0.5) * 120); }
     else ui.face(a.yaw);
@@ -174,7 +175,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return it;
   }
   function removeItem(it) { scene.remove(it.mesh); const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
-  const lootGun = () => { let t = rnd() * 92; for (const k in LOOT) if ((t -= LOOT[k]) < 0) return k; return 'rifle'; };
+  const lootGun = () => { let t = rnd() * LOOTS; for (const k of LOOT) if ((t -= GUNS[k].loot) < 0) return k; return 'rifle'; };
   for (const sp of world.spots) for (let n = 0; n < 3; n++) {
     const k = rnd(), at = new V(sp.x + (rnd() - 0.5) * 2.5, sp.y, sp.z + (rnd() - 0.5) * 2.5);
     world.push(at, 0.3, 1);
@@ -302,14 +303,14 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (th !== null && th < max && (tb === null || th <= tb + 0.1)) return { t: th, head: true };
     return tb !== null && tb < max ? { t: tb, head: false } : null;
   }
-  const spare = (a, kind) => kind === 'pistol' || (kind === 'launcher' ? a.rockets : a.ammo) > 0;
+  const spare = (a, kind) => GUNS[kind].sidearm || (kind === 'launcher' ? a.rockets : a.ammo) > 0;
   function fire(a, c) {
     const kind = gunOf(a), g = GUNS[kind], s = a.s;
     if (a.cool > 0 || s.reload !== null || s.act || a.sprinting) return;
-    if (a.mag[kind] <= 0) { if (spare(a, kind)) s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
+    if (a.mag[kind] <= 0) { if (a.near && c.firePressed) fx.play('dry', a === me ? null : s.muzzle, 0.5, { far: 4 }); if (spare(a, kind)) s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
     a.cool = g.rate; a.mag[kind]--;
     if (g.rocket) { fireRocket(a, c); s.fire(g.kick); fx.play('launcher', a === me ? null : s.muzzle, 1, { far: 60, echo: 1, delay: true }); if (a === me) ui.recoil(g.kick, 0); return; }
-    if ((kind === 'sniper' || kind === 'shotgun') && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
+    if (g.action && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
     const ads = s.ads > 0.6, moving = Math.hypot(s.vel.x, s.vel.z) > 1;
     const spread = (ads ? g.ads : g.spread) * (moving ? 1.6 : 1) * (a.prone ? (a === me ? 0.5 : 1.6) : a.crouch ? 0.75 : 1) * (a.p.grounded ? 1 : 2.5);
     if (a === me) { _o.copy(c.aimO); _d.copy(c.aimD); }
@@ -317,7 +318,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let k = 0; k < (g.pellets ?? 1); k++) shoot(a, _o, cone(_d, spread), g, kind);
     s.fire(g.kick);
     const dist = s.pos.distanceTo(cam.position);
-    if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30); if (dist < 25) fx.shell(s.muzzle, s.gq); }
+    if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
+    if (!a.mag[kind] && g.how === 'enbloc' && a.near) { fx.play('ping', a === me ? null : s.muzzle, 0.6, { far: 9 }); fx.shell(s.port, s.gq, 'clip'); }
     fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true });
     if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
     for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < 3600) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
@@ -335,6 +337,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const ride = rideHit(o, d, t, a.ride);
     if (ride) { t = ride.t; victim = null; }
     const end = _w.copy(o).addScaledVector(d, t), far = end.distanceTo(cam.position);
+    if (a.vis && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0)) fx.tracer(a.s.muzzle, end, g.range >= 900 ? 0xfff2d0 : g.how || g.smoke > 2 ? 0xffb060 : 0xffe0a0, g.cls === 'sniper' ? 0.02 : 0.009);
     if (hull !== null) { shipHurt(g.dmg * 0.35, a); if (far < 300) fx.impact(end, _n.copy(d).negate(), 'wall'); }
     if (ride) { rideHurt(ride.R, g.dmg * 0.5, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
     if (!victim && w.what === 'tree' && t === w.t) tankHit(end, a, g.dmg);
@@ -826,7 +829,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if (d.y <= h) { // down: the best guns, plates, meds and cash
           d.y = h; d.landed = true; d.mesh.userData.canopy.visible = false;
           addItem('crate', d.x, h, d.z, { plain: true, cash: 500, ammo: 120, plates: 3, meds: 2, nades: { frag: 2, smoke: 1, stun: 1 } });
-          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'rifle', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['sniper', 'rifle', 'smg']) });
+          addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'heavysniper', 'lmg', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['dmr', 'heavyar', 'oldlmg']) });
           fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
         }
       } else if ((d.t += dt) > 120) { scene.remove(d.mesh, d.mesh.userData.smoke); G.drops.splice(i, 1); continue; }
@@ -891,7 +894,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else a.state = 'out';
   }
   function startDuel() {
-    const J = world.jail, foe = agents.find(a => a.state === 'jail' && a.team !== me.team) ?? agents.find(a => a.state === 'out' && a.team !== me.team), gun = pick(['pistol', 'smg', 'shotgun', 'rifle']);
+    const J = world.jail, foe = agents.find(a => a.state === 'jail' && a.team !== me.team) ?? agents.find(a => a.state === 'out' && a.team !== me.team), gun = pick(['pistol', 'revolver', 'oldpistol', 'smg', 'drumsmg', 'carbine', 'shotgun', 'double', 'rifle']);
     for (const [a, at] of [[me, J.a], [foe, J.b]]) {
       if (!a) continue;
       reset(a); place(a, at.x, at.z, J.y);
@@ -1008,7 +1011,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
     a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
     const off = Math.abs(wrap(wy - a.yaw)) + Math.abs(wp - a.pitch);
-    c.aim = dist > 12 && kind !== 'shotgun' && !b.cover;
+    c.aim = dist > 12 && g.cls !== 'shotgun' && !b.cover;
     if (g.rocket) { c.aim = true; b.lockT = off < 0.12 ? (b.lockT ?? 0) + dt : 0; if (b.lockT > 1.6 && b.react <= 0 && a.mag[kind] > 0 && alive(vehicleOf(t))) { c.fire = c.firePressed = true; b.lockT = 0; } if (!a.mag[kind]) c.reload = true; return dist; }
     if (b.react <= 0 && off < 0.06 + 0.5 / Math.max(dist, 1) && dist < g.range && a.mag[kind] > 0) {
       if (g.auto) { if (b.rest > 0) b.rest -= dt; else { c.fire = c.firePressed = true; if ((b.burst += dt) > (dist > 40 ? 0.25 : 0.6) + rnd() * 0.3) { b.burst = 0; b.rest = 0.15 + rnd() * 0.35 + dist / 150; } } }
@@ -1092,7 +1095,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const dist = aimFire(a, dt, c, t), dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z;
       const ux = dx / (dist || 1), uz = dz / (dist || 1);
       if ((b.strafeT -= dt) <= 0) { b.strafeT = 0.5 + rnd() * 1.1; b.strafe = rnd() < 0.5 ? -1 : 1; b.crouch = rnd() < 0.25; b.prone = dist > 45 && b.skill > 0.5 && rnd() < 0.25; }
-      const close = dist > PREF[kind] * 1.4 ? 1 : dist < PREF[kind] * 0.6 ? -0.7 : 0;
+      const close = dist > PREF[g.cls] * 1.4 ? 1 : dist < PREF[g.cls] * 0.6 ? -0.7 : 0;
       mx = ux * close + uz * b.strafe * 0.8; mz = uz * close - ux * b.strafe * 0.8;
       if (b.cover) { const cx = b.cover.x - p.x, cz = b.cover.z - p.z, cd = Math.hypot(cx, cz); if (cd > 0.8) { mx = cx / cd; mz = cz / cd; c.run = true; } else { mx = mz = 0; b.crouch = true; } }
       if (a.mag[kind] === 0) c.reload = true;
@@ -1108,7 +1111,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
       a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);
       if (!t) {
-        if (a.mag[kind] < g.mag * 0.5 && (a.ammo > 0 || kind === 'pistol')) c.reload = true;
+        if (a.mag[kind] < g.mag * 0.5 && (a.ammo > 0 || g.sidearm)) c.reload = true;
         if (b.want === 'med') c.med = true; else if (b.want === 'plate') c.plate = true;
       }
       c.use = b.revive;
@@ -1119,7 +1122,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     c.mx = m > 1 ? mx / m : mx; c.mz = m > 1 ? mz / m : mz;
     const best = a.guns[1] && GUNS[a.guns[1]].rank > GUNS[a.guns[0]].rank ? 1 : 0;
     if (a.slot !== best && (a.mag[a.guns[best]] > 0 || a.ammo > 0)) c.slot = best;
-    else if (a.mag[kind] === 0 && a.ammo === 0 && kind !== 'pistol' && a.guns[1 - a.slot]) c.slot = 1 - a.slot;
+    else if (a.mag[kind] === 0 && a.ammo === 0 && !g.sidearm && a.guns[1 - a.slot]) c.slot = 1 - a.slot;
     const L = a.guns.indexOf('launcher'), V0 = t && b.vis ? vehicleOf(t) : null; // the launcher out for a car, a helicopter or the gunship
     if (L >= 0 && alive(V0) && (a.mag.launcher > 0 || a.rockets > 0) && t.s.pos.distanceTo(p) < 500) c.slot = a.slot === L ? -1 : L;
   }
@@ -1133,9 +1136,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function actions(a, dt, c) {
     const s = a.s, kind = gunOf(a), g = GUNS[kind];
     if (s.cycle !== null && (s.cycle += dt / (g.rate * 0.85)) >= 1) s.cycle = null; // working the bolt or the pump
-    if (s.cycle !== null && s.cycle > 0.35 && !s.cycled) { s.cycled = true; if (a.near) fx.play('bolt', s.pos, 0.5, { far: 6 }); }
+    if (s.cycle !== null && s.cycle > 0.3 && !s.cycled) { s.cycled = true; if (a.near) { fx.play(g.action === 'pump' ? 'pump' : 'boltWork', s.pos, 0.6, { far: 6 }); fx.shell(s.port, s.gq, g.eject); } }
     s.slungKind = a.guns[1 - a.slot] ?? null;
-    if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const pool = g.rocket ? 'rockets' : 'ammo', n = kind === 'pistol' ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a[pool]); a.mag[kind] += n; if (kind !== 'pistol') a[pool] -= n; }
+    if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const pool = g.rocket ? 'rockets' : 'ammo', n = g.sidearm ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a[pool]); a.mag[kind] += n; if (!g.sidearm) a[pool] -= n; }
     if (s.act) {
       s.act.t += dt / s.act.dur;
       if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, s.act.aim); }

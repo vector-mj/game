@@ -3,7 +3,7 @@
 Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`, `js/drop/`). Each part is checked with `node test.mjs`.
 
 ## Where Deadzone stands
-- Done: the island, a soldier who moves well, five guns, shooting with recoil, reload and hit effects, bots that loot and fight.
+- Done: the island, a soldier who moves well, guns, shooting with recoil, reload and hit effects, bots that loot and fight.
 - Done: Solo, Duo and Squad battle royale (100 players), and War (50 blue against 50 red, first side to 100 kills).
 - Done: the plane, freefall and parachute (cut it away with Space and open it again; it opens by itself at 30 m), the zone, cash, armor plates, med kits, buy stations with a UAV, the jail duel, downed and revive, and sounds made in code.
 - Done: bots miss more, most of all at range, when you move, and when they aim at you.
@@ -15,6 +15,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: woods twice as thick, shrubs, flowers, fallen logs, and grass that sways near you.
 - Done: cars by the roads out of each town, helicopters at the airfield and one far town. F gets in or out, X changes seat. The first seat drives (WASD, Space brakes) or flies (Space up, C down, Shift fast); the others shoot. They take bullets and blasts, run people over, crash, burn and come back after 2.5 minutes.
 - Done: bots with far to go take a car (a helicopter for the good ones), drive town to town along the roads, and their friends ride along and shoot. Your bot teammates get in when you drive.
+- Done: 19 guns with made-up names, old and new: pistols, a revolver, SMGs, rifles, a marksman rifle, shotguns, machine guns and snipers, each with its own look, feed, numbers and sounds.
 - Done: the launcher. One in each hangar, $2500 at buy stations, and some War bots carry one. Hold the sight on an enemy car, helicopter or gunship for 1.2 s to lock on (the box turns red); the rocket follows it. One wrecks a car, two a helicopter, three the gunship. Helicopter and gunship pilots have 3 flares (E): for 2.5 s no lock holds and rockets go for the flares. Riders see MISSILE or LOCKED ON. Bots switch to the launcher when their target is in a vehicle; bot pilots drop flares.
 - Done: supply drops every 2.5 to 3.5 minutes: a crate on a parachute with red smoke, shown on the map, with a crate of gear and two top guns. Bots near by go for it.
 - Done: an air strike for $3500 at buy stations: B calls it where you aim, red smoke marks the spot, and a cluster bomb lands 5 s later.
@@ -27,7 +28,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: the bag (Tab or BAG): what is in reach and what you carry. Take one thing at a time out of a box, drop guns and supplies for others, turn auto pickup off.
 - Done: deep water is swum in, gun away. The zone is blue and closes more slowly.
 - Done: better scenery: textured buildings and ground, fuller trees, boulders, clouds, water with foam, warm haze (`look.js`; not yet tried on a real phone).
-- Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body, guns and poses, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
+- Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body and poses, `guns.js` gun numbers and looks, `gunsound.js` gun sounds, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
 - Hold F at the desk in the control tower for 8 s. Everyone hears an alarm, and the tower shows on every map while the gunship can be taken.

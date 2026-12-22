@@ -2,6 +2,8 @@
 // The feet step on the real ground, the gun follows the aim, the hands stay on the gun,
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
+import { GUNS, RELOADS, makeGun, geometry, B, C } from './guns.js';
+export { GUNS, makeGun };
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
@@ -9,16 +11,6 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const eul = new THREE.Euler(), rot = (q, yaw, pitch = 0, roll = 0) => q.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ')); // pitch > 0 tips forward
 const spring = (s, to, k, c, dt) => { s.v += (k * (to - s.x) - c * s.v) * dt; s.x += s.v * dt; return s.x; };
 export const ANKLE = 0.08, THIGH = 0.44, SHIN = 0.43, UPPER = 0.3, FORE = 0.28;
-
-// Our guns. dmg per bullet, rate in seconds between shots, spread when not aiming and when aiming, kick up and to the side.
-export const GUNS = {
-  rifle: { name: 'Rifle', dmg: 27, rate: 0.1, mag: 30, reload: 2.3, spread: 0.035, ads: 0.004, kick: 0.012, side: 0.005, auto: true, range: 450, rank: 4 },
-  smg: { name: 'SMG', dmg: 21, rate: 0.068, mag: 32, reload: 1.9, spread: 0.04, ads: 0.009, kick: 0.009, side: 0.007, auto: true, range: 160, rank: 3 },
-  shotgun: { name: 'Shotgun', dmg: 15, pellets: 8, rate: 0.8, mag: 6, reload: 2.8, spread: 0.07, ads: 0.05, kick: 0.05, side: 0.01, auto: false, range: 45, rank: 2 },
-  sniper: { name: 'Sniper', dmg: 120, head: 2, rate: 1.25, mag: 5, reload: 3, spread: 0.08, ads: 0, kick: 0.07, side: 0.01, auto: false, range: 900, zoom: 4, rank: 5 },
-  launcher: { name: 'Launcher', dmg: 0, rate: 0.6, mag: 1, reload: 3.2, spread: 0.01, ads: 0.003, kick: 0.1, side: 0.012, auto: false, range: 600, rank: 0, rocket: true }, // locks on to vehicles; rockets are carried apart from bullets
-  pistol: { name: 'Pistol', dmg: 24, rate: 0.17, mag: 12, reload: 1.5, spread: 0.03, ads: 0.006, kick: 0.02, side: 0.006, auto: false, range: 120, rank: 1 },
-};
 
 // name, parent, offset from the parent. The model faces +z, its left is +x.
 const BONES = [
@@ -107,46 +99,6 @@ function body(look) {
   return g;
 }
 
-// ---------- guns: each faces +z; sight, butt and muzzle, and where each wrist goes ----------
-const M = 0x2a2c2e, P = 0x3a3b36, D = 0x1f2021, WOOD = 0x5c402a;
-const B = (w, h, d, x, y, z, c) => [box(w, h, d), [x, y, z], c], C = (r, l, x, y, z, c) => [cyl(r, r, l).rotateX(Math.PI / 2), [x, y, z], c], grip = (y, z, c = P) => [box(0.032, 0.1, 0.045).rotateX(0.3), [0, y, z], c];
-const MODELS = {
-  rifle: { parts: [B(0.055, 0.075, 0.32, 0, 0, 0, M), B(0.058, 0.064, 0.28, 0, 0.002, 0.3, P), B(0.028, 0.012, 0.52, 0, 0.044, 0.12, D), C(0.011, 0.14, 0, 0.005, 0.5, M), C(0.017, 0.06, 0, 0.005, 0.59, D), C(0.016, 0.12, 0, 0.012, -0.2, M), B(0.045, 0.085, 0.16, 0, -0.01, -0.25, P), B(0.05, 0.115, 0.022, 0, -0.018, -0.34, D), grip(-0.075, -0.06)],
-    sight: [0, 0.087, 0.02], butt: [0, -0.018, -0.35], muzzle: [0, 0.005, 0.62], wl: [0.04, 0.005, 0.12], wr: [-0.03, -0.02, -0.05], mag: [[0.028, 0.15, 0.072], [0, -0.035, 0.09], 0.18], optic: 'dot' },
-  smg: { parts: [B(0.05, 0.07, 0.24, 0, 0, 0, M), B(0.046, 0.055, 0.12, 0, 0, 0.17, P), C(0.011, 0.08, 0, 0, 0.27, M), C(0.015, 0.04, 0, 0, 0.31, D), B(0.026, 0.05, 0.17, 0, -0.005, -0.2, D), B(0.04, 0.09, 0.02, 0, -0.015, -0.29, D), B(0.026, 0.01, 0.3, 0, 0.04, 0.03, D), grip(-0.07, -0.04)],
-    sight: [0, 0.078, 0], butt: [0, -0.01, -0.3], muzzle: [0, 0, 0.33], wl: [0.035, -0.03, 0.1], wr: [-0.03, -0.02, -0.03], mag: [[0.026, 0.17, 0.05], [0, -0.035, 0.06], 0.05], optic: 'dot' },
-  shotgun: { parts: [B(0.05, 0.07, 0.24, 0, 0, 0, M), C(0.014, 0.56, 0, 0.015, 0.4, M), C(0.012, 0.42, 0, -0.022, 0.33, D), B(0.056, 0.05, 0.16, 0, -0.022, 0.3, WOOD), B(0.045, 0.095, 0.27, 0, -0.03, -0.26, WOOD), grip(-0.075, -0.05, WOOD), B(0.006, 0.008, 0.006, 0, 0.03, 0.66, 0xd0c8a0)],
-    sight: [0, 0.04, 0.05], butt: [0, -0.03, -0.4], muzzle: [0, 0.015, 0.68], wl: [0.04, -0.045, 0.3], wr: [-0.03, -0.03, -0.05], mag: [[0.02, 0.02, 0.06], [0, -0.02, 0.05], 0] },
-  sniper: { parts: [B(0.055, 0.075, 0.32, 0, 0, 0, M), C(0.013, 0.6, 0, 0.005, 0.46, M), C(0.02, 0.07, 0, 0.005, 0.78, D), B(0.05, 0.1, 0.3, 0, -0.025, -0.28, 0x4b513c), B(0.055, 0.13, 0.025, 0, -0.03, -0.43, D), grip(-0.075, -0.06),
-    C(0.02, 0.26, 0, 0.09, 0.02, D), C(0.027, 0.06, 0, 0.09, 0.16, D), C(0.025, 0.05, 0, 0.09, -0.11, D), B(0.02, 0.03, 0.02, 0, 0.055, 0.08, D), B(0.02, 0.03, 0.02, 0, 0.055, -0.05, D), B(0.04, 0.012, 0.012, -0.035, 0.02, -0.06, M)],
-    sight: [0, 0.09, 0.02], butt: [0, -0.025, -0.44], muzzle: [0, 0.005, 0.8], wl: [0.04, -0.035, 0.22], wr: [-0.03, -0.025, -0.06], mag: [[0.03, 0.08, 0.07], [0, -0.035, 0.06], 0] },
-  launcher: { parts: [C(0.056, 1.1, 0, 0.02, 0.2, 0x4d5541), C(0.068, 0.1, 0, 0.02, -0.33, D), C(0.064, 0.07, 0, 0.02, 0.74, D), B(0.01, 0.06, 0.01, 0, 0.1, 0.62, D), B(0.026, 0.01, 0.01, 0, 0.128, 0.62, D), grip(-0.075, -0.02), grip(-0.075, 0.28)],
-    sight: [0, 0.16, 0.1], butt: [0, 0.02, -0.38], muzzle: [0, 0.02, 0.8], wl: [0.03, -0.1, 0.28], wr: [-0.03, -0.1, -0.02], mag: [[0.09, 0.09, 0.2], [0, 0.065, 0.86], 0] }, // the mag is the rocket's head, out of the front
-  pistol: { parts: [B(0.03, 0.035, 0.19, 0, 0.03, 0.04, D), B(0.028, 0.025, 0.15, 0, 0.005, 0.03, M), [box(0.028, 0.11, 0.045).rotateX(0.25), [0, -0.05, -0.03], P], B(0.004, 0.01, 0.004, 0, 0.052, 0.12, D), B(0.02, 0.008, 0.006, 0, 0.052, -0.04, D)],
-    sight: [0, 0.055, 0], butt: [0, 0, -0.4], muzzle: [0, 0.03, 0.14], wl: [0.03, -0.065, -0.04], wr: [-0.025, -0.04, -0.055], mag: [[0.022, 0.1, 0.035], [0, -0.03, -0.025], 0.25] },
-};
-const gunGeo = new Map(), DOT = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.DoubleSide }), MAGMAT = new THREE.MeshLambertMaterial({ color: 0x2f302c });
-function geometry(parts) {
-  const pos = [], col = [], c = new THREE.Color();
-  for (const [shape, at, colour] of parts) { const p = flat(shape.clone()).translate(...at).attributes.position.array; c.set(colour); for (let i = 0; i < p.length; i++) { pos.push(p[i]); if (i % 3 === 0) col.push(c.r, c.g, c.b); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  return g;
-}
-export function makeGun(kind) {
-  const m = MODELS[kind], s = m.sight;
-  if (!gunGeo.has(kind)) {
-    const parts = [...m.parts];
-    if (m.optic === 'dot') parts.push(B(0.024, 0.02, 0.05, 0, s[1] - 0.03, s[2], D), B(0.046, 0.006, 0.07, 0, s[1] + 0.021, s[2], D), B(0.046, 0.006, 0.07, 0, s[1] - 0.021, s[2], D), B(0.006, 0.042, 0.07, 0.021, s[1], s[2], D), B(0.006, 0.042, 0.07, -0.021, s[1], s[2], D));
-    const [size, , tilt] = m.mag;
-    gunGeo.set(kind, [geometry(parts), box(...size).translate(0, -size[1] / 2, 0).rotateX(tilt)]);
-  }
-  const [g, mg] = gunGeo.get(kind), obj = new THREE.Mesh(g, MAT), mag = new THREE.Mesh(mg, MAGMAT);
-  mag.position.fromArray(m.mag[1]); obj.add(mag);
-  if (m.optic === 'dot') { const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 8), DOT); dot.position.set(0, s[1], s[2] + 0.034); obj.add(dot); }
-  obj.castShadow = mag.castShadow = true;
-  return { obj, mag, kind, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.mag[1]) };
-}
-
 const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V();
 function point(q, down, front) { // turns a bone so its -y runs along down, and its +z as near front as it can
   _y.copy(down).negate().normalize();
@@ -174,7 +126,7 @@ function gait(v) {
 }
 // where the left hand goes while reloading: [progress, place]
 const RELOAD = [[0, 'guard'], [0.15, 'well'], [0.3, 'out'], [0.48, 'pouch'], [0.7, 'out'], [0.8, 'well'], [0.88, 'top'], [1, 'guard']];
-const SOUNDS = [[0.2, 'magOut'], [0.78, 'magIn'], [0.9, 'bolt']], SHELLS = [[0.125, 'magIn'], [0.375, 'magIn'], [0.625, 'magIn'], [0.875, 'magIn'], [0.97, 'bolt']];
+const TOP = [[0, 'guard'], [0.2, 'pouch'], [0.4, 'over'], [0.52, 'seat'], [0.66, 'over'], [0.82, 'top'], [0.92, 'top'], [1, 'guard']]; // a clip, pressed in from above
 // where the left hand goes for a plate and for the med kit: [progress, place]. Places are in the chest's frame, but grip (on the gun) and thigh.
 const ACTS = {
   plate: [[0, 'grip'], [0.16, 'side'], [0.4, 'front'], [0.6, 'top'], [0.8, 'in'], [0.88, 'in'], [1, 'grip']], // from the pouch at the hip, up, and down into the vest
@@ -236,7 +188,7 @@ export class Soldier {
     const k = this.slungKind;
     if (this._slung?.kind !== k) { if (this._slung) this.obj.remove(this._slung.obj); this._slung = k ? makeGun(k) : null; if (k) this.obj.add(this._slung.obj); }
     const g = this._slung; if (!g) return;
-    const pistol = k === 'pistol', b = pistol ? 15 : 3;
+    const pistol = GUNS[k].sidearm, b = pistol ? 15 : 3;
     g.obj.quaternion.copy(this.Wq[b]).multiply(pistol ? HOLSTER : SLUNG);
     g.obj.position.copy(pistol ? _c.set(-0.13, -0.13, 0.01) : _c.set(0, 0.03, -0.27)).applyQuaternion(this.Wq[b]).add(this.Wp[b]).sub(this.pos);
   }
@@ -520,11 +472,11 @@ export class Soldier {
         const w = this.help ? 1 : Math.sin(Math.PI * this.grab.t);
         at.lerp(this.help ?? this.grab.at, w); free = w > 0.5;
       }
-      else if (this.cycle !== null && G.kind === 'sniper' && s) { // the right hand works the bolt
+      else if (this.cycle !== null && GUNS[G.kind].action === 'bolt' && s) { // the right hand works the bolt
         const u = this.cycle, k = u < 0.25 ? ease(u / 0.25) : u > 0.7 ? 1 - ease((u - 0.7) / 0.3) : 1, back = u > 0.25 && u < 0.7 ? Math.sin(Math.PI * (u - 0.25) / 0.45) : 0;
         at.lerp(_g.set(-0.05, 0.03 + 0.02 * back, -0.06 - 0.09 * back).applyQuaternion(gq).add(gp), k);
       }
-      else if (this.cycle !== null && G.kind === 'shotgun' && !s) at.add(_g.set(0, 0, -0.1 * Math.sin(Math.PI * clamp(this.cycle * 1.6, 0, 1))).applyQuaternion(gq)); // the pump
+      else if (this.cycle !== null && GUNS[G.kind].action === 'pump' && !s) at.add(_g.set(0, 0, -0.1 * Math.sin(Math.PI * clamp(this.cycle * 1.6, 0, 1))).applyQuaternion(gq)); // the pump
       twoBone(Wp[b], at, UPPER, FORE, pole, Wp[b + 1]);
       point(Wq[b], _c.subVectors(Wp[b + 1], Wp[b]), pole);
       point(Wq[b + 1], _c.subVectors(at, Wp[b + 1]), pole);
@@ -538,20 +490,18 @@ export class Soldier {
     if (shows && this._prop?.userData.kind !== this.act.kind) { if (this._prop) this.obj.remove(this._prop); this._prop = new THREE.Mesh(prop[3] ??= prop[2](), MAT); this._prop.userData.kind = this.act.kind; this.obj.add(this._prop); }
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
-    if (r !== null && G.kind === 'shotgun') { // a shell at a time from the pouch into the gun
-      const u = (r * 4) % 1;
-      G.mag.visible = u < 0.5 && r < 0.97;
-      G.mag.position.copy(Wp[8]).sub(gp).applyQuaternion(_u.copy(gq).invert());
-      for (const [at, name] of SHELLS) if (r >= at && this.sounded < at) this.onSound?.(name);
-      this.sounded = r;
-    } else if (r !== null) { // the magazine leaves with the hand, and comes back with it
-      const inHand = r > 0.2 && r < 0.8, gone = r > 0.3 && r < 0.5;
-      G.mag.visible = !gone;
-      if (inHand) G.mag.position.copy(Wp[8]).sub(gp).applyQuaternion(_u.copy(gq).invert()).add(_c.set(0, 0.06, 0));
+    const { feed, loads, how = 'mag' } = GUNS[G.kind];
+    if (r !== null) {
+      let shown, held;
+      if (feed === 'hand') { const u = (r * loads) % 1; shown = held = u < 0.55 && r < 0.95; } // a few at a time from the pouch into the gun
+      else if (feed === 'top') shown = held = r > 0.2 && r < 0.55;
+      else { held = r > 0.2 && r < 0.8; shown = !(r > 0.3 && r < 0.5); } // the magazine leaves with the hand, and comes back with it
+      G.mag.visible = shown;
+      if (held) G.mag.position.copy(Wp[8]).sub(gp).applyQuaternion(_u.copy(gq).invert()).add(_c.set(0, feed ? 0 : 0.06 * G.up, 0));
       else G.mag.position.copy(G.magAt);
-      for (const [at, name] of SOUNDS) if (r >= at && this.sounded < at) this.onSound?.(name);
+      for (const [at, name] of RELOADS[how]) if (r >= at && this.sounded < at) this.onSound?.(name);
       this.sounded = r;
-    } else { G.mag.visible = true; G.mag.position.copy(G.magAt); this.sounded = 0; }
+    } else { G.mag.visible = !feed; G.mag.position.copy(G.magAt); this.sounded = 0; }
 
     // the whole body turns: face down in free fall, swinging under the parachute
     let R = null, pivot = Wp[1];
@@ -564,6 +514,7 @@ export class Soldier {
     }
     G.obj.position.copy(gp).sub(pos); G.obj.quaternion.copy(gq);
     this.muzzle.copy(G.muzzle).applyQuaternion(gq).add(gp);
+    (this.port ??= new V()).set(-0.04, 0.03, 0.02).applyQuaternion(gq).add(gp); // where the empty cases come out
     if (mode === 'chute') { // the canopy above, with its lines to the shoulders
       const c = this.chute, lp = c.userData.lines.geometry.attributes.position;
       c.visible = c.userData.lines.visible = true; c.position.set(0, 6.4, 0); c.rotation.set(0, this.legYaw, Math.sin(this.t * 1.1) * 0.04);
@@ -593,18 +544,21 @@ export class Soldier {
     return at.copy(place(pa, _n1).lerp(place(pb, _n2), k));
   }
   reloadHand(r, gq, gp, cq, cp) { // the left hand's place at reload progress r
-    if (this.gun.kind === 'shotgun') { // to the pouch and to the loading port, four times
-      const u = (r * 4) % 1, w = Math.min(1, r / 0.06, (1 - r) / 0.06), e = ease(u < 0.5 ? u / 0.5 : 1 - (u - 0.5) / 0.5);
+    const { feed, loads } = GUNS[this.gun.kind];
+    if (feed === 'hand') { // to the pouch and to where it loads, again and again
+      const u = (r * loads) % 1, w = Math.min(1, r / 0.06, (1 - r) / 0.06), e = ease(u < 0.5 ? u / 0.5 : 1 - (u - 0.5) / 0.5);
       _b.set(0.14, -0.16, 0.16).applyQuaternion(cq).add(cp).lerp(_e.copy(this.gun.magAt).add(_c.set(0.01, -0.04, 0.05)).applyQuaternion(gq).add(gp), e);
       return _b.lerp(_e.copy(this.gun.wrist[0]).applyQuaternion(gq).add(gp), 1 - w);
     }
     let i = 0;
-    while (i < RELOAD.length - 2 && r > RELOAD[i + 1][0]) i++;
-    const [a, pa] = RELOAD[i], [b, pb] = RELOAD[i + 1], t = ease(clamp((r - a) / (b - a), 0, 1)), G = this.gun;
+    const path = feed === 'top' ? TOP : RELOAD;
+    while (i < path.length - 2 && r > path[i + 1][0]) i++;
+    const [a, pa] = path[i], [b, pb] = path[i + 1], t = ease(clamp((r - a) / (b - a), 0, 1)), G = this.gun;
     const place = (name, out) => {
       if (name === 'guard') return out.copy(G.wrist[0]).applyQuaternion(gq).add(gp);
       if (name === 'pouch') return out.set(0.1, -0.12, 0.18).applyQuaternion(cq).add(cp);
-      return out.copy(G.magAt).add(_c.set(0.03, name === 'top' ? 0.12 : name === 'out' ? -0.26 : -0.1, name === 'top' ? -0.12 : 0)).applyQuaternion(gq).add(gp);
+      if (name === 'over' || name === 'seat') return out.copy(G.magAt).add(_c.set(0.01, name === 'over' ? 0.1 : 0.04, -0.02)).applyQuaternion(gq).add(gp);
+      return out.copy(G.magAt).add(_c.set(0.03, name === 'top' ? 0.12 : (name === 'out' ? -0.26 : -0.1) * G.up, name === 'top' ? -0.12 : 0)).applyQuaternion(gq).add(gp);
     };
     return place(pa, _b).lerp(place(pb, _e), t);
   }
