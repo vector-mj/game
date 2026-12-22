@@ -6,7 +6,7 @@ export const HORIZON = new THREE.Color(0xb9d0e0), TOP = new THREE.Color(0x3f74b8
 // surface numbers: the first ones are the pictures in the strip, in order
 export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, leaf: 20, glass: 21 };
 const LAYERS = 16;
-export const time = { value: 0 };
+export const time = { value: 0 }, cover = { value: 0 }; // cover: how much of the sky is cloud, see weather.js
 
 const v3 = c => `vec3(${c.x ?? c.r}, ${c.y ?? c.g}, ${c.z ?? c.b})`;
 // haze for everything with fog: a little in the near air, and warm towards the sun
@@ -16,7 +16,7 @@ THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replac
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogFactor = 1.0 - (1.0 - smoothstep(fogNear, fogFar, vFogDepth)) * exp(-vFogDepth * 0.00035);
   float toSun = max(dot(normalize(vFogDir), normalize(mat3(viewMatrix) * ${v3(SUN)})), 0.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, ${v3(GLOW)}, pow(toSun, 5.0) * 0.6), fogFactor);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, ${v3(GLOW)}, pow(toSun, 5.0) * 0.6 * smoothstep(0.02, 0.12, fogColor.b - fogColor.r)), fogFactor);
 #endif`;
 
 const data = (px, w, h, more) => Object.assign(new THREE.DataTexture(px, w, h), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }, more);
@@ -194,22 +194,23 @@ function leafTex() {
 // ---------- the sky: blue above, haze at the edge, the sun and drifting clouds ----------
 export function makeSky() {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime: time, uNoise: { value: noiseTex } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime: time, uCover: cover, uNoise: { value: noiseTex } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D uNoise; uniform float uTime; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uCover; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir), sunDir = ${v3(SUN)};
   float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
   vec3 col = mix(${v3(HORIZON)}, ${v3(TOP)}, pow(clamp(up / 0.6, 0.0, 1.0), 0.7));
   col = mix(col, ${v3(GLOW)}, pow(s, 5.0) * 0.6 * (1.0 - up));
-  col += vec3(1.0, 0.85, 0.6) * (pow(s, 90.0) * 0.5 + pow(s, 800.0)) + vec3(9.0, 7.5, 5.0) * smoothstep(0.99955, 0.9998, s);
+  col = mix(col, vec3(0.34, 0.37, 0.41), uCover * 0.8);
+  col += (1.0 - uCover) * vec3(1.0, 0.85, 0.6) * (pow(s, 90.0) * 0.5 + pow(s, 800.0)) + vec3(9.0, 7.5, 5.0) * smoothstep(0.99955, 0.9998, s) * (1.0 - uCover);
   if (d.y > 0.0) {
     vec2 p = d.xz / (d.y + 0.14) * 0.16 + uTime * vec2(0.0016, 0.0009);
     float n = texture2D(uNoise, p).r * 0.62 + texture2D(uNoise, p * 3.1 + 0.4).r * 0.28 + texture2D(uNoise, p * 9.7).r * 0.1;
-    float cloud = smoothstep(0.5, 0.74, n) * smoothstep(0.0, 0.16, d.y);
+    float cloud = smoothstep(0.5 - uCover * 0.3, 0.74 - uCover * 0.3, n) * smoothstep(0.0, 0.16, d.y);
     float thick = smoothstep(0.58, 0.85, texture2D(uNoise, p + sunDir.xz * 0.012).r * 0.62 + n * 0.38);
     vec3 white = mix(vec3(1.12, 1.08, 1.02), vec3(0.55, 0.62, 0.74), thick) + vec3(0.5, 0.35, 0.15) * pow(s, 8.0);
-    col = mix(col, white, cloud * 0.92);
+    col = mix(col, white * (1.0 - uCover * 0.5), cloud * 0.92);
   }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

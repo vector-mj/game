@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
+import { makeWeather, pick as pickWeather } from './weather.js';
 import { GUNS, makeGun } from './soldier.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
@@ -29,7 +30,10 @@ sky.scale.setScalar(Q.view + 100); sky.renderOrder = -1;
 const sun = new THREE.DirectionalLight(0xffe4bc, 3.3), sc = sun.shadow.camera;
 sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 sc.left = sc.bottom = -Q.range; sc.right = sc.top = Q.range; sc.near = 1; sc.far = 450;
-scene.add(sky, sun, sun.target, new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6));
+const hemi = new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6), weather = makeWeather(scene, low ? 400 : 1400);
+scene.add(sky, sun, sun.target, hemi);
+// ponytail: the hour of the day is one set of numbers here; change these three and the weather still lays over them
+function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun; hemi.intensity = 1.6 * weather.ambient; weather.haze(scene.fog.color.copy(HORIZON)); }
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
 const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene);
@@ -214,10 +218,11 @@ function view(dt) {
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
   camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
   camera.updateProjectionMatrix();
-  fogFar += ((air ? 1700 : Q.view) - fogFar) * Math.min(1, dt * 0.8);
+  fogFar += ((air ? 1700 * Math.min(1, weather.range * 1.4) : Q.view * weather.range) - fogFar) * Math.min(1, dt * 0.8);
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
   if ((chunksAt -= dt) <= 0) { chunksAt = 0.4; world.show(camera.position.x, camera.position.z, Math.max(fogFar, Q.view), camera.position.y); }
   sky.position.copy(camera.position);
+  weather.tick(dt, camera.position, world);
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);
   fx.ears.copy(camera.position); fx.right.set(-Math.cos(yaw), 0, Math.sin(yaw));
@@ -437,7 +442,9 @@ function start(m) {
   for (const id of ['menu', 'end', 'pausemenu', 'buy']) $(id).hidden = true;
   $('hud').hidden = false; $('feed').innerHTML = '';
   fx.start();
+  setWeather(pickWeather());
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
+  if (weather.kind !== 'clear') ui.toast({ cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' }[weather.kind]);
   G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
   paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
@@ -519,6 +526,6 @@ renderer.setAnimationLoop(now => {
   if (now - fpsAt > 1000) { $('fps').textContent = Math.round(frames * 1000 / (now - fpsAt)) + ' fps'; frames = 0; fpsAt = now; }
 });
 window.drop = { // for tests
-  world, camera, renderer, scene, fx, pc, start, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
+  world, camera, renderer, scene, fx, pc, start, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
   run(n, input = {}) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { Object.assign(edge, input.edge ?? {}); fireHeld = !!input.fire; aimHeld = !!input.aim; for (const k of input.keys ?? []) keys.add(k); frame(1 / 60); } keys.clear(); fireHeld = aimHeld = false; renderer.render(scene, camera); },
 };
