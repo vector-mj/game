@@ -3,7 +3,8 @@
 import * as THREE from '../../vendor/three.js';
 import { Soldier, LOOKS, SKINS } from './soldier.js';
 import { GUNS, B, geometry } from './guns.js';
-import { KINDS, shapes } from './zombies.js';
+import { KINDS } from './zombies.js';
+import { makeUndead, VARIANTS } from './undead.js';
 
 const V = THREE.Vector3, rnd = Math.random;
 const PAINT = [new THREE.MeshLambertMaterial({ vertexColors: true }), new THREE.MeshLambertMaterial({ vertexColors: true })];
@@ -252,16 +253,14 @@ export function makeStages({ world, scene, fx, loop }) {
       return { s, a, wait: 0.5 + rnd() * 2, burst: 0, z: null, to: new V() };
     });
 
-    // the dead: the shapes the match draws, a few of them posed here
-    const S = shapes(false), ROOM = 16;
-    const skin = new THREE.MeshLambertMaterial({ vertexColors: true }), glow = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
-    const many = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.userData.own = true; o.setColorAt(0, new THREE.Color()); return K.add(o); };
-    const body = many(S.body, skin, ROOM), arms = many(S.arm, skin, ROOM * 2), legs = many(S.leg, skin, ROOM * 2), eyes = many(S.eyes, glow, ROOM);
-    S.beams.dispose();
+    // the dead: the same ones the match sends, a few of each
+    const U = makeUndead(scene, { room: 16 }), ROOM = 16;
     const born = (z, near) => {
-      z.a = rnd() * 6.28; z.r = near ? 3.6 + rnd() * 5 : 8 + rnd() * 3; z.dead = 0; z.kind = KINDS[z.i === 9 ? 'brute' : z.i % 3 === 2 ? 'runner' : 'walker']; z.phase = rnd() * 6;
+      z.a = rnd() * 6.28; z.r = near ? 3.6 + rnd() * 5 : 8 + rnd() * 3; z.dead = 0; z.flinch = 0; z.fall = rnd() < 0.7 ? 0 : 2;
+      z.kind = ['walker', 'walker', 'runner', 'wielder', 'walker', 'spitter', 'crawler', 'walker', 'half', 'brute', 'walker', 'wielder', 'runner', 'walker', 'crawler', 'walker'][z.i];
+      z.K = KINDS[z.kind]; z.v0 = Math.floor(rnd() * VARIANTS[z.kind]); z.seed = Math.floor(rnd() * 97); z.phase = rnd() * 6;
     };
-    const horde = Array.from({ length: ROOM }, (_, i) => { const z = { i, p: new V() }; born(z, true); z.a = (i + rnd() * 0.6) / ROOM * 6.28; return z; });
+    const horde = Array.from({ length: ROOM }, (_, i) => { const z = { i, s: { pos: new V() } }; z.p = z.s.pos; born(z, true); z.a = (i + rnd() * 0.6) / ROOM * 6.28; return z; });
 
     // the fire: logs, flames that never rest and a glow on the ground, none of which needs a lamp
     P.props([0, 1, 2].map(k => [new THREE.CylinderGeometry(0.06, 0.07, 0.8, 7).rotateZ(Math.PI / 2).rotateY(k * 2.1), [0, 0.07 + k * 0.025, 0], 0x3a2718]), 0, 0);
@@ -275,34 +274,22 @@ export function makeStages({ world, scene, fx, loop }) {
     for (const x of [-1, 1]) P.props([...crate(0, 0, 0, 0.55), ...drum(0.75 * x, 0, 0.3, 0x3f4636)], x * 0.4, x * 4.6, x);
     Object.assign(P.cam, { far: 8.4, up: 3.6, sway: 0.5 }); P.cam.focus.y -= 0.35;
 
-    const M = new THREE.Matrix4(), root = new THREE.Matrix4(), turn = new THREE.Quaternion(), lean = new THREE.Quaternion(), size = new V(), col = new THREE.Color();
-    const UP = new V(0, 1, 0), X = new V(1, 0, 0), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
     let t = 0;
-    const walk = dt => horde.forEach((z, n) => {
-      const k = z.kind, v = z.dead ? 0 : k.speed * 0.28;
-      if (z.dead) { if ((z.dead += dt) > 3.5) born(z); }
+    const walk = dt => horde.forEach(z => {
+      const v = z.dead ? 0 : z.K.speed * 0.28;
+      if (z.dead) { if ((z.dead += dt) > 4.5) born(z); }
       else if ((z.r -= v * dt) < 2.7) z.r = 2.7;
-      z.phase += v * dt * 2.6 / k.size;
-      P.at(Math.sin(z.a) * z.r, Math.cos(z.a) * z.r, z.p);
-      const fall = Math.min(1, z.dead * 2.2), c = P.cam.focus;
-      turn.setFromAxisAngle(UP, Math.atan2(c.x - z.p.x, c.z - z.p.z)).multiply(lean.setFromAxisAngle(X, z.dead ? -fall * fall * 1.5 : 0.08 * Math.sin(z.phase)));
-      root.compose(z.p.setY(z.p.y - Math.max(0, z.dead - 2.5) * 0.4 * k.size + fall * 0.12 * k.size), turn, size.set(k.size * k.wide, k.size, k.size * k.wide));
-      body.setMatrixAt(n, root); eyes.setMatrixAt(n, z.dead ? NONE : root);
-      const swing = z.dead ? 0 : Math.sin(z.phase) * 0.35;
-      for (let j = 0; j < 2; j++) {
-        const side = j ? -1 : 1;
-        M.makeRotationX(z.dead ? -0.4 : -1.35 + side * swing * 0.25).setPosition(side * 0.29, 1.42, 0.08); arms.setMatrixAt(n * 2 + j, M.premultiply(root));
-        M.makeRotationX(side * swing).setPosition(side * 0.12, 0.9, -0.02); legs.setMatrixAt(n * 2 + j, M.premultiply(root));
-      }
-      col.setHex(k.skin); body.setColorAt(n, col); for (let j = 0; j < 2; j++) { arms.setColorAt(n * 2 + j, col); legs.setColorAt(n * 2 + j, col); }
-      eyes.setColorAt(n, col.setHex(k.eye));
+      z.phase += v * dt * (z.K.low ? 4 : 2.6) / z.K.size + dt * 0.6;
+      z.v = v; z.reach = z.r < 4.5 ? 1 : 0;
+      P.at(Math.sin(z.a) * z.r, Math.cos(z.a) * z.r, z.s.pos);
+      z.yaw = Math.atan2(P.cam.focus.x - z.p.x, P.cam.focus.z - z.p.z);
     });
     return {
       night: true,
       tick(dt) {
         t += dt;
         walk(dt);
-        for (const m of [body, arms, legs, eyes]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+        U.draw(horde, P.cam.focus, { night: 1, gore: fx.blood, dim: 0.6 });
         for (const m of squad) {
           if ((m.wait -= dt) <= 0) {
             if (!m.burst) { // the nearest one in front of this one
@@ -311,19 +298,19 @@ export function makeStages({ world, scene, fx, loop }) {
               m.z = best; m.burst = best ? m.s.gun.kind === 'shotgun' ? 1 : 3 + Math.floor(rnd() * 3) : 0;
               m.wait = 0.3;
             } else {
-              shoot(m.s, m.to.copy(m.z.p).setY(m.z.p.y + 1.2 * m.z.kind.size));
+              shoot(m.s, m.to.copy(m.z.p).setY(m.z.p.y + 1.2 * m.z.K.size));
               m.wait = 0.12;
               if (!--m.burst) { if (!m.z.dead) m.z.dead = 0.01; m.wait = 0.7 + rnd() * 1.8; }
             }
           }
-          if (m.z && !m.z.dead) aim(m.s, m.to.copy(m.z.p).setY(m.z.p.y + 1.2 * m.z.kind.size));
+          if (m.z && !m.z.dead) aim(m.s, m.to.copy(m.z.p).setY(m.z.p.y + 1.2 * m.z.K.size));
           m.s.update(dt, world);
         }
         flames.forEach((f, i) => { f.scale.set(1, 0.85 + 0.2 * Math.sin(t * (9 + i * 4)) + 0.12 * rnd(), 1); f.rotation.y = t * (2 + i); });
         halo.forEach(h => h.material.opacity = 0.06 + 0.02 * Math.sin(t * 11) + 0.012 * rnd());
         return P.cam;
       },
-      dispose: K.dispose,
+      dispose() { U.dispose(); K.dispose(); },
     };
   }
 
