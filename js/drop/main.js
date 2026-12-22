@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
 import { GUNS, makeGun } from './soldier.js';
-import { PARTS } from './guns.js';
+import { PARTS, fitted } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX } from './game.js';
@@ -215,7 +215,7 @@ function view(dt) {
     if (shake > 0.001) { camera.rotateX((Math.random() - 0.5) * shake * 0.02); camera.rotateY((Math.random() - 0.5) * shake * 0.02); shake *= Math.exp(-dt * (shake > 1 ? 4 : 12)); }
   }
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
-  camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
+  camera.near = air ? 0.5 : G?.me.s.scoped ? 0.7 : 0.05; // through a low scope your own arms would show camera.far = air ? 2600 : Q.view + 200;
   camera.updateProjectionMatrix();
   fogFar += ((air ? 1700 : Q.view) - fogFar) * Math.min(1, dt * 0.8);
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
@@ -418,7 +418,7 @@ function fillBag() {
   }).join('') + parts);
   show($('slots'), [0, 1].map(k => {
     const i = kept.findIndex(e => e.slot === k), g = me.guns[k], w = GUNS[g];
-    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]} · <b>${me.mag[g] ?? 0}/${w.mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${me.att[g]?.dual ? `<button data-dual="${k}" aria-pressed="${me.att[g].dual === 'both'}">${me.att[g].dual === 'both' ? 'Both hands' : 'One hand'}</button>` : ''}${Object.entries(me.att[g] ?? {}).filter(([where]) => where !== 'dual').map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]} · <b>${me.mag[g] ?? 0}/${fitted(g, me.att[g]).mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${me.att[g]?.dual ? `<button data-dual="${k}" aria-pressed="${me.att[g].dual === 'both'}">${me.att[g].dual === 'both' ? 'Both hands' : 'One hand'}</button>` : ''}${Object.entries(me.att[g] ?? {}).filter(([where]) => where !== 'dual').map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;
   }).join(''));
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
