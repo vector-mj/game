@@ -3,7 +3,7 @@
 import * as ST from './streets.js';
 import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
-import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
+import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS, DECK, SPAN } from './places.js';
 import { pickSites, onSite, buildSite } from './big.js';
 import { makeJail } from './jail.js';
 import * as A from './furnish.js';
@@ -380,7 +380,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     }
   }
 
-  for (const b of bridges) drawBridge(K, b);
+  for (const b of bridges) { drawBridge(K, b); ST.bridgeTrim(K, b, DECK, SPAN); }
   for (const b of bridges) { // a boat tied up in the river a little way from each bridge
     const [line, k] = rivers.flatMap(l => l.map((p, k) => [l, k])).reduce((a, c) => Math.hypot(c[0][c[1]][0] - b.x, c[0][c[1]][1] - b.z) < Math.hypot(a[0][a[1]][0] - b.x, a[0][a[1]][1] - b.z) ? c : a);
     const spot = [3, -3, 4, -4].map(n => line[k + n] && [line[k + n], line[k + n - 1]]).find(q => q && height(...q[0]) < -1.5);
@@ -434,9 +434,9 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   // lamps for the night: by each buy station, round the towns, and a bulb in some of the rooms (night.js lights them)
   const lamps = [], post1 = (x, z) => {
     const y = height(x, z);
+  ST.roadside(K, { towns, roads, height, road, clear: (x, z, sign) => height(x, z) > 1.5 && !onSite(sites, x, z, 10) && !inField(x, z, 40) && (sign || !town(x, z, 6)) && !bridges.some(b => Math.hypot(b.x - x, b.z - z) < SPAN + 8) });
     if (y < 0.3 || floor(x, z, y + 30) > y + 0.1 || road(x, z) < 4.5) return; // not in the sea, in a house or on a road
-    block(x - 0.06, y, z - 0.06, x + 0.06, y + 3.2, z + 0.06, 0x3c4038, true, S.metal);
-    block(x - 0.16, y + 3.2, z - 0.16, x + 0.16, y + 3.34, z + 0.16, 0x2c302a, false, S.metal);
+    ST.lampPost(K, x, y, z);
     lamps.push({ x, y: y + 3.12, z, floor: y + 0.3, r: 5 });
   };
   for (const t of stations) post1(t.x - 2, t.z + 1);
