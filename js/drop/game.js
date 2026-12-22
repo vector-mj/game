@@ -1,6 +1,6 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
-import { findLedge, ledgePos } from './moves.js';
+import { findLedge, ledgePos, clear, keepIn } from './moves.js';
 import { WEAR, conceal } from './wear.js';
 import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
@@ -653,7 +653,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (d > r || (by && v !== by && v.team === by.team)) continue; // your own side is safe, but not you
       dir.divideScalar(d || 1);
       if (face && dir.x * face.x + dir.z * face.z < 0.3) continue; // it only throws forward
-      if (d > 0.6 && world.ray(at, dir, d).t < d - 0.4) continue; // behind a wall
+      if (d > 0.6 && !clear(world, at, c)) continue; // behind a wall
       const k = 1 - d / r;
       v.armor = Math.max(0, v.armor - dmg * k); // blasts break plates
       if (v.state === 'ground') { v.p.vx += dir.x * 10 * k; v.p.vz += dir.z * 10 * k; v.p.vy = Math.max(v.p.vy, 6 * k); v.p.grounded = false; }
@@ -762,7 +762,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const e = eyeOf(v, new V()), dir = new V().subVectors(at, e), d = dir.length();
       if (d > far) continue;
       dir.divideScalar(d || 1);
-      if (d > 0.6 && world.ray(e, dir, d).t < d - 0.3) continue;
+      if (d > 0.6 && !clear(world, e, at)) continue;
       f(v, 1 - d / far, dir);
     }
   }
@@ -1206,7 +1206,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     ui.toast(top === me ? 'You are most wanted: everyone sees you on the map for 20 s' : `${top.name} is most wanted: on your map for 20 s`); fx.play('alarm', null, 0.3);
   }
 
-  const walled = (f, v) => { const from = new V(f.x, f.y + 0.6, f.z), d = chestOf(v, new V()).sub(from), len = d.length(); return len > 0.6 && world.ray(from, d.divideScalar(len), len).t < len - 0.4; };
+  const walled = (f, v) => { const from = new V(f.x, f.y + 0.6, f.z), at = chestOf(v, new V()); return from.distanceTo(at) > 0.6 && !clear(world, from, at); };
   function blastsTick(dt) { // bombs falling, blasts that wait, and fires burning
     for (let k = G.bombs.length - 1; k >= 0; k--) {
       const b = G.bombs[k], p = b.pos, h = ground(p.x, p.z);
@@ -1297,7 +1297,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- bots ----------
-  function los(e, t) { const c = chestOf(t, _g), dx = c.x - e.x, dy = c.y - e.y, dz = c.z - e.z, len = Math.hypot(dx, dy, dz); return world.ray(e, _h.set(dx / len, dy / len, dz / len), len).t >= len - 0.4 && !smoked(e, c); }
+  function los(e, t) { const c = chestOf(t, _g); return clear(world, e, c) && !smoked(e, c); }
   function nearestMate(a, state, range = 60) {
     let best = null, bd = range * range;
     for (const m of agents) if (m !== a && m.team === a.team && m.state === state && m.inJail === a.inJail) { const d2 = m.s.pos.distanceToSquared(a.s.pos); if (d2 < bd) { bd = d2; best = m; } }
