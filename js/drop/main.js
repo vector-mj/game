@@ -528,7 +528,7 @@ function closeBuy() { buying = false; $('buy').hidden = true; $('buymsg').textCo
 $('closebuy').onclick = closeBuy;
 function fit() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', fit); fit();
-const lobby = makeLobby({ renderer, scene, camera, world, sun, Q, start, weather: setWeather, fit });
+const lobby = makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, weather: setWeather, fit });
 const render = dt => { if (!lobby.draw(dt)) renderer.render(scene, camera); };
 
 // ---------- each frame ----------
@@ -555,7 +555,7 @@ function frame(dt) {
     for (let k = n; k < tags.length; k++) tags[k].hidden = true;
   }
   view(dt);
-  night.update(G, weather);
+  night.update(G ?? lobby.night, weather);
   drawArc();
   fx.update(dt);
   world.tick(dt);

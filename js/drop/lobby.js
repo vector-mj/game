@@ -1,13 +1,13 @@
-// The lobby: a squad on patrol on the island behind the menu, the mode list and the graphics settings.
+// The lobby: a scene from the chosen mode on the island behind the menu, the mode list and the graphics settings.
 // It only runs while there is no match: main.js calls view() from its menu branch, and leave() at the start.
 import * as THREE from '../../vendor/three.js';
-import { Soldier, LOOKS, SKINS } from './soldier.js';
+import { makeStages } from './stages.js';
 import { makeArmory } from './armory.js';
 
 export const MODE_LIST = [ // one line for each button; id is a key of MODES in game.js
+  { id: 'squad', name: 'Squad', text: 'Four together, 25 squads in all' },
   { id: 'solo', name: 'Solo', text: '100 players, each on their own' },
   { id: 'duo', name: 'Duo', text: 'You and a partner against 49 pairs' },
-  { id: 'squad', name: 'Squad', text: 'Four together, 25 squads in all' },
   { id: 'war', name: 'War', text: '50 blue against 50 red, first side to 100 kills' },
   { id: 'sniper', name: 'Sniper', text: 'Solo, and every gun is a sniper rifle' },
   { id: 'pan', name: 'Pans', text: 'No guns: swing and throw pans, rocks and bricks' },
@@ -35,13 +35,9 @@ export function findLoop(world) {
   return { x: world.spawn.x, z: world.spawn.z, r: 10, town: world.spawn };
 }
 
-// metres behind the leader, to the side, where each one watches, gun, camouflage
-const SQUAD = [[0, 0.3, 0, 'rifle', 'wood'], [2.3, -1.6, -0.85, 'lmg', 'sand'], [2.9, 1.6, 0.9, 'dmr', 'wood'], [5.2, -0.2, 1.1, 'smg', 'urban']];
-const PACE = 1.25;
-
 const GFX = { res: 1, shadows: true, fov: 70, light: 1.08, fps: true }, $ = id => document.getElementById(id);
 
-export function makeLobby({ renderer, scene, camera, world, sun, Q, start, weather, fit }) {
+export function makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, weather, fit }) {
   // ---------- graphics that change at once ----------
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('drop-gfx')) ?? {}; } catch { /* junk: the usual ones */ }
@@ -69,10 +65,12 @@ export function makeLobby({ renderer, scene, camera, world, sun, Q, start, weath
   drawRows(); apply();
 
   // ---------- the menu ----------
+  let stages = null, stage = null, on = false;
   let chosen = localStorage.getItem('drop-mode');
-  if (!MODE_LIST.some(m => m.id === chosen)) chosen = 'solo';
+  if (!MODE_LIST.some(m => m.id === chosen)) chosen = 'squad';
   const choose = id => {
     chosen = id; localStorage.setItem('drop-mode', id);
+    if (on) show();
     for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === id);
     $('modetext').textContent = MODE_LIST.find(m => m.id === id)?.text ?? '';
   };
@@ -92,62 +90,23 @@ export function makeLobby({ renderer, scene, camera, world, sun, Q, start, weath
   };
   for (const b of document.querySelectorAll('#menu .shut')) b.onclick = () => panel(null);
 
-  // ---------- the patrol ----------
-  let loop = null, squad = null, on = false, at = 0, speed = PACE, halt = false, left = 8, t = 0;
-  const V = THREE.Vector3, eye = new V(), to = new V(), dir = new V(), mid = new V();
-  const spot = (s, side, out) => { // s metres along the walk, side metres to the left
-    const a = s / loop.r, r = loop.r - side;
-    return out.set(loop.x + Math.sin(a) * r, 0, loop.z + Math.cos(a) * r);
-  };
-  const heading = s => s / loop.r + Math.PI / 2;
-  function enter() {
-    on = true; weather('clear');
-    loop ??= findLoop(world);
-    squad ??= SQUAD.map(([back, side, watch, gun, look], i) => {
-      const s = new Soldier({ ...LOOKS[look], skin: SKINS[i] });
-      s.setGun(gun);
-      s.setSuit?.([null, null, 'ghillie', 'veil'][i]); // the marksman and the last man, where the suits are in
-      if (i) s.setMask?.('ghost'); // all but the leader wear dark masks, where those are in
-      return { s, back, side, watch, look: watch, want: watch, pitch: 0, tilt: 0, next: i, ads: 0, kneel: false };
-    });
-    for (const m of squad) {
-      spot(at - m.back, m.side, m.s.pos); m.s.pos.y = world.floor(m.s.pos.x, m.s.pos.z, world.height(m.s.pos.x, m.s.pos.z) + 1.2);
-      m.s.placed = false; scene.add(m.s.obj);
-    }
+  // ---------- the scene behind the menu ----------
+  let t = 0;
+  const V = THREE.Vector3, to = new V(), dir = new V(), NIGHT = { dark: 0.72, me: {}, agents: [] };
+  function show() {
+    stage?.dispose();
+    stages ??= makeStages({ world, scene, fx, loop: findLoop(world) });
+    stage = stages(chosen);
   }
-  function walk(dt) {
+  function enter() { on = true; weather('clear'); show(); }
+  function frame(dt) {
     t += dt;
-    if ((left -= dt) <= 0) { // walk a while, then stop and check around
-      halt = !halt; left = halt ? 4 + Math.random() * 3 : 8 + Math.random() * 6;
-      squad.forEach((m, i) => { m.kneel = halt && (i === 1 || (i > 1 && Math.random() < 0.4)); m.next = Math.random() * 0.8; });
-    }
-    speed += ((halt ? 0 : PACE) - speed) * Math.min(1, dt * 2.5);
-    at += speed * dt;
-    for (const [i, m] of squad.entries()) {
-      const { s } = m, a = at - m.back, x = s.pos.x, z = s.pos.z;
-      if ((m.next -= dt) <= 0) { // a new place to look, inside this one's share of the circle
-        m.next = 1.2 + Math.random() * 2.2;
-        m.want = (i === 3 && halt ? 2.6 : m.watch) + (Math.random() - 0.5) * (halt ? 1.1 : 0.7);
-        m.tilt = Math.random() < 0.2 ? 0.22 : (Math.random() - 0.5) * 0.1; // now and then up at the roofs
-        m.sights = Math.random() < (halt ? 0.5 : 0.2);
-      }
-      const e = Math.min(1, dt * 3);
-      m.look += (m.want - m.look) * e; m.pitch += (m.tilt - m.pitch) * e; m.ads += ((m.sights ? 1 : 0) - m.ads) * Math.min(1, dt * 5);
-      spot(a, m.side, s.pos);
-      s.pos.y = world.floor(s.pos.x, s.pos.z, world.height(s.pos.x, s.pos.z) + 1.2);
-      if (s.placed) s.vel.set((s.pos.x - x) / dt, 0, (s.pos.z - z) / dt); // the feet go by how far the body really went
-      s.aimYaw = heading(a) + m.look; s.aimPitch = m.pitch; s.ads = m.ads;
-      s.crouch += ((m.kneel ? 1 : 0.18) - s.crouch) * Math.min(1, dt * 4);
-      s.update(dt, world);
-    }
-    // the camera backs away ahead of them, swinging slowly from one front corner to the other
-    const c = at - 2.4, h = heading(c), swing = 0.62 * Math.sin(t * 0.09), far = 7.2 + Math.sin(t * 0.13);
-    spot(c, 0, mid); mid.y = world.height(mid.x, mid.z) + 1.15;
-    to.set(mid.x + Math.sin(h + swing) * far, mid.y, mid.z + Math.cos(h + swing) * far);
-    to.y = Math.max(world.height(to.x, to.z) + 0.7, mid.y + 0.2 + 0.25 * Math.sin(t * 0.07));
-    const d = dir.subVectors(to, mid).length(), hit = world.ray(mid, dir.divideScalar(d), d);
-    camera.position.copy(mid).addScaledVector(dir, hit.what ? Math.max(2.5, hit.t - 0.3) : d);
-    camera.lookAt(eye.set(mid.x, mid.y + 0.1, mid.z));
+    const c = stage.tick(dt), az = c.from + c.sway * Math.sin(t * 0.11);
+    to.set(c.focus.x + Math.sin(az) * c.far, 0, c.focus.z + Math.cos(az) * c.far);
+    to.y = Math.max(world.height(to.x, to.z) + 0.7, c.focus.y + c.up);
+    const d = dir.subVectors(to, c.focus).length(), hit = world.ray(c.focus, dir.divideScalar(d), d);
+    camera.position.copy(c.focus).addScaledVector(dir, hit.what ? Math.max(2.5, hit.t - 0.3) : d);
+    camera.lookAt(to.set(c.focus.x, c.focus.y + 0.1, c.focus.z));
     // the menu covers the left: the picture moves over to what is left of the screen
     const W = innerWidth, H = innerHeight, side = $('side').offsetWidth;
     camera.setViewOffset(W, H, -side / 2, 0, W, H);
@@ -155,9 +114,10 @@ export function makeLobby({ renderer, scene, camera, world, sun, Q, start, weath
 
   return {
     get scale() { return gfx.fov / GFX.fov; },
+    get night() { return on && stage.night && !armory.shown ? NIGHT : null; }, // what night.js needs to darken the island
     view(dt) { // the field of view it wants
       if (!on) enter();
-      if (!armory.shown) walk(dt);
+      if (!armory.shown) frame(dt);
       return innerWidth / innerHeight > 1 ? 46 : 70;
     },
     draw(dt) { return armory.draw(dt); },
@@ -165,7 +125,7 @@ export function makeLobby({ renderer, scene, camera, world, sun, Q, start, weath
     leave() {
       if (!on) return;
       on = false; armory.shut(); panel(null);
-      for (const m of squad) scene.remove(m.s.obj);
+      stage.dispose(); stage = null;
       camera.clearViewOffset();
     },
   };
