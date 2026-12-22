@@ -796,6 +796,8 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     for (let f = 0; f < 150; f++) tick(false);
     const back = C.agents[14], front = C.agents[15]; put(back, s.z - 20); put(front, n.pos.z + 20); front.s.pos.x = back.s.pos.x = me.s.pos.x;
     assert(C.smokes.length === 1 && C.smokes[0].r > 5 && C.los(me, back) && !C.los(me, front), `smoke: ${C.smokes[0]?.r} back ${C.los(me, back)} front ${C.los(me, front)}`);
+    const R = C.rides[0], driver = C.agents[16]; put(driver, s.z); C.enter(driver, R); R.hp = 1e6; C.explode(driver.s.pos.clone(), { by: me, dmg: 900 });
+    assert(driver.state === 'dead' && !R.crew[0] && !driver.ride, `a dead driver lets go of the wheel: ${driver.state} ${!!R.crew[0]}`);
     C.dispose();
   }
   { // the airfield: hold the tower, board the gunship, fly, shoot, bomb, jump out; it can be shot down; fuel tanks blow up

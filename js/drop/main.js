@@ -444,7 +444,7 @@ function start(m) {
   lock();
 }
 function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
-function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.loop('plane', 0); fx.loop('wind', 0); document.exitPointerLock?.(); }
+function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
 for (const b of document.querySelectorAll('#modes button')) b.onclick = () => start(b.dataset.mode);
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
@@ -494,17 +494,20 @@ function frame(dt) {
     hud(dt);
     if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); }
     const st = G.me.state, P = G.plane;
-    const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150)) : 0;
-    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) : 0));
+    const far = (o, m) => Math.max(0, 1 - o.distanceTo(camera.position) / m); // nothing is heard beyond m metres
+    const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150) * far(S.pos, 450)) : 0;
+    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) * far(P.pos, 700) : 0));
     fx.loop('wind', st === 'fall' ? 0.55 : st === 'chute' ? 0.15 : 0);
     let car = 0, carRate = 1, rotor = 0;
     for (const R of G.rides) { // the loudest car engine and rotor near you
       if (R.dead) continue;
-      const k = G.me.ride === R ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
-      if (R.kind === 'car' && R.crew[0] && k > car) { car = k; carRate = 0.75 + Math.abs(R.speed) / 28; }
-      if (R.kind === 'heli') rotor = Math.max(rotor, k * 1.3 * R.spin);
+      const mine = G.me.ride === R, k = mine ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
+      const e = mine ? k : k * far(R.pos, 120) * (0.4 + 0.6 * Math.min(1, Math.abs(R.speed) / 10)); // idling is quiet
+      if (R.kind === 'car' && R.crew[0] && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind === 'heli') rotor = Math.max(rotor, (mine ? k : k * far(R.pos, 350)) * 1.3 * R.spin);
     }
     fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));
+    if (paused || G.over) fx.hush();
   }
 }
 let last = performance.now(), frames = 0, fpsAt = last;
