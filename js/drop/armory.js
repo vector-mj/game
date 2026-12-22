@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { GUNS, PARTS, fits, makeGun } from './guns.js';
 import { WARES, SUPPLY, ROCKET_DMG } from './game.js';
+import { makeBench, makeStand } from './bench.js';
 
 const CLASSES = { pistol: 'Pistols', smg: 'Submachine guns', rifle: 'Rifles', shotgun: 'Shotguns', lmg: 'Light machine guns', dmr: 'Marksman rifles', sniper: 'Sniper rifles', launcher: 'Launchers' };
 const OLD = new Set(['oldpistol', 'tubesmg', 'drumsmg', 'carbine', 'boltrifle', 'oldlmg']); // war-era designs; `old` on a gun wins
@@ -38,24 +39,34 @@ export function gunSheet(k) {
 
 export function makeArmory({ renderer, close }) {
   const $ = id => document.getElementById(id), box = $('armory'), stage = $('stage'), fingers = new Map();
-  let view = null, gun = null, kind = 'rifle', yaw, pitch, zoom, idle = true, apart = 0, size = 1;
+  let view = null, gun = null, stand = null, kind = 'rifle', yaw, pitch, zoom, idle = true, apart = 0, size = 1;
   const studio = () => {
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.02, 30), turn = new THREE.Group();
-    scene.background = new THREE.Color(0x56615a);
-    const key = new THREE.DirectionalLight(0xfff0d8, 5.5), rim = new THREE.DirectionalLight(0x9fc4ff, 4);
-    key.position.set(2, 3, 2); rim.position.set(-3, 1, -2);
-    scene.add(turn, key, rim, new THREE.HemisphereLight(0xeef4ff, 0x8a8270, 3.5));
-    return { scene, camera, turn };
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.02, 30), turn = new THREE.Group(), room = makeBench();
+    scene.background = new THREE.Color(0x1b201d);
+    const key = new THREE.DirectionalLight(0xfff0d8, 2.6), rim = new THREE.DirectionalLight(0x9fc4ff, 1.8);
+    key.position.set(-1, 2.2, 1.6); rim.position.set(2, 1, -0.6);
+    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.01;
+    Object.assign(key.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.5, far: 6 }).updateProjectionMatrix();
+    const fill = new THREE.DirectionalLight(0xe8eeff, 1.1); // from the front, so dark guns stand out
+    fill.position.set(0.4, 0.5, 2);
+    scene.add(turn, room, key, rim, fill, new THREE.HemisphereLight(0xdde8ff, 0x6a5a44, 1.3));
+    return { scene, camera, turn, room };
   };
-  const reset = () => { yaw = 0; pitch = 0.12; zoom = 1; idle = true; };
+  const reset = () => { yaw = 0; pitch = 0.26; zoom = 1; idle = true; };
   function pick(k) {
     kind = k; reset();
+    // the gun's shapes are shared with the match; its red dot and the stand are not
+    gun?.obj.traverse(m => m.geometry?.type === 'CircleGeometry' && m.geometry.dispose());
+    stand?.traverse(m => m.geometry?.dispose());
     view.turn.clear();
     gun = makeGun(k);
     const mid = new THREE.Box3().setFromObject(gun.obj), s = mid.getSize(new THREE.Vector3());
     gun.obj.position.sub(mid.getCenter(new THREE.Vector3()));
     size = Math.max(s.z, s.y * 1.8);
-    view.turn.add(gun.obj);
+    view.turn.rotation.set(0, 0, 0); view.turn.updateMatrixWorld(true); // the stand is measured with the gun square on
+    stand = makeStand(gun.obj, s.z, s.y);
+    view.turn.add(gun.obj, stand);
+    view.room.position.y = -s.y / 2 - 0.08; // the bench top
     const d = gunSheet(k);
     $('sheet').innerHTML = `<h3>${d.name}</h3><p class="kind">${d.cls}${d.old ? ' <i>War-era</i>' : ''}</p>`
       + d.rows.map(([n, v, f]) => `<div class="stat"><span>${n}</span><b>${v}</b>${f === null ? '' : `<u><s style="width:${Math.round(f * 100)}%"></s></u>`}</div>`).join('')
@@ -75,7 +86,7 @@ export function makeArmory({ renderer, close }) {
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
-    if (fingers.size === 1) { yaw += dx * 0.01; pitch = Math.min(1.4, Math.max(-1.4, pitch + dy * 0.01)); }
+    if (fingers.size === 1) { yaw += dx * 0.01; pitch = Math.min(1.25, Math.max(0.06, pitch + dy * 0.01)); }
     else if (fingers.size === 2) { const now = spread(); if (apart) zoomBy(now / apart); apart = now; }
   });
   for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { fingers.delete(e.pointerId); apart = 0; });

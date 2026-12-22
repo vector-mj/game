@@ -27,7 +27,7 @@ function merge(parts) { // [geometry, shade]: one mesh, darker clothes under the
   for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
   return g;
 }
-function shapes(rich) {
+export function shapes(rich) {
   const block = (w, h, d) => rich ? new THREE.CapsuleGeometry(w / 2, Math.max(0.01, h - w), 3, 8).scale(1, 1, d / w) : new THREE.BoxGeometry(w, h, d);
   const head = rich ? new THREE.SphereGeometry(0.15, 10, 8).scale(1, 1.15, 1) : new THREE.BoxGeometry(0.26, 0.31, 0.27);
   const body = merge([[block(0.44, 0.62, 0.26).rotateX(0.25).translate(0, 1.2, 0.02), 0.42], [block(0.34, 0.24, 0.22).translate(0, 0.93, -0.03), 0.25], [head.translate(0, 1.64, 0.13), 1]]);

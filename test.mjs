@@ -1518,6 +1518,7 @@ console.log('all ok');
   const { gunSheet } = await import('./js/drop/armory.js'), { findLoop, MODE_LIST } = await import('./js/drop/lobby.js');
   const { GUNS } = await import('./js/drop/guns.js'), { MODES } = await import('./js/drop/game.js');
   assert(MODE_LIST.every(m => MODES[m.id]), 'each menu button starts a mode there is');
+  assert.equal(MODE_LIST[0].id, 'squad', 'squad is first on the menu');
   for (const k in GUNS) {
     const d = gunSheet(k);
     assert(d.found !== 'Not found on the island' && d.rows.length >= 6, k + ' can be found and has numbers');
@@ -1525,6 +1526,8 @@ console.log('all ok');
   }
   const world = makeWorld(7, { rich: false }), L = findLoop(world);
   assert(L.r > 10, 'a real walk was found, not the last resort');
+  const { findClearing } = await import('./js/drop/stages.js'), C = findClearing(world);
+  assert(C.x !== world.spawn.x && world.height(C.x, C.z) > 1.5, 'dry open ground for the standing scenes');
   for (let a = 0; a < 6.28; a += 0.05) assert(world.height(L.x + Math.sin(a) * L.r, L.z + Math.cos(a) * L.r) > 1, 'the walk is dry');
 }
 
