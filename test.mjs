@@ -1146,3 +1146,12 @@ console.log('all ok');
   assert(L.r > 10, 'a real walk was found, not the last resort');
   for (let a = 0; a < 6.28; a += 0.05) assert(world.height(L.x + Math.sin(a) * L.r, L.z + Math.cos(a) * L.r) > 1, 'the walk is dry');
 }
+
+{ // Deadzone tracers: every streak is gone soon after the shot
+  const scene = new THREE.Scene(), fx = makeFx(scene), m = new THREE.Matrix4();
+  for (const len of [0.5, 4, 200]) fx.tracer(new THREE.Vector3(), new THREE.Vector3(0, 0, len));
+  const shown = () => { let n = 0; for (const o of scene.children) if (o.count === 96 && o.material.transparent) for (let i = 0; i < 96; i++) { o.getMatrixAt(i, m); if (m.determinant()) n++; } return n; };
+  fx.update(0.001); assert.equal(shown(), 3, 'seen as they fly');
+  for (let f = 0; f < 30; f++) fx.update(1 / 30);
+  assert.equal(shown(), 0, 'and then gone');
+}
