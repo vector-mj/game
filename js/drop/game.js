@@ -244,7 +244,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   };
   function giveGun(a, g, mag, rockets = 3, att) {
     if (g === 'launcher') a.rockets = Math.min(MAX.rockets, (a.rockets ?? 0) + rockets);
-    if (a.guns.includes(g)) { if (g !== 'launcher') a.ammo = Math.min(MAX.ammo, a.ammo + 30); return; }
+    if (a.guns.includes(g)) {
+      if (g !== 'launcher') a.ammo = Math.min(MAX.ammo, a.ammo + 30);
+      for (const part of Object.values(att ?? {})) a.parts[part] = (a.parts[part] ?? 0) + 1; // what was on the spare one
+      if (a === me) autoFit(a);
+      return;
+    }
     const slot = a.guns[1] ? a.slot : 1, old = a.guns[slot];
     if (old) addItem('gun', a.s.pos.x + 0.5, a.s.pos.y, a.s.pos.z, { gun: old, mag: a.mag[old], att: a.att[old] });
     a.guns[slot] = g; a.att[g] = { ...att }; a.mag[g] = mag ?? fitted(g, att).mag; a.slot = slot; a.s.reload = null; a.s.setGun(g); a.cool = 0.3;
