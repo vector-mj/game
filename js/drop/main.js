@@ -50,7 +50,7 @@ const canvas = renderer.domElement, locked = () => document.pointerLockElement =
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
-function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && G.stats(G.me).zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
+function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const zm = G && G.stats(G.me).zoom, z = zm && G.me.s.ads > 0.8 ? 1 / zm : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
 function press(code) { // a key, mouse button or wheel step goes down
   keys.add(code);
@@ -205,6 +205,8 @@ function view(dt) {
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
       }
       camera.lookAt(dir.copy(camera.position).add(cf));
+      const sway = mine ? (G.stats(w).sway ?? 0) * clamp((ads - 0.85) / 0.15, 0, 1) * (w.prone ? 0.35 : w.crouch ? 0.6 : 1) * 0.0025 : 0; // a fitted scope drifts; the shots go with it
+      if (sway) { const t = performance.now() / 1000; camera.rotateX(Math.sin(t * 1.7) * sway); camera.rotateY(Math.sin(t * 1.1) * sway); }
       w.s.fp = first || (mine && ads > 0.55); w.s.first = first; w.s.scoped = mine && !!zoom && ads > 0.85;
     }
     camera.getWorldDirection(pc.aimD);
@@ -341,7 +343,7 @@ function hud(dt) {
   const ads = w === me ? me.s.ads : 0, ground = w.state === 'ground';
   $('cross').hidden = !ground || ads > 0.5 || w.swim;
   if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
-  $('scope').hidden = !(g.zoom && ads > 0.85);
+  $('scope').hidden = !(g.zoom && ads > 0.85); if (g.zoom) $('scope').style.setProperty('--r', clamp(48 - g.zoom * 3, 22, 42) + 'vmin'); // the stronger the glass, the less you see round it
   $('gas').hidden = !w.outside;
   const act = me.s.act?.t ?? (me.s.reload !== null && st === 'ground' ? me.s.reload : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
   $('bar').hidden = act === null; if (act !== null) $('bar').firstChild.style.width = act * 100 + '%';
@@ -352,7 +354,7 @@ function hud(dt) {
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
   armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
-  show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
+  show($('gunname'), g.name + (w.att[gun]?.ammo ? ' · ' + PARTS[w.att[gun].ammo].name : '')); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }

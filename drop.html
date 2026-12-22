@@ -25,7 +25,7 @@ canvas { display: block; }
 #gas { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(60, 120, 255, .12) 30%, rgba(30, 70, 200, .46)); }
 #dirs { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 #dirs i { position: absolute; left: -40px; top: -125px; width: 80px; height: 26px; border-top: 5px solid rgba(255, 40, 30, .9); border-radius: 50% 50% 0 0; transform-origin: 40px 125px; opacity: 0; }
-#scope { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent 34vmin, #000 34.3vmin); }
+#scope { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent var(--r, 34vmin), #000 calc(var(--r, 34vmin) + .3vmin)); }
 #scope::before, #scope::after { content: ''; position: absolute; background: #000; }
 #scope::before { left: 50%; top: 16vh; bottom: 16vh; width: 2px; margin-left: -1px; }
 #scope::after { top: 50%; left: 30vw; right: 30vw; height: 2px; margin-top: -1px; }

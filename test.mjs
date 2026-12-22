@@ -792,6 +792,16 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(H4.surface(new THREE.Vector3(0, -0.5, 999)) === 'water');
     H4.dispose();
   }
+  { // piercing rounds get past armor, fire rounds go on burning, a drum slows you
+    const H5 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H5.me, foe = H5.agents[9];
+    Object.assign(me, { state: 'ground', guns: ['rifle', null], mag: { rifle: 30 }, att: {}, parts: { piercing: 1, drum: 1 }, slot: 0 }); me.s.setGun('rifle');
+    assert(H5.fit('piercing', 0) && H5.fit('drum', 0) && H5.stats(me).through && H5.stats(me).drag < 1);
+    me.s.pos.set(w.field.x, w.field.y, w.field.z); foe.s.pos.set(w.field.x + 30, w.field.y, w.field.z);
+    Object.assign(foe, { state: 'ground', hp: 100, armor: 100, burn: { left: 6, t: 0.5, by: me, kind: 'rifle' } });
+    foe.bot = null; for (let i = 0; i < 120; i++) H5.tick(1 / 30, pc);
+    assert(!foe.burn && foe.armor === 88 && foe.hp === 100, `burnt: ${foe.armor} ${foe.hp}`);
+    H5.dispose();
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
@@ -1058,12 +1068,16 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 { // Deadzone attachments: they fit what they should, change the numbers, and show on the gun
   const { GUNS, PARTS, fits, fitted, dress, makeGun } = await import('./js/drop/guns.js');
   assert(fits('silencer', 'rifle') && !fits('silencer', 'shotgun') && !fits('silencer', 'revolver') && !fits('extmag', 'lmg') && !fits('dot', 'rifle') && fits('dot', 'pistol'));
-  const g = fitted('rifle', { mag: 'extmag', grip: 'grip', muzzle: 'silencer', sight: 'scope' });
-  assert(g.mag === 45 && g.kick < GUNS.rifle.kick && g.quiet && g.zoom === 2.5 && fitted('rifle', {}) === GUNS.rifle && GUNS.rifle.mag === 30);
+  const g = fitted('rifle', { mag: 'extmag', grip: 'grip', muzzle: 'silencer', sight: 'x4' });
+  assert(g.mag === 45 && g.kick < GUNS.rifle.kick && g.quiet && g.zoom === 4 && g.aim < 1 && fitted('rifle', {}) === GUNS.rifle && GUNS.rifle.mag === 30);
+  const f = (slot, p) => fitted('rifle', { [slot]: p }), R = GUNS.rifle;
+  assert(f('muzzle', 'comp').side < R.side && f('muzzle', 'flashhider').dark && !f('muzzle', 'flashhider').quiet && f('mag', 'drum').mag === 60 && f('mag', 'drum').drag < 1 && f('grip', 'anglegrip').aim > 1 && f('grip', 'grip').kick < R.kick);
+  assert(f('ammo', 'subsonic').sub && f('ammo', 'subsonic').speed <= 320 && f('ammo', 'piercing').through === 0.5 && f('ammo', 'burning').burns && f('ammo', 'burning').dmg < R.dmg);
+  assert(f('sight', 'x2').aim > f('sight', 'x4').aim && f('sight', 'x4').aim < f('sight', 'holo').aim && fits('x8', 'sniper') && !fits('x8', 'smg'));
   for (const kind of Object.keys(GUNS)) for (const [p, { slot }] of Object.entries(PARTS)) if (fits(p, kind)) {
     const gun = makeGun(kind), was = gun.muzzle.z;
-    dress(gun, { [slot]: p }); assert(gun.extra || p === 'extmag', `${p} is not seen on the ${kind}`);
-    dress(gun, {}); assert(!gun.extra && gun.muzzle.z === was && gun.mag.scale.y === 1, `${p} comes off the ${kind}`);
+    dress(gun, { [slot]: p }); assert(gun.extra || p === 'extmag' || gun.drum, `${p} is not seen on the ${kind}`);
+    dress(gun, {}); assert(!gun.extra && !gun.drum && gun.muzzle.z === was && gun.mag.scale.y === 1, `${p} comes off the ${kind}`);
   }
 }
 
