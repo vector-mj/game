@@ -11,7 +11,7 @@ const V = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const eul = new THREE.Euler(), rot = (q, yaw, pitch = 0, roll = 0) => q.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ')); // pitch > 0 tips forward
-const spring = (s, to, k, c, dt) => { s.v += (k * (to - s.x) - c * s.v) * dt; s.x += s.v * dt; return s.x; };
+const spring = (s, to, k, c, dt) => { for (let n = Math.ceil(dt / 0.02), h = dt / n; n-- > 0;) { s.v += (k * (to - s.x) - c * s.v) * h; s.x += s.v * h; } return s.x; }; // in small steps: one long one blows up
 export const SPRINT_HEAD = 0.2; // how far a sprinter's head is out in front, for the hit boxes too
 export const PEEK = { hips: 0.06, chest: 0.16, head: 0.28 }; // how far out each gets in a full lean, for the hit boxes too
 export const ANKLE = 0.08, THIGH = 0.44, SHIN = 0.43, UPPER = 0.3, FORE = 0.28;
