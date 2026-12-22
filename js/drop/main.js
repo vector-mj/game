@@ -2,10 +2,12 @@
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
+import { makeWeather, pick as pickWeather } from './weather.js';
 import { GUNS, makeGun } from './soldier.js';
+import { PARTS } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
-import { makeGame, MODES, NADES } from './game.js';
+import { makeGame, MODES, NADES, MAX } from './game.js';
 import { SEATS } from './ship.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 loadLayout();
@@ -29,7 +31,10 @@ sky.scale.setScalar(Q.view + 100); sky.renderOrder = -1;
 const sun = new THREE.DirectionalLight(0xffe4bc, 3.3), sc = sun.shadow.camera;
 sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 sc.left = sc.bottom = -Q.range; sc.right = sc.top = Q.range; sc.near = 1; sc.far = 450;
-scene.add(sky, sun, sun.target, new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6));
+const hemi = new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6), weather = makeWeather(scene, low ? 400 : 1400);
+scene.add(sky, sun, sun.target, hemi);
+// ponytail: the hour of the day is one set of numbers here; change these three and the weather still lays over them
+function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun; hemi.intensity = 1.6 * weather.ambient; weather.haze(scene.fog.color.copy(HORIZON)); fogFar = Q.view * weather.range; chunksAt = 0; world.sight = weather.range; }
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
 const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene);
@@ -49,7 +54,7 @@ const canvas = renderer.domElement, locked = () => document.pointerLockElement =
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
-function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && GUNS[G.gunOf(G.me)].zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
+function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && G.stats(G.me).zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
 function press(code) { // a key, mouse button or wheel step goes down
   keys.add(code);
@@ -173,7 +178,7 @@ function view(dt) {
       const R = w.ride, heli = R.kind === 'heli';
       piv.copy(R.pos); piv.y += heli ? 2.4 : 1.7;
       camera.position.copy(piv).addScaledVector(cf, heli ? -13 : -7.5); camera.position.y += heli ? 2.5 : 1.4;
-      camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5);
+      camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5, 0.9); // nor under the sea
       camera.lookAt(dir.copy(piv).addScaledVector(cf, 6));
       fov = 70 + Math.min(14, Math.abs(R.speed) * 0.35); camY = null;
     } else if (st === 'fall' || st === 'chute') {
@@ -186,7 +191,7 @@ function view(dt) {
       orbit += dt * 0.4;
       camera.position.set(p.x + Math.sin(orbit) * 4, p.y + 2.6, p.z + Math.cos(orbit) * 4); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else {
-      const ads = mine ? w.s.ads : 0, zoom = GUNS[G.gunOf(w)].zoom, first = mine && pov === 'first';
+      const ads = mine ? w.s.ads : 0, zoom = G.stats(w).zoom, first = mine && pov === 'first';
       if (first) { // at the eyes, the steps' bounce smoothed
         const e = w.s.eye;
         camY = camY === null ? e.y : camY + (e.y - camY) * Math.min(1, dt * 18);
@@ -217,10 +222,11 @@ function view(dt) {
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
   camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
   camera.updateProjectionMatrix();
-  fogFar += ((air ? 1700 : Q.view) - fogFar) * Math.min(1, dt * 0.8);
+  fogFar += ((air ? 1700 * Math.min(1, weather.range * 1.4) : Q.view * weather.range) - fogFar) * Math.min(1, dt * 0.8);
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
   if ((chunksAt -= dt) <= 0) { chunksAt = 0.4; world.show(camera.position.x, camera.position.z, Math.max(fogFar, Q.view), camera.position.y); }
   sky.position.copy(camera.position);
+  weather.tick(dt, camera.position, world);
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);
   fx.ears.copy(camera.position); fx.right.set(-Math.cos(yaw), 0, Math.sin(yaw));
@@ -269,9 +275,10 @@ function drawMap() {
   mg.fillStyle = '#2b4a58'; mg.fillRect(0, 0, W, W);
   mg.drawImage(mapImg, toMap(cx - span / 2), toMap(cz - span / 2), span / SIZE * MAPN, span / SIZE * MAPN, 0, 0, W, W);
   const f = devicePixelRatio;
-  if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); }
+  if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(t.name ?? NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); }
   for (const s of world.stations) { mg.fillStyle = '#5fd38a'; mg.fillRect(X(s.x) - 3 * f, Z(s.z) - 3 * f, 6 * f, 6 * f); }
   const S = G.ship, Fd = world.field;
+  if (world.harbour && bigMap) mg.fillText('Harbour', X(world.harbour.x), Z(world.harbour.z) - 6 * f);
   if (Fd && bigMap) mg.fillStyle = '#fff', mg.fillText('Airfield', X(Fd.x), Z(Fd.z) - 64 * k - 4 * f);
   if (S && S.wait <= 0 && S.landed && !S.crew.some(Boolean)) { // the tower, on every map, while the gunship can be taken
     const tx = X(Fd.tower.x), tz = Z(Fd.tower.z), r = 6 * f; mg.fillStyle = S.taking && Math.floor(G.t * 4) % 2 ? '#ff4b3a' : '#ffd84a';
@@ -334,7 +341,7 @@ const ui = {
   },
 };
 function hud(dt) {
-  const me = G.me, w = G.watch(), gun = G.gunOf(w), g = GUNS[gun], st = me.state;
+  const me = G.me, w = G.watch(), gun = G.gunOf(w), g = G.stats(w), st = me.state;
   hurtA = Math.max(0, hurtA - dt * 0.8); $('hurt').style.opacity = hurtA;
   for (const el of dirs) { el._t = Math.max(0, (el._t ?? 0) - dt); el.style.opacity = Math.min(1, el._t); if (el._t) el.style.transform = `rotate(${-wrap(el._ang - yaw)}rad)`; }
   if ((markT -= dt) <= 0) $('marker').classList.remove('on');
@@ -400,16 +407,27 @@ function showBag(on) {
   looting = on; $('bagbox').hidden = !on;
   if (on) { fillBag(); document.exitPointerLock?.(); } else lock();
 }
+// backpack: every thing is a card with its picture; the colour says what it is, or how good a gun is
+const tier = g => { const r = GUNS[g].rank; return g === 'launcher' || r >= 4.7 ? 5 : r >= 4.2 ? 4 : r >= 3.5 ? 3 : r >= 2 ? 2 : 1; };
+const CLASS = { pistol: 'Sidearm', smg: 'Submachine gun', shotgun: 'Shotgun', rifle: 'Rifle', dmr: 'Marksman rifle', lmg: 'Machine gun', sniper: 'Sniper rifle', launcher: 'Launcher' };
+const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['cash', 'Cash']];
+const stat = (name, v) => `<i>${name}<u><s style="width:${Math.round(clamp(v, 0.06, 1) * 100)}%"></s></u></i>`;
 function fillBag() {
   near = G.nearby(); kept = G.carried();
-  const me = G.me, icon = e => e.kind === 'gun' ? `<img alt="" src="${gunIcon(e.v)}">` : itemIcon(e.kind, e.v);
-  const row = (e, i) => `<button class="row" data-take="${i}">${icon(e)}<span>${e.name.replace('Box: ', '')}</span></button>`;
-  const loose = near.map((e, i) => e.box ? '' : row(e, i)).join(''), boxed = near.map((e, i) => e.box ? row(e, i) : '').join('');
-  show($('nearby'), loose + (boxed ? `<h4>In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
-  show($('carried'), kept.map((e, i) => e.kind === 'gun' ? '' : `<button class="tile" data-drop="${i}">${icon(e)}<b>${e.kind === 'cash' ? '$' + e.n : e.n}</b><span>${e.kind === 'nade' ? NADES[e.v].name : { ammo: 'Ammo', plate: 'Plates', med: 'Med kits', cash: 'Cash' }[e.kind]}</span>${e.max ? `<i><u style="width:${Math.min(1, e.n / e.max) * 100}%"></u></i>` : ''}</button>`).join('') || '<p class="none">Empty</p>');
+  const me = G.me, gun = (g, att) => `<img class="gun" alt="" src="${gunIcon(g, att)}">`, icon = e => itemIcon(e.kind, e.v);
+  const card = (e, i) => e.kind === 'gun' ? `<button class="card wide t${tier(e.v)}" data-take="${i}">${gun(e.v, e.att)}<span>${e.name}</span><small>${CLASS[GUNS[e.v].cls]}</small></button>`
+    : `<button class="card k-${e.kind}" data-take="${i}">${itemIcon(e.kind, e.v)}<span>${e.name.replace('Box: ', '')}</span></button>`;
+  const loose = near.map((e, i) => e.box ? '' : card(e, i)).join(''), boxed = near.map((e, i) => e.box ? card(e, i) : '').join('');
+  show($('nearby'), loose + (boxed ? `<h4>${itemIcon('crate')}In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
+  const parts = kept.map((e, i) => e.kind !== 'att' ? '' : `<div class="part">${icon(e)}<span>${e.name}${e.n > 1 ? ' ×' + e.n : ''}<br><small>${PARTS[e.v].does}</small></span>${[0, 1].map(k => `<button data-fit="${e.v}:${k}"${e.fit[k] ? '' : ' disabled'} aria-label="Fit to gun ${k + 1}">Gun ${k + 1}</button>`).join('')}<button data-drop="${i}" aria-label="Drop">✕</button></div>`).join('');
+  show($('carried'), POCKETS.map(([kind, label, nk]) => {
+    const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (nk ? MAX.nades : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
+    const inside = `${itemIcon(kind, nk)}<b>${kind === 'cash' ? '$' + n : max ? `${n}<small>/${max}</small>` : n}</b><span>${label}</span>${max ? `<em><u style="width:${Math.min(1, n / max) * 100}%"></u></em>` : ''}`;
+    return e ? `<button class="card k-${kind}" data-drop="${i}">${inside}</button>` : `<div class="card k-${kind} empty">${inside}</div>`;
+  }).join('') + parts);
   show($('slots'), [0, 1].map(k => {
-    const i = kept.findIndex(e => e.slot === k), g = me.guns[k];
-    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em>${icon(kept[i])}<span>${kept[i].name}</span><small>${me.mag[g] ?? 0} in the gun</small></button>`;
+    const i = kept.findIndex(e => e.slot === k), g = me.guns[k], w = GUNS[g];
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]} · <b>${me.mag[g] ?? 0}/${w.mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${Object.entries(me.att[g] ?? {}).map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;
   }).join(''));
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
@@ -420,6 +438,8 @@ $('bagbox').onclick = e => {
   if (b.id === 'autoloot') { autoLoot = !autoLoot; G.auto = autoLoot; localStorage.setItem('drop-auto', autoLoot ? 'on' : 'off'); }
   else if (b.dataset.take) { if (near[b.dataset.take]?.take() === false) ui.toast('You carry all you can'); }
   else if (b.dataset.drop) kept[b.dataset.drop]?.drop();
+  else if (b.dataset.fit) { const [p, k] = b.dataset.fit.split(':'); G.fit(p, +k); }
+  else if (b.dataset.off) { const [k, where] = b.dataset.off.split(':'); G.unfit(+k, where); }
   fillBag();
 };
 
@@ -441,7 +461,9 @@ function start(m) {
   for (const id of ['menu', 'end', 'pausemenu', 'buy']) $(id).hidden = true;
   $('hud').hidden = false; $('feed').innerHTML = '';
   fx.start();
+  setWeather(pickWeather());
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
+  if (weather.kind !== 'clear') ui.toast({ cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' }[weather.kind]);
   G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
   paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
@@ -449,7 +471,7 @@ function start(m) {
   lock();
 }
 function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
-function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.loop('plane', 0); fx.loop('wind', 0); document.exitPointerLock?.(); }
+function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
 for (const b of document.querySelectorAll('#modes button')) b.onclick = () => start(b.dataset.mode);
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
@@ -499,17 +521,20 @@ function frame(dt) {
     hud(dt);
     if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); }
     const st = G.me.state, P = G.plane;
-    const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150)) : 0;
-    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) : 0));
+    const far = (o, m) => Math.max(0, 1 - o.distanceTo(camera.position) / m); // nothing is heard beyond m metres
+    const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150) * far(S.pos, 450)) : 0;
+    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) * far(P.pos, 700) : 0));
     fx.loop('wind', st === 'fall' ? 0.55 : st === 'chute' ? 0.15 : 0);
     let car = 0, carRate = 1, rotor = 0;
     for (const R of G.rides) { // the loudest car engine and rotor near you
       if (R.dead) continue;
-      const k = G.me.ride === R ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
-      if (R.kind === 'car' && R.crew[0] && k > car) { car = k; carRate = 0.75 + Math.abs(R.speed) / 28; }
-      if (R.kind === 'heli') rotor = Math.max(rotor, k * 1.3 * R.spin);
+      const mine = G.me.ride === R, k = mine ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
+      const e = mine ? k : k * far(R.pos, 120) * (0.4 + 0.6 * Math.min(1, Math.abs(R.speed) / 10)); // idling is quiet
+      if (R.kind !== 'heli' && R.crew[0] && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind === 'heli') rotor = Math.max(rotor, (mine ? k : k * far(R.pos, 350)) * 1.3 * R.spin);
     }
     fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));
+    if (paused || G.over) fx.hush();
   }
 }
 let last = performance.now(), frames = 0, fpsAt = last;
@@ -523,6 +548,6 @@ renderer.setAnimationLoop(now => {
   if (now - fpsAt > 1000) { $('fps').textContent = Math.round(frames * 1000 / (now - fpsAt)) + ' fps'; frames = 0; fpsAt = now; }
 });
 window.drop = { // for tests
-  world, camera, renderer, scene, fx, pc, start, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
+  world, camera, renderer, scene, fx, pc, start, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
   run(n, input = {}) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { Object.assign(edge, input.edge ?? {}); fireHeld = !!input.fire; aimHeld = !!input.aim; for (const k of input.keys ?? []) keys.add(k); frame(1 / 60); } keys.clear(); fireHeld = aimHeld = false; renderer.render(scene, camera); },
 };

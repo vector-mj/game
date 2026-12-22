@@ -1,6 +1,7 @@
-// Cars and helicopters: their shapes, seats and how they move. The game puts people in the seats, and hurts them.
+// Cars, helicopters and boats: their shapes, seats and how they move. The game puts people in the seats, and hurts them.
 // Each faces +z, its left is +x, and y = 0 is where it stands on the ground.
 import * as THREE from '../../vendor/three.js';
+import { time } from './look.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -18,6 +19,13 @@ export const KINDS = {
     hands: [0.42, 1.2, 1.5], // the stick
     hull: [[0, 0.65, 0.6, 0.85], [0, 0.65, -0.6, 0.85], [0, 1.1, 1.75, 0.7], [0, 1.3, -2.8, 0.55], [0, 1.4, -4.4, 0.45], [0, 1.6, -5.8, 0.5]],
     rings: [[0, 0.2, 1.9], [0, -3.4, 0.7]],
+  },
+  boat: {
+    name: 'boat', hp: 600, seats: ['Skipper', 'Front seat', 'Left side', 'Right side'],
+    seatAt: [[0.4, 0.95, -0.9], [-0.4, 0.95, 0.7], [0.5, 0.95, -0.05], [-0.5, 0.95, -0.05]], seatYaw: [0, 0, Math.PI / 2, -Math.PI / 2],
+    hands: [0.4, 1.2, -0.3],
+    hull: [[0, 0.4, -1.3, 0.75], [0, 0.4, 0, 0.8], [0, 0.4, 1.3, 0.65]],
+    rings: [[0, 1.4, 1], [0, -1.3, 1.1]],
   },
 };
 
@@ -97,8 +105,24 @@ function makeHeli(paint) { // a light helicopter with open doors
   return g;
 }
 
+function makeBoat(paint) { // an open launch with a pointed bow and a motor at the back
+  const g = new THREE.Group(), add = builder(g), dark = 0x26292c, wood = 0x8a6a48;
+  add(box(1.9, 0.16, 3.4), dark, 0, 0.22, -0.3); // the bottom
+  for (const x of [0.98, -0.98]) add(box(0.14, 0.55, 3.5), paint, x, 0.5, -0.3);
+  add(box(2.1, 0.55, 0.14), paint, 0, 0.5, -2.02);
+  for (const x of [0.51, -0.51]) add(box(0.14, 0.55, 1.75), paint, x, 0.5, 2.14, 0, x > 0 ? -0.58 : 0.58, 0); // the bow
+  add(box(1.0, 0.16, 1.0), dark, 0, 0.22, 1.85);
+  for (const x of [0.98, -0.98]) add(box(0.2, 0.07, 3.5), wood, x, 0.8, -0.3);
+  for (const [x, , z] of KINDS.boat.seatAt) add(box(0.5, 0.45, 0.45), 0x3b3a34, x, 0.52, z - (x * z ? 0 : 0.1)); // benches
+  add(box(0.5, 0.75, 0.3), 0x4a4f55, 0.4, 0.65, -0.3); // the helm
+  add(box(0.45, 0.6, 0.45), dark, 0, 0.85, -2.3); add(box(0.12, 0.8, 0.12), dark, 0, 0.3, -2.3); // the motor
+  add.done();
+  g.userData = {};
+  return g;
+}
+
 export function makeRide(kind, x, y, z, yaw, k = 0) {
-  const T = KINDS[kind], mesh = kind === 'car' ? makeCar(PAINT[k % PAINT.length]) : makeHeli([0x55604a, 0x4c5358, 0x7a6b52][k % 3]);
+  const T = KINDS[kind], mesh = kind === 'car' ? makeCar(PAINT[k % PAINT.length]) : kind === 'boat' ? makeBoat([0x8a3f2a, 0x2f4f5c, 0xd8d2c0][k % 3]) : makeHeli([0x55604a, 0x4c5358, 0x7a6b52][k % 3]);
   mesh.traverse(m => { if (m.isMesh) m.userData.paint = m.material; });
   const R = { kind, T, mesh, home: { x, y, z, yaw }, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw, speed: 0, steer: 0, vy: 0, hp: T.hp, crew: [null, null, null, null], dead: 0, wait: 0, landed: true, spin: 0, smoke: 0, pitch: 0, roll: 0, hull: T.hull.map(() => new THREE.Vector3()) };
   reset(R);
@@ -143,6 +167,7 @@ export function drive(R, dt, c, world) {
   let bump = 0;
   for (const [x, z, r] of R.T.rings) { // walls and trees push it back
     _a.set(p.x + Math.sin(R.yaw) * z + Math.cos(R.yaw) * x, p.y + 0.3, p.z + Math.cos(R.yaw) * z - Math.sin(R.yaw) * x); _b.copy(_a);
+    if (Math.abs(R.speed) > 5) world.ram(_a, r + 0.2);
     world.push(_b, r, 1.2);
     const dx = _b.x - _a.x, dz = _b.z - _a.z;
     if (dx || dz) { p.x += dx; p.z += dz; bump = Math.max(bump, Math.abs(R.speed)); }
@@ -162,6 +187,31 @@ export function drive(R, dt, c, world) {
   R.mesh.userData.steer.rotation.y = -R.steer * 3;
   place(R);
   return Math.max(bump > 7 ? bump : 0, fall);
+}
+
+// A boat rides the waves the water draws. It turns when it moves, and stops against the shore and the jetties.
+const wave = (x, z) => Math.sin(x * 0.045 + time.value * 0.9) * 0.3 + Math.cos(z * 0.06 + time.value * 1.2) * 0.22;
+export function sail(R, dt, c, world) {
+  const p = R.pos, gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, top = c?.run ? 22 : 17;
+  const to = gas > 0 ? top * gas : 5 * gas;
+  R.speed += clamp(to - R.speed, -dt * (c?.up ? 14 : gas ? 7 : 3), dt * 7);
+  R.yaw -= turn * clamp(R.speed / 7, -1, 1) * 1.1 * dt;
+  const ox = p.x, oz = p.z;
+  p.x += Math.sin(R.yaw) * R.speed * dt; p.z += Math.cos(R.yaw) * R.speed * dt; p.y = 0;
+  let bump = 0;
+  for (const [x, z, r] of R.T.rings) {
+    _a.set(p.x + Math.sin(R.yaw) * z + Math.cos(R.yaw) * x, 0.3, p.z + Math.cos(R.yaw) * z - Math.sin(R.yaw) * x); _b.copy(_a);
+    world.push(_b, r, 1.2);
+    const dx = _b.x - _a.x, dz = _b.z - _a.z;
+    if (dx || dz) { p.x += dx; p.z += dz; bump = Math.max(bump, Math.abs(R.speed)); }
+    if (world.height(_a.x, _a.z) > -0.7) { p.x = ox; p.z = oz; bump = Math.max(bump, Math.abs(R.speed)); } // aground
+  }
+  if (bump) R.speed *= -0.2;
+  p.y = wave(p.x, p.z) + 0.04;
+  R.pitch = -Math.min(0.09, Math.max(0, R.speed) * 0.006); R.roll += (turn * R.speed * 0.008 - R.roll) * Math.min(1, dt * 4);
+  R.vel.set(Math.sin(R.yaw) * R.speed, 0, Math.cos(R.yaw) * R.speed);
+  place(R);
+  return bump > 9 ? bump : 0;
 }
 
 // The helicopter flies where the pilot looks: forward, back and to the sides, up with jump, down with crouch.
