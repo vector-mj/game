@@ -65,7 +65,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
   }
   const me = G.me = agents[0];
-  const gear = makeGear({ G, me, ui, fx, world, scene, agents, explode });
+  const gear = makeGear({ G, M, me, ui, fx, world, scene, agents, explode });
   me.name = 'You'; me.bot = null;
   for (const a of agents) a.s.mark.visible = a.team === me.team && a !== me;
 
@@ -84,6 +84,13 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.yaw = Math.atan2(G.front.x - a.s.pos.x, G.front.z - a.s.pos.z);
     if (a.bot) { a.bot.target = null; a.bot.goal.set(G.front.x + (rnd() - 0.5) * 120, 0, G.front.z + (rnd() - 0.5) * 120); }
     else ui.face(a.yaw);
+  }
+  function comeBack(a, o) { // at your side's beacon instead of the jail or the town
+    if (M.br) { reset(a); arm(a, ['pistol', null]); Object.assign(a, { state: 'ground', ammo: 60, inJail: false }); } else respawn(a);
+    place(a, o.pos.x, o.pos.z, o.pos.y);
+    if (a.bot) a.bot.target = null;
+    gear.used(o);
+    if (a === me) ui.banner('Back at your beacon', 3);
   }
   function redeploy(a) { // back from the jail: a parachute drop over the zone, with a pistol
     const z = G.zone ?? { x: 0, z: 0, r: 600 };
@@ -1046,6 +1053,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- the jail: one duel for a second chance ----------
   function afterDeath(a) {
+    const o = gear.beaconFor(a);
+    if (o) return comeBack(a, o);
     if (!M.br) return respawn(a);
     if (!a.jailed && G.jailOpen) { a.jailed = true; if (a === me) startDuel(); else { a.state = 'jail'; a.timer = 25 + rnd() * 20; } }
     else a.state = 'out';
@@ -1448,7 +1457,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (G.over) return;
     if (M.br) {
       const live = new Set();
-      for (const a of agents) if (ALIVE.has(a.state) || a.state === 'plane' || a.state === 'jail' || a.inJail || (a.state === 'dead' && !a.jailed && G.jailOpen)) live.add(a.team);
+      for (const a of agents) if (ALIVE.has(a.state) || a.state === 'plane' || a.state === 'jail' || a.inJail || (a.state === 'dead' && (gear.beaconFor(a) || (!a.jailed && G.jailOpen)))) live.add(a.team);
       G.teamsLeft = live.size;
       if (!live.has(me.team)) G.over = { win: false, place: live.size + 1, teams };
       else if (live.size === 1) G.over = { win: true, place: 1, teams };

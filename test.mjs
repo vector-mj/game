@@ -774,6 +774,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(went > 2 && T.placed.length === 1 && foe.hp === 100, `a bot keeps off a claymore it sees: walked ${went.toFixed(1)} m, ${foe.hp} hp`);
     T.explode(m.pos.clone(), { by: foe }); assert(!T.placed.length, 'a blast breaks it');
   }
+  { // the beacon: you come back to it, twice at most, and an enemy can break it
+    const set = () => { clear(); stand(me); me.gear.beacon = 1; me.gk = 'beacon'; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed.at(-1); };
+    const die = () => { stand(foe, 0, 300); stand(me, 30, 0); T.explode(me.s.pos.clone(), { by: me, dmg: 900 }); assert.equal(me.state, 'dead'); tick(120); };
+    let o = set(); assert(o?.kind === 'beacon' && o.uses === 2, 'a beacon stands');
+    T.judgeT = 0; die(); assert(me.state === 'ground' && me.s.pos.distanceTo(o.pos) < 1 && !T.over, `back at the beacon: ${me.state}`);
+    T.judgeT = 1e9; die(); assert(me.state === 'ground' && !T.placed.length, 'the second time uses it up');
+    o = set(); stand(me, 40, 0); stand(foe, o.pos.x - t0.x, o.pos.z - t0.z); foe.bot.goal.copy(o.pos); foe.bot.think = 99; tick(60); assert(!T.placed.length, 'an enemy breaks it');
+  }
   T.dispose();
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on

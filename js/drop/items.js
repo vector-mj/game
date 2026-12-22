@@ -117,6 +117,14 @@ const MAKE = {
     for (const x of [-0.18, 0.18]) put(g, tube(0.04, 0.08, 10), DARK, x, 0.67, -0.01);
     put(g, block(0.16, 0.1, 0.22, 0.03), DARK, 0.56, 0.05, 0.2);
   },
+  beacon(g) { // a squat case on three feet, a mast and an amber lamp
+    put(g, tube(0.3, 0.2, 8, 0.24), OLIVE, 0, 0.14, 0);
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; put(g, box(0.36, 0.05, 0.08), DARK, Math.cos(a) * 0.34, 0.04, -Math.sin(a) * 0.34, 0, a); }
+    put(g, tube(0.035, 0.66, 10), STEEL, 0, 0.56, 0);
+    for (const y of [0.56, 0.72]) put(g, ring(0.13, 0.014), STEEL, 0, y, 0, Math.PI / 2);
+    put(g, new THREE.SphereGeometry(0.085, 16, 10), mat(0xf0b43c, 0.3, 0, { emissive: 0xb06a10 }), 0, 0.92, 0);
+    put(g, box(0.18, 0.08, 0.02), STEEL, 0, 0.16, 0.265);
+  },
   cash(g) { // three banded bundles of notes
     const note = paint(256, 128, x => { x.fillStyle = '#8fb884'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#2f5a38'; x.lineWidth = 7; x.strokeRect(9, 9, 238, 110); x.lineWidth = 3; x.beginPath(); x.ellipse(128, 64, 40, 44, 0, 0, 7); x.stroke(); x.fillStyle = '#2f5a38'; x.font = 'bold 44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 66); x.font = 'bold 24px serif'; for (const [px, py] of [[38, 32], [218, 32], [38, 98], [218, 98]]) x.fillText('50', px, py); });
     const edge = paint(64, 64, x => { x.fillStyle = '#c4d3ac'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#6f8a5c'; for (let y = 2; y < 64; y += 6) x.fillRect(0, y, 64, 2); });

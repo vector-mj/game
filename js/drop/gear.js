@@ -5,13 +5,14 @@ import { makeItem } from './items.js';
 export const GEAR = { // time: seconds your hands are busy; loot: how often it is found
   repair: { name: 'Repair kit', price: 900, max: 2, time: 3, loot: 3, col: 0x3f6d8f },
   mine: { name: 'Claymore', price: 700, max: 2, time: 1.2, loot: 3, col: 0x56603a, size: 0.5, down: true },
+  beacon: { name: 'Respawn beacon', price: 4000, max: 1, time: 2.5, loot: 1, col: 0xc9a24a, size: 0.7, down: true, uses: 2 },
 };
 export const noGear = () => Object.fromEntries(Object.keys(GEAR).map(k => [k, 0]));
 const KINDS = Object.keys(GEAR), LOOTS = KINDS.flatMap(k => Array(GEAR[k].loot).fill(k));
 export const lootGear = () => LOOTS[Math.floor(Math.random() * LOOTS.length)];
 export const nextGear = a => { const i = KINDS.indexOf(a.gk); for (let j = 1; j <= KINDS.length; j++) { const k = KINDS[(i + j) % KINDS.length]; if (a.gear[k] > 0) return k; } return a.gk; };
 
-export function makeGear({ G, me, ui, fx, world, scene, agents, explode }) {
+export function makeGear({ G, M, me, ui, fx, world, scene, agents, explode }) {
   const placed = G.placed = [], proto = {}, V = THREE.Vector3;
   const ahead = o => ({ x: Math.sin(o.yaw), z: Math.cos(o.yaw) });
   const seesTo = (o, p, h) => { const from = new V(o.pos.x, o.pos.y + 0.3, o.pos.z), d = new V(p.x, p.y + h, p.z).sub(from), len = d.length(); return len < 0.5 || world.ray(from, d.divideScalar(len), len).t > len - 0.4; };
@@ -21,11 +22,11 @@ export function makeGear({ G, me, ui, fx, world, scene, agents, explode }) {
     world.push(at, 0.2, 0.5);
     at.y = world.floor(at.x, at.z, p.y + 0.5);
     if (a.state !== 'ground' || a.swim || at.y < -0.5) return false;
-    const mine = placed.filter(o => o.kind === k && o.by === a);
+    const mine = placed.filter(o => o.kind === k && (o.by === a || (k === 'beacon' && M.br && o.by.team === a.team))); // one beacon to a squad
     if (mine.length >= GEAR[k].max) remove(mine[0]); // the oldest one goes
     const mesh = (proto[k] ??= makeItem(k)).clone();
     mesh.scale.setScalar(GEAR[k].size); mesh.position.copy(at); mesh.rotation.y = a.yaw; scene.add(mesh);
-    placed.push({ kind: k, by: a, pos: mesh.position, yaw: a.yaw, mesh, t: 0, seen: new Map() });
+    placed.push({ kind: k, by: a, pos: mesh.position, yaw: a.yaw, mesh, t: 0, seen: new Map(), uses: GEAR[k].uses, hit: 0 });
     fx.play('pickup', at, 0.6, { far: 6 });
     return true;
   }
@@ -34,6 +35,10 @@ export function makeGear({ G, me, ui, fx, world, scene, agents, explode }) {
       const o = placed[i];
       if (!o) continue;
       o.t += dt;
+      if (o.kind === 'beacon') { // an enemy who stands by it breaks it
+        o.hit = agents.some(v => v.state === 'ground' && v.team !== o.by.team && v.s.pos.distanceToSquared(o.pos) < 2.3) ? o.hit + dt : 0;
+        if (o.hit > 1.5) { if (o.by.team === me.team) ui.toast(GEAR[o.kind].name + ' destroyed'); fx.play('clink', o.pos, 1, { far: 20 }); remove(o); continue; }
+      }
       if (o.kind === 'mine' && o.t > 1.5) { // armed: the first enemy to walk in front of it sets it off
         const f = ahead(o);
         for (const v of agents) {
@@ -64,6 +69,8 @@ export function makeGear({ G, me, ui, fx, world, scene, agents, explode }) {
       move.x = ux * 0.7 - uz * side; move.z = uz * 0.7 + ux * side;
     }
   }
+  const beaconFor = a => placed.find(o => o.kind === 'beacon' && (M.br ? o.by.team === a.team : o.by === a) && (!G.zone || Math.hypot(o.pos.x - G.zone.x, o.pos.z - G.zone.z) < G.zone.r)); // no use outside the zone
+  function used(o) { if (--o.uses <= 0) remove(o); }
   const dispose = () => { for (const o of placed.slice()) remove(o); };
   function start(a) { // hands busy; it happens when they are done
     const k = a.gk, s = a.s;
@@ -78,5 +85,5 @@ export function makeGear({ G, me, ui, fx, world, scene, agents, explode }) {
     a.gear[k]--;
     if (!a.gear[k]) a.gk = nextGear(a);
   }
-  return { start, finish, tick, blast, avoid, dispose };
+  return { start, finish, tick, blast, avoid, beaconFor, used, dispose };
 }
