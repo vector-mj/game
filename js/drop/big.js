@@ -1,4 +1,4 @@
-// The landmarks away from the towns: a school and radio towers, and where each one stands.
+// The landmarks away from the towns: a school, a prison and radio towers, and where each one stands.
 import { S } from './look.js';
 import { out, into, span, FLOOR, SILL, TOPW } from './places.js';
 
@@ -6,6 +6,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // w, d: the ground each one needs, along its front and back from it
 const KINDS = [
+  { kind: 'prison', name: 'Stonegate Prison', w: 74, d: 60, n: 1 },
   { kind: 'school', name: 'Hollowbrook School', w: 74, d: 40, n: 1 },
   { kind: 'tower', w: 14, d: 14, n: 4, high: true },
 ];
@@ -345,6 +346,133 @@ function gym(F, G, r) {
   F.spot(-29, 0, 2); F.spot(-35, 0, -4); F.spot(a + 1, g, 1, { high: true });
 }
 
+// ---------- a prison: a walled yard with four watch towers, and three tiers of cells round an open hall ----------
+function prison(K, s, r) {
+  const F = frame(K, s), G = graph(), { box } = F, o = -0.3, CON = 0xbdbab0, BLOCK = 0xd4ccb4, FLOORS = 3, top = FLOORS * FLOOR, W = 19, D = 9.5, CELL = 2.6;
+  const ex = (along, c, a, b, h, opens) => wall(F, G, r, along, c, a, b, h, h + FLOOR, opens, CON, S.concrete, 0.3);
+  const inn = (along, c, a, b, h, opens) => wall(F, G, r, along, c, a, b, h, h + FLOOR, opens, BLOCK, S.plaster, 0.2);
+  box(-W - 0.15, -1.2, -D - 0.15, W + 0.15, 0, D + 0.15, 0x8f897d);
+  box(-W, 0, -D, W, 0.012, D, 0x77736a, false);
+  for (let f = 0; f < FLOORS; f++) {
+    const h = f * FLOOR;
+    // the hall on the ground, galleries above it, and a bridge across
+    if (!f) G.room(-13, -6, 13, 6, h);
+    else {
+      for (const k of [-1, 1]) {
+        G.room(-13, Math.min(4.4 * k, 6 * k), 13, Math.max(4.4 * k, 6 * k), h);
+        slab(F, -13, Math.min(4.4 * k, 9.5 * k), 13, Math.max(4.4 * k, 9.5 * k), h);
+        rail(F, -13, 4.43 * k, -0.9, 4.43 * k, h); rail(F, 0.9, 4.43 * k, 13, 4.43 * k, h);
+      }
+      slab(F, -0.9, -4.4, 0.9, 4.4, h, 0x5f6366, S.metal);
+      for (const u of [-0.87, 0.87]) rail(F, u, -4.4, u, 4.4, h);
+      G.room(-0.9, -4.4, 0.9, 4.4, h);
+      G.link([0, h, -3.9], [0, h, -5.2]); G.link([0, h, 3.9], [0, h, 5.2]);
+    }
+    for (const k of [-1, 1]) { // ten cells a side: bars and a barred door in front, a bunk, a basin, a small high window
+      for (let i = 0; i < 10; i++) {
+        const u = -13 + i * CELL, a = u + 0.35, b = u + 1.45, front = 6 * k, mid = u + CELL / 2;
+        bars(F, 'u', front, u + 0.1, a, h, h + 2.3); bars(F, 'u', front, b, u + CELL - 0.1, h, h + 2.3);
+        box(u, h + 2.3, front - 0.08, u + CELL, h + FLOOR - 0.12, front + 0.08, IRON, true, S.metal);
+        const [x, y, z] = F.point((a + b) / 2, h, front), leaf = fn => F.piece((a + b) / 2, h, front, 450, fn);
+        K.door(x, y, z, leaf(() => bars(F, 'u', front, a, b, h, h + 2.25)), leaf(() => bars(F, 'v', b, Math.min(front + 0.1 * k, front + 1.1 * k), Math.max(front + 0.1 * k, front + 1.1 * k), h, h + 2.25)), r() < 0.45);
+        G.room(u, Math.min(front, 9.3 * k), u + CELL, Math.max(front, 9.3 * k), h);
+        G.link([(a + b) / 2, h, 5.25 * k], [(a + b) / 2, h, 6.75 * k]);
+        ex('u', (D - 0.15) * k, u, u + CELL, h, [[mid, 0.8, 'high']]);
+        if (F.rich) for (const e of [-0.2, 0, 0.2]) box(mid + e - 0.012, h + 1.8, (D - 0.1) * k - 0.03, mid + e + 0.012, h + 2.45, (D - 0.1) * k + 0.03, IRON, false, S.metal);
+        const near = Math.min(7.2 * k, 9.1 * k), far = Math.max(7.2 * k, 9.1 * k);
+        box(u + CELL - 0.95, h + 0.4, near, u + CELL - 0.12, h + 0.55, far, 0x6a7a8a, true, S.plain);
+        box(u + CELL - 0.95, h + 1.45, near, u + CELL - 0.12, h + 1.55, far, 0x55585a, true, S.metal);
+        if (F.rich) for (const v of [7.2, 9.06]) box(u + CELL - 0.97, h, v * k - 0.02, u + CELL - 0.91, h + 1.7, v * k + 0.02, IRON, false, S.metal);
+        box(u + 0.12, h, Math.min(8.6 * k, 9.1 * k), u + 0.6, h + 0.45, Math.max(8.6 * k, 9.1 * k), 0xd8d8d2, true, S.plain);
+      }
+      for (let i = 1; i < 10; i++) inn('v', -13 + i * CELL, Math.min(6 * k, 9.2 * k), Math.max(6 * k, 9.2 * k), h, []);
+    }
+    for (const e of [-1, 1]) { // each end: a passage joining the galleries, the stair well, and a room to either side of it
+      const at = k => e * k, v = (k, a, b, opens) => wall(F, G, r, 'v', at(k), a, b, h, h + FLOOR, opens, BLOCK, S.plaster, 0.2);
+      G.room(Math.min(at(13), at(14.6)), -9.3, Math.max(at(13), at(14.6)), 9.3, h);
+      for (const k of f ? [-5.2, 5.2] : [0]) G.link([at(12.2), h, k], [at(13.7), h, k]);
+      for (const k of [-1, 1]) {
+        inn('v', at(13), Math.min(6 * k, 9.2 * k), Math.max(6 * k, 9.2 * k), h, []);
+        inn('u', 4 * k, Math.min(at(14.6), at(18.7)), Math.max(at(14.6), at(18.7)), h, []);
+        ex('u', (D - 0.15) * k, Math.min(at(13), at(W)), Math.max(at(13), at(W)), h, f ? [[at(13.8), 0.9, 'high'], [at(16.6), 1.2, 'win']] : [[at(13.8), 1.3, 'door', -k], [at(16.6), 1.2, 'win']]);
+        G.room(Math.min(at(14.6), at(18.7)), Math.min(4 * k, 9.2 * k), Math.max(at(14.6), at(18.7)), Math.max(4 * k, 9.2 * k), h);
+      }
+      v(14.6, -9.3, 9.3, [[-6.7, 1.2, 'door', e], [-2.9, 1.5, 'gap'], [2.9, 1.5, 'gap'], [6.7, 1.2, 'door', e]]);
+      ex('v', at(W - 0.15), -9.3, 9.3, h, [[-6.7, 1.2, 'win'], [0, 1, 'high'], [6.7, 1.2, 'win']]);
+    }
+    // what is in the end rooms: desks and arms lockers one end, washing and stores the other
+    desk(F, -17.6, -6.4, h, 1.3, 0.8); seat(F, -17.6, -7.3, h); lockers(F, -18.6, -16, 8.7, 9.2, h);
+    desk(F, 17.1, 6.6, h, 1, 1, 0.9); lockers(F, 16, 18.6, -9.2, -8.7, h); shelves(F, 17.9, 4.4, 18.5, 7, h);
+  }
+  for (const [u, v] of [[-8, -1.6], [-3, 1.6], [3, -1.6], [8, 1.6]]) { desk(F, u, v, 0, 2.2, 0.9, 0.78); for (const k of [-0.8, 0.8]) desk(F, u, v + k, 0, 2.2, 0.3, 0.45); } // mess tables
+  stairs(F, G, -18.7, -14.7, -3.9, 3.9, 2);
+  stairs(F, G, 14.7, 18.7, -3.9, 3.9, 3);
+  for (let f = 1; f <= FLOORS; f++) {
+    const h = f * FLOOR, col = f === FLOORS ? 0x6f6c66 : 0x8a8478;
+    for (const e of [-1, 1]) {
+      const x = (a, b) => [Math.min(e * a, e * b), Math.max(e * a, e * b)], put = (a, b, v0, v1) => slab(F, x(a, b)[0], v0, x(a, b)[1], v1, h, col);
+      put(13, 14.7, -D, D); put(14.7, W, -D, -3.9); put(14.7, W, 3.9, D); put(18.7, W, -3.9, 3.9);
+      if (f === FLOORS && e < 0) put(14.7, 18.7, -3.9, 3.9);
+    }
+    if (f === FLOORS) slab(F, -13, -D, 13, D, h, col);
+  }
+  // the roof: a way out of the east stair, a wall round it, and a ladder up the end
+  G.room(-W, -D, 14.6, D, top); G.room(14.6, -D, W, -4, top); G.room(14.6, 4, W, D, top);
+  G.link([14, top, -5], [16, top, -5]); G.link([14, top, 5], [16, top, 5]);
+  wall(F, G, r, 'v', 14.6, -4, 4, top, top + 2.6, [[-2.9, 1.3, 'door', -1]], CON, S.concrete, 0.2);
+  for (const [al, c, a, b] of [['v', 18.75, -4, 4], ['u', -3.95, 14.7, 18.7], ['u', 3.95, 14.7, 18.7]]) wall(F, G, r, al, c, a, b, top, top + 2.6, [], CON, S.concrete, 0.2);
+  box(14.4, top + 2.6, -4.1, 19, top + 2.8, 4.1, 0x55534e);
+  const low = (u0, v0, u1, v1) => box(u0, top, v0, u1, top + 1, v1, CON);
+  low(-W, -D, W, -D + 0.25); low(-W, D - 0.25, W, D); low(-W, -D, -W + 0.25, D); low(W - 0.25, -D, W, 6.1); low(W - 0.25, 7.3, W, D);
+  F.ladder(W + 0.08, 6.7, 1, 0, o, [[top, W - 0.85, 6.7]]);
+  for (const u of [-10, -2, 6]) box(u, top, -2, u + 2.5, top + 0.8, 0, 0x8d9294, true, S.metal);
+  // the wall round it all, wire along the top, a gate in the front
+  const Y = 30, Z = 24, tall = 5, run = (u0, v0, u1, v1) => {
+    box(u0, -1, v0, u1, tall, v1, CON);
+    box(u0 - 0.08, tall, v0 - 0.08, u1 + 0.08, tall + 0.18, v1 + 0.08, 0x77746e, false);
+    const flat = u1 - u0 > v1 - v0, long = flat ? u1 - u0 : v1 - v0, n = Math.round(long / (F.rich ? 0.7 : 1.4));
+    for (let k = 0; k < n; k++) { // the coil of wire
+      const at = (j, up) => flat ? [u0 + long * j / n, tall + up, (v0 + v1) / 2 + (up > 0.4 ? 0.15 : -0.15)] : [(u0 + u1) / 2 + (up > 0.4 ? 0.15 : -0.15), tall + up, v0 + long * j / n];
+      F.strut(at(k, 0.25), at(k + 0.5, 0.65), 0.022, 0xc4c8cc); F.strut(at(k + 0.5, 0.65), at(k + 1, 0.25), 0.022, 0xc4c8cc);
+    }
+  };
+  run(-Y, -Z, -3, -Z + 0.6); run(3, -Z, Y, -Z + 0.6); run(-Y, Z - 0.6, Y, Z); run(-Y, -Z + 0.6, -Y + 0.6, Z - 0.6); run(Y - 0.6, -Z + 0.6, Y, Z - 0.6);
+  for (const e of [-3.5, 3]) box(e, -0.3, -Z - 0.1, e + 0.5, 6, -Z + 0.7, 0x6f6c66);
+  box(-3.5, 6, -Z - 0.05, 3.5, 6.5, -Z + 0.65, 0x6f6c66);
+  for (const e of [-1, 1]) bars(F, 'v', 2.9 * e, -Z + 0.6, -Z + 3.4, o, 3.2, 0.2); // the gates stand open
+  // watch towers in the corners, up a ladder each
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    const cu = 27 * a, cv = 21 * b, g = 6, E = 1.8, x = (p, q) => [Math.min(p, q), Math.max(p, q)];
+    for (const i of [-1, 1]) for (const j of [-1, 1]) {
+      box(cu + i * E - 0.15, o, cv + j * E - 0.15, cu + i * E + 0.15, g, cv + j * E + 0.15, 0x6f6c66);
+      box(cu + i * E - 0.08, g, cv + j * E - 0.08, cu + i * E + 0.08, g + 2.4, cv + j * E + 0.08, IRON, true, S.metal);
+    }
+    box(cu - E - 0.15, g - 0.2, cv - E - 0.15, cu + E + 0.15, g, cv + E + 0.15, CON);
+    box(cu - E - 0.4, g + 2.4, cv - E - 0.4, cu + E + 0.4, g + 2.65, cv + E + 0.4, 0x55534e);
+    const lip = (u0, v0, u1, v1) => box(u0, g, v0, u1, g + 0.95, v1, CON);
+    lip(cu - E, cv - E - 0.1, cu + E, cv - E + 0.1); lip(cu - E, cv + E - 0.1, cu + E, cv + E + 0.1);
+    lip(...[x(cu + a * E - 0.1, cu + a * E + 0.1)].flatMap(([p, q]) => [p, cv - E, q, cv + E]));
+    const inner = cu - a * E;
+    lip(inner - 0.1, cv - E, inner + 0.1, cv - 0.6); lip(inner - 0.1, cv + 0.6, inner + 0.1, cv + E);
+    F.ladder(inner - a * 0.17, cv, -a, 0, o, [[g, inner + a * 0.85, cv]]);
+    F.spot(cu, g, cv, { high: true });
+  }
+  // the yard
+  for (const [u, v] of [[-14, -17], [13, -15]]) { box(u, o, v, u + 2.4, 0.2, v + 0.5, WOOD, true, S.planks); box(u, o, v + 1.6, u + 2.4, 0.2, v + 2.1, WOOD, true, S.planks); box(u, o, v + 0.7, u + 2.4, 0.5, v + 1.4, WOOD, true, S.planks); }
+  for (const v of [-19, 19]) { box(-0.1, o, v - 0.1, 0.1, 3.2, v + 0.1, IRON, true, S.metal); box(-0.9, 2.6, v - 0.04, 0.9, 3.7, v + 0.04, 0xe8e6dc, false, S.plain); }
+  for (const [u, v] of [[-22, -4], [22, 3], [-10, 15], [11, 16]]) box(u - 1.2, o, v - 0.5, u + 1.2, 0.85, v + 0.5, 0x8a8a84);
+  G.room(-29.4, -23.4, 29.4, -10, o); G.room(-29.4, 10, 29.4, 23.4, o); G.room(-29.4, -10, -19.4, 10, o); G.room(19.4, -10, 29.4, 10, o);
+  for (const u of [-24, 24]) for (const k of [-1, 1]) G.link([u, o, 11.5 * k], [u, o, 8.5 * k]);
+  G.room(-38, -31, 38, -24.6, o); G.room(-38, 24.6, 38, 31, o); G.room(-38, -24.6, -30.6, 24.6, o); G.room(30.6, -24.6, 38, 24.6, o);
+  for (const u of [-34, 34]) for (const k of [-1, 1]) G.link([u, o, 26 * k], [u, o, 23 * k]);
+  G.link([0, o, -22.6], [0, o, -25.6]);
+  routed(F, G, 78, 64);
+  const spot = (u, v, f, more) => F.spot(u, f * FLOOR, v, more);
+  spot(-6, 0, 0); spot(6, 0, 0); spot(-16.5, -4.8, 0); spot(16.5, 5, 0); spot(-10.4, 7.6, 0); spot(5.2, -7.6, 0);
+  spot(-16.5, 6, 1); spot(7.8, 7.6, 1); spot(-7.8, -7.6, 1); spot(0, 0, 1);
+  spot(-16.5, -6, 2); spot(16.5, -6, 2); spot(2.6, 7.6, 2); spot(-9, 2, 3); spot(10, -2, 3);
+}
+
 // ---------- a radio tower: a square mast of steel, four decks, a ladder up its front ----------
 const SECTION = 9, DECKS = 4;
 function radioTower(K, s) {
@@ -393,5 +521,5 @@ function radioTower(K, s) {
   F.spot(0, SECTION * 2, 0.6, { high: true });
 }
 
-const BUILD = { school, tower: radioTower };
+const BUILD = { prison, school, tower: radioTower };
 export const buildSite = (K, s, r) => BUILD[s.kind](K, s, r);
