@@ -761,6 +761,19 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     pc.gear = true; tick(1); pc.gear = false; assert(me.armor === 20, 'it takes a while'); tick(100);
     assert(me.armor === 150 && me.gear.repair === 0, `repaired: ${me.armor} ${me.gear.repair}`);
   }
+  { // the claymore: only what walks in front of it, and a bot that sees it goes round
+    const set = () => { clear(); stand(me); me.gear.mine = 1; me.gk = 'mine'; me.yaw = 0; pc.yaw = 0; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed[0]; };
+    let m = set(); assert(m && me.gear.mine === 0, 'a claymore is put down');
+    stand(foe, 0, -1.5); foe.bot.goal.copy(foe.s.pos); foe.bot.think = 99; tick(3); assert(T.placed.length === 1 && foe.hp === 100, 'not from behind');
+    const z = m.pos.z - t0.z; stand(foe, 0, z + 3); foe.bot.goal.copy(foe.s.pos); tick(2);
+    assert(!T.placed.length && (foe.state === 'dead' || foe.hp < 50), `it goes off: ${T.placed.length} ${foe.hp}`);
+    let went = 0; const random = Math.random; Math.random = () => 0; // this bot notices it
+    try { m = set(); stand(me, 40, 0); stand(foe, 0, m.pos.z - t0.z + 9); foe.yaw = Math.PI;
+      for (let f = 0; f < 120; f++) { foe.bot.goal.set(m.pos.x, 0, m.pos.z + 0.5); foe.bot.think = 99; foe.bot.target = null; tick(1); went = Math.max(went, m.pos.z + 9 - foe.s.pos.z); }
+    } finally { Math.random = random; }
+    assert(went > 2 && T.placed.length === 1 && foe.hp === 100, `a bot keeps off a claymore it sees: walked ${went.toFixed(1)} m, ${foe.hp} hp`);
+    T.explode(m.pos.clone(), { by: foe }); assert(!T.placed.length, 'a blast breaks it');
+  }
   T.dispose();
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on

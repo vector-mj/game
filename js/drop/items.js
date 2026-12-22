@@ -109,6 +109,14 @@ const MAKE = {
     put(g, new THREE.TorusGeometry(0.08, 0.03, 8, 20, 4.6), STEEL, -0.13, 0.41, 0.19, 0, 0, 1.6);
     put(g, block(0.34, 0.14, 0.06, 0.03), mat(0x76828c, 0.6, 0.3), 0.2, 0.66, 0.05, 0, 0, -0.15);
   },
+  mine(g) { // a curved claymore on four legs, a wire to its clicker
+    const bend = geo => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) ** 2 * 0.45); geo.computeVertexNormals(); return geo; };
+    put(g, bend(new THREE.BoxGeometry(0.9, 0.42, 0.14, 12)), OLIVE, 0, 0.43, 0);
+    put(g, bend(new THREE.BoxGeometry(0.7, 0.07, 0.02, 12).translate(0, 0, 0.08)), YELLOW, 0, 0.5, 0);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.09, 0.09]) put(g, tube(0.018, 0.3, 8), DARK, x, 0.11, z - 0.04, -z * 4);
+    for (const x of [-0.18, 0.18]) put(g, tube(0.04, 0.08, 10), DARK, x, 0.67, -0.01);
+    put(g, block(0.16, 0.1, 0.22, 0.03), DARK, 0.56, 0.05, 0.2);
+  },
   cash(g) { // three banded bundles of notes
     const note = paint(256, 128, x => { x.fillStyle = '#8fb884'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#2f5a38'; x.lineWidth = 7; x.strokeRect(9, 9, 238, 110); x.lineWidth = 3; x.beginPath(); x.ellipse(128, 64, 40, 44, 0, 0, 7); x.stroke(); x.fillStyle = '#2f5a38'; x.font = 'bold 44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 66); x.font = 'bold 24px serif'; for (const [px, py] of [[38, 32], [218, 32], [38, 98], [218, 98]]) x.fillText('50', px, py); });
     const edge = paint(64, 64, x => { x.fillStyle = '#c4d3ac'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#6f8a5c'; for (let y = 2; y < 64; y += 6) x.fillRect(0, y, 64, 2); });

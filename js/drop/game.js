@@ -65,7 +65,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
   }
   const me = G.me = agents[0];
-  const gear = makeGear({ me, ui, fx });
+  const gear = makeGear({ G, me, ui, fx, world, scene, agents, explode });
   me.name = 'You'; me.bot = null;
   for (const a of agents) a.s.mark.visible = a.team === me.team && a !== me;
 
@@ -508,7 +508,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- blasts: grenades, the gunship, fuel tanks ----------
-  function explode(at, { r = 7, dmg = 140, by = null, kind = 'Grenade', size = 1 } = {}) {
+  function explode(at, { r = 7, dmg = 140, by = null, kind = 'Grenade', size = 1, face = null } = {}) {
+    gear.blast(at, r);
     const dc = at.distanceTo(cam.position);
     if (dc < 450) fx.blast(at, size, ground(at.x, at.z));
     fx.play(size < 0.7 ? 'pop' : 'blast', at, size < 0.7 ? 1 : 1.6, { far: 40, echo: 1.2, delay: true });
@@ -520,6 +521,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const c = chestOf(v, new V()), dir = new V().subVectors(c, at), d = dir.length();
       if (d > r || (by && v !== by && v.team === by.team)) continue; // your own side is safe, but not you
       dir.divideScalar(d || 1);
+      if (face && dir.x * face.x + dir.z * face.z < 0.3) continue; // it only throws forward
       if (d > 0.6 && world.ray(at, dir, d).t < d - 0.4) continue; // behind a wall
       const k = 1 - d / r;
       v.armor = Math.max(0, v.armor - dmg * k); // blasts break plates
@@ -1273,6 +1275,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if (b.detour > 0) { b.detour -= dt; const k = b.side; [mx, mz] = [mx * 0.3 - mz * k, mz * 0.3 + mx * k]; }
     if ((b.stuckT += dt) > 0.6) { if ((mx || mz) && p.distanceTo(b.last) < 0.5) { b.detour = 0.7 + rnd() * 0.8; b.side = rnd() < 0.5 ? 1 : -1; c.jump = rnd() < 0.5; } b.last.copy(p); b.stuckT = 0; }
+    const way = { x: mx, z: mz }; gear.avoid(a, way); mx = way.x; mz = way.z;
     const m = Math.hypot(mx, mz);
     c.mx = m > 1 ? mx / m : mx; c.mz = m > 1 ? mz / m : mz;
     const best = a.guns[1] && GUNS[a.guns[1]].rank > GUNS[a.guns[0]].rank ? 1 : 0;
@@ -1493,7 +1496,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.t += dt;
     if ((G.hearT = (G.hearT ?? 0) - dt) <= 0) { G.hearT = 0.3; fx.indoor = indoors(cam.position); }
     for (let k = bullets.length - 1; k >= 0; k--) if (advance(bullets[k], dt)) bullets.splice(k, 1);
-    flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt);
+    flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt); gear.tick(dt);
     if (S) shipTick(dt, pc);
     ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt);
     if (pc.strike && me.strikes > 0 && me.state === 'ground') { const w = world.ray(pc.aimO, pc.aimD, 500); if (w.t > 499) ui.toast('Aim at the ground, nearer'); else callStrike(me, pc.aimO.clone().addScaledVector(pc.aimD, w.t)); }
@@ -1509,7 +1512,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.dispose = () => { gear.dispose(); for (const R of G.rides) scene.remove(R.mesh); for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.arc = aim => { // the way your grenade would go if thrown now
     const { o, vel } = toss(me, aim), n = { pos: o, vel, rest: false }, pts = [o.clone()], fuse = NADES[me.nk].fuse;
     for (let i = 1; i / 60 < fuse && !n.rest; i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }
