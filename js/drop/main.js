@@ -6,6 +6,7 @@ import { makeWeather, pick as pickWeather } from './weather.js';
 import { GUNS, makeGun } from './soldier.js';
 import { PARTS } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
+import { makeLootWindow } from './lootbox.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
 import { SEATS } from './ship.js';
@@ -60,9 +61,15 @@ const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggle
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
 function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && G.stats(G.me).zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
+const loot = makeLootWindow($('loot'), () => ui.toast('You carry all you can'));
+function lootHud() { // opens by itself at a box; the match goes on and the mouse stays with the game
+  const near = !looting && !paused && !buying && !G.over && G.me.state === 'ground' ? G.nearby() : [];
+  loot.show(near.some(e => e.box) ? near : []);
+}
 function press(code) { // a key, mouse button or wheel step goes down
   keys.add(code);
   if (!active()) return;
+  if (loot.key(code)) return lootHud();
   for (const id in binds) if (binds[id].includes(code)) {
     if (id === 'jump' && prone) prone = false; // get up first
     else if (id in edge) edge[id] = true;
@@ -88,7 +95,7 @@ canvas.addEventListener('mousedown', e => {
   e.preventDefault(); press('Mouse' + e.button);
 });
 addEventListener('mouseup', e => { if (locked() && e.button > 2) e.preventDefault(); keys.delete('Mouse' + e.button); });
-addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
+addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); if (loot.wheel(e.deltaY)) return; const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (locked() && active()) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
 document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !G.over && !touch) pause(); });
@@ -375,6 +382,7 @@ function hud(dt) {
   const pairs = Object.keys(me.gear), seeing = me.vision ? GOGGLES[me.vision].name + ' on' : '';
   show($('sky'), [G.dark > 0.5 ? 'Night' : G.dark > 0 ? 'The light is going' : '', pairs.length ? `${seeing || pairs.map(k => GOGGLES[k].name).join(', ')}${touch ? '' : ` (${K('goggles')})`}` : ''].filter(Boolean).join(' · '));
   $('goggles').hidden = !(touch && pairs.length && st !== 'dead');
+  lootHud();
   if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); }
   if (touch) { // only the buttons that do something here, named for what they do
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;

@@ -1278,3 +1278,11 @@ console.log('all ok');
   for (let f = 0; f < 30; f++) fx.update(1 / 30);
   assert.equal(shown(), 0, 'and then gone');
 }
+{ // Deadzone loot window: the number keys take what is numbered, and keep their usual job otherwise
+  const { lootPick } = await import('./js/drop/lootbox.js');
+  assert.equal(lootPick('Digit1', 0, 6, 3), 0);
+  assert.equal(lootPick('Numpad2', 6, 6, 14), 7, 'numbers count from the top of the view');
+  assert.equal(lootPick('Digit4', 0, 6, 3), null, 'no fourth thing: the key puts in a plate as usual');
+  assert.equal(lootPick('Digit0', 0, 9, 12), 'page');
+  assert.equal(lootPick('KeyQ', 0, 9, 12), null);
+}
