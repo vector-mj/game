@@ -4,7 +4,7 @@ import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
 import { makeWeather, pick as pickWeather } from './weather.js';
 import { GUNS, makeGun } from './soldier.js';
-import { PARTS } from './guns.js';
+import { PARTS, fitted } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
 import { makeFx } from './fx.js';
@@ -59,7 +59,7 @@ const canvas = renderer.domElement, locked = () => document.pointerLockElement =
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
-function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const z = G && G.stats(G.me).zoom && G.me.s.ads > 0.8 ? 0.25 : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
+function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const zm = G && G.stats(G.me).zoom, z = zm && G.me.s.ads > 0.8 ? 1 / zm : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
 const loot = makeLootWindow($('loot'), () => ui.toast('You carry all you can'));
 function lootHud() { // opens by itself at a box; the match goes on and the mouse stays with the game
@@ -217,6 +217,8 @@ function view(dt) {
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
       }
       camera.lookAt(dir.copy(camera.position).add(cf));
+      const sway = mine ? (G.stats(w).sway ?? 0) * clamp((ads - 0.85) / 0.15, 0, 1) * (w.prone ? 0.35 : w.crouch ? 0.6 : 1) * 0.0025 : 0; // a fitted scope drifts; the shots go with it
+      if (sway) { const t = performance.now() / 1000; camera.rotateX(Math.sin(t * 1.7) * sway); camera.rotateY(Math.sin(t * 1.1) * sway); }
       w.s.fp = first || (mine && ads > 0.55); w.s.first = first; w.s.scoped = mine && !!zoom && ads > 0.85;
     }
     camera.getWorldDirection(pc.aimD);
@@ -225,7 +227,8 @@ function view(dt) {
     if (shake > 0.001) { camera.rotateX((Math.random() - 0.5) * shake * 0.02); camera.rotateY((Math.random() - 0.5) * shake * 0.02); shake *= Math.exp(-dt * (shake > 1 ? 4 : 12)); }
   }
   camera.fov += (fov * (G ? lobby.scale : 1) - camera.fov) * Math.min(1, dt * 12);
-  camera.near = air ? 0.5 : 0.05; camera.far = air ? 2600 : Q.view + 200;
+  camera.near = air ? 0.5 : G?.me.s.scoped ? 0.7 : 0.05; // through a low scope your own arms would show
+  camera.far = air ? 2600 : Q.view + 200;
   camera.updateProjectionMatrix();
   fogFar += ((air ? 1700 * Math.min(1, weather.range * 1.4) : Q.view * weather.range) - fogFar) * Math.min(1, dt * 0.8);
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
@@ -364,7 +367,7 @@ function hud(dt) {
   const ads = w === me ? me.s.ads : 0, ground = w.state === 'ground';
   $('cross').hidden = !ground || ads > 0.5 || w.swim;
   if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
-  $('scope').hidden = !(g.zoom && ads > 0.85);
+  $('scope').hidden = !(g.zoom && ads > 0.85); if (g.zoom) $('scope').style.setProperty('--r', clamp(48 - g.zoom * 3, 22, 42) + 'vmin'); // the stronger the glass, the less you see round it
   $('gas').hidden = !w.outside;
   const act = me.s.act?.t ?? (me.s.reload !== null && st === 'ground' ? me.s.reload : null) ?? (me.reviving ? me.reviving.revive : null) ?? (st === 'down' && me.revive > 0 ? me.revive : null);
   $('bar').hidden = act === null; if (act !== null) $('bar').firstChild.style.width = act * 100 + '%';
@@ -375,7 +378,7 @@ function hud(dt) {
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
   armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
-  show($('gunname'), g.name); show($('ammo'), g.melee ? '' : `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
+  show($('gunname'), g.name + (w.att[gun]?.ammo ? ' · ' + PARTS[w.att[gun].ammo].name : '')); show($('ammo'), g.melee ? '' : `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), [other && GUNS[other].name + (touch ? '' : ` (${K('swap')})`), w.blade && GUNS[w.blade].name + (touch ? '' : ` (${K('melee')})`)].filter(Boolean).join(' · '));
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${nadeName(w.nk)} ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
@@ -452,7 +455,7 @@ function fillBag() {
   }).join('') + Object.keys(me.gear).map(gk => { const i = kept.findIndex(e => e.kind === 'goggle' && e.v === gk); return `<button class="card k-goggle" data-drop="${i}">${itemIcon('goggle', gk)}<span>${GOGGLES[gk].name}</span></button>`; }).join('') + parts);
   show($('slots'), [0, 1].map(k => {
     const i = kept.findIndex(e => e.slot === k), g = me.guns[k], w = GUNS[g];
-    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]}${w.melee ? '' : ` · <b>${me.mag[g] ?? 0}/${w.mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}`}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${Object.entries(me.att[g] ?? {}).map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot t${tier(g)}${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em><span>${w.name}</span>${gun(g, me.att[g])}<small>${CLASS[w.cls]}${w.melee ? '' : ` · <b>${me.mag[g] ?? 0}/${fitted(g, me.att[g]).mag}</b> · ${g === 'launcher' ? me.rockets + ' rockets' : me.ammo + ' spare'}`}</small>${stat('Damage', w.dmg * (w.pellets ?? 1) / 130)}${stat('Fire rate', 0.07 / w.rate)}${stat('Range', Math.sqrt(w.range / 900))}</button><div class="fits">${me.att[g]?.dual ? `<button data-dual="${k}" aria-pressed="${me.att[g].dual === 'both'}">${me.att[g].dual === 'both' ? 'Both hands' : 'One hand'}</button>` : ''}${Object.entries(me.att[g] ?? {}).filter(([where]) => where !== 'dual').map(([where, p]) => `<button data-off="${k}:${where}" title="${PARTS[p].name}" aria-label="Take off the ${PARTS[p].name}">${itemIcon('att', p)}<span>✕</span></button>`).join('')}</div>`;
   }).join('') + bladeSlot());
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
@@ -464,6 +467,7 @@ $('bagbox').onclick = e => {
   else if (b.dataset.take) { if (near[b.dataset.take]?.take() === false) ui.toast('You carry all you can'); }
   else if (b.dataset.drop) kept[b.dataset.drop]?.drop();
   else if (b.dataset.fit) { const [p, k] = b.dataset.fit.split(':'); G.fit(p, +k); }
+  else if (b.dataset.dual) G.dual(+b.dataset.dual);
   else if (b.dataset.off) { const [k, where] = b.dataset.off.split(':'); G.unfit(+k, where); }
   fillBag();
 };

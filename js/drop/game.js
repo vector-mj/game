@@ -1,7 +1,7 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
-import { piercing, recoilOf, PARTS, fits, fitted, dress } from './guns.js';
+import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, sail, BURNT } from './rides.js';
@@ -73,7 +73,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, burn: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   const statsOf = a => fitted(gunOf(a), a.att?.[gunOf(a)]); // the gun in hand, with what is on it
   function arm(a, guns) { a.att = {}; a.parts = {}; a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
@@ -217,11 +217,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (k < 0.92) addItem('nade', at.x, at.y, at.z, { nk: M.throws ? pick(['rock', 'brick', 'pan']) : rnd() < 0.5 ? 'frag' : rnd() < 0.5 ? 'smoke' : 'stun' });
     else addItem('med', at.x, at.y, at.z, { n: 1 });
   }
-  const PART_IDS = Object.keys(PARTS);
-  for (const sp of world.spots) if (!M.throws && rnd() < 0.45) { // attachments, on top of the rest
+  const PART_IDS = Object.keys(PARTS), PART_LOOTS = PART_IDS.reduce((t, k) => t + PARTS[k].loot, 0);
+  const lootPart = () => { let t = rnd() * PART_LOOTS; for (const k of PART_IDS) if ((t -= PARTS[k].loot) < 0) return k; return 'dot'; };
+  for (const sp of world.spots) if (!M.throws && rnd() < 0.55) { // attachments, on top of the rest
     const at = new V(sp.x + (rnd() - 0.5) * 2.5, sp.y, sp.z + (rnd() - 0.5) * 2.5);
     world.push(at, 0.3, 1);
-    addItem('att', at.x, at.y, at.z, { part: pick(PART_IDS) });
+    addItem('att', at.x, at.y, at.z, { part: lootPart() });
   }
   if (!M.throws) for (const sp of world.spots) if (rnd() < 0.18) addItem('gun', sp.x - 0.6, sp.y, sp.z - 0.6, { gun: pickBlade() }); // close weapons
   if (M.throws) for (const t of world.towns) for (let n = 0; n < 40; n++) { // rocks and bricks lie about the streets
@@ -247,7 +248,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function unfit(a, slot, where) {
     const kind = a.guns[slot], part = a.att[kind]?.[where];
-    if (!part) return false;
+    if (!PARTS[part]) return false;
     delete a.att[kind][where]; a.parts[part] = (a.parts[part] ?? 0) + 1; trim(a, kind);
     return true;
   }
@@ -257,8 +258,17 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (gunOf(a) === kind) a.s.reload = null;
   }
   const autoFit = a => { // whatever has an empty place goes onto a gun, the one in your hands first
-    for (const slot of [a.slot, 1 - a.slot]) for (const part in a.parts) if (a.guns[slot] && !a.att[a.guns[slot]]?.[PARTS[part].slot]) fitPart(a, part, slot);
+    for (const slot of [a.slot, 1 - a.slot]) for (const part in a.parts) {
+      const kind = a.guns[slot], p = PARTS[part]; // rounds and drums are a choice, and a gun's own scope is better left on
+      if (kind && p.slot !== 'ammo' && part !== 'drum' && !(p.slot === 'sight' && GUNS[kind].zoom) && !a.att[kind]?.[p.slot]) fitPart(a, part, slot);
+    }
   };
+  function dual(a, slot) { // both hands or one, once you have two of the same
+    const kind = a.guns[slot], att = a.att[kind];
+    if (!att?.dual) return false;
+    att.dual = att.dual === 'both' ? 'one' : 'both'; trim(a, kind);
+    return true;
+  }
   function giveGun(a, g, mag, rockets = 3, att) {
     if (GUNS[g].melee && !M.throws) { // it has a place of its own, beside the two guns
       if (a.blade && a.blade !== g) addItem('gun', a.s.pos.x + 0.5, a.s.pos.y, a.s.pos.z, { gun: a.blade });
@@ -266,14 +276,17 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if (g === 'launcher') a.rockets = Math.min(MAX.rockets, (a.rockets ?? 0) + rockets);
     if (a.guns.includes(g)) {
+      const two = a === me && pairs(g) && !a.att[g]?.dual; // the second of a kind goes in the other hand
+      if (two) { a.att[g] = { ...a.att[g], dual: 'both' }; a.mag[g] = Math.min(fitted(g, a.att[g]).mag, a.mag[g] + (mag ?? GUNS[g].mag)); if (gunOf(a) === g) a.s.reload = null; }
       if (g !== 'launcher') a.ammo = Math.min(MAX.ammo, a.ammo + 30);
-      for (const part of Object.values(att ?? {})) a.parts[part] = (a.parts[part] ?? 0) + 1; // what was on the spare one
+      for (const part of Object.values(att ?? {})) if (PARTS[part]) a.parts[part] = (a.parts[part] ?? 0) + 1; // what was on the spare one
       if (a === me) autoFit(a);
       return;
     }
     const slot = a.guns[1] ? a.slot : 1, old = a.guns[slot];
     if (old) addItem('gun', a.s.pos.x + 0.5, a.s.pos.y, a.s.pos.z, { gun: old, mag: a.mag[old], att: a.att[old] });
     a.guns[slot] = g; a.att[g] = { ...att }; a.mag[g] = mag ?? fitted(g, att).mag; a.slot = slot; a.s.reload = null; a.s.setGun(g); a.cool = 0.3;
+    if (a.bot) { delete a.att[g].ammo; delete a.att[g].dual; } // special rounds and pairs are yours alone: bots fight as before
     if (a === me) autoFit(a);
   }
   function take(a, it) {
@@ -343,6 +356,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   G.fit = (part, slot) => me.state === 'ground' && fitPart(me, part, slot);
   G.unfit = (slot, where) => me.state === 'ground' && unfit(me, slot, where);
+  G.dual = slot => me.state === 'ground' && dual(me, slot);
   G.stats = statsOf;
   G.carried = () => {
     const a = me, out = [], own = (name, kind, pay, more) => out.push({ name, kind, ...more, drop: () => { if (a.state !== 'ground') return false; const more = pay(); if (more) putDown(a, kind, more); return !!more; } });
@@ -419,8 +433,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     for (let k = 0; k < (g.pellets ?? 1); k++) shoot(a, _o, cone(_d, spread), g, kind);
     s.fire(g.kick);
+    if (g.both) s.gun.muzzle.x = s.gun.muzzle.x ? 0 : TWIN; // the hands take turns
     const dist = s.pos.distanceTo(cam.position);
-    if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
+    if (a.vis) { if (!g.dark) fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
     if (!a.mag[kind] && g.how === 'enbloc' && a.near) { fx.play('ping', a === me ? null : s.muzzle, 0.6, { far: 9 }); fx.shell(s.port, s.gq, 'clip'); }
     if (g.quiet) fx.play(g.cls === 'pistol' || g.cls === 'smg' ? 'hush' : 'hushBig', a === me ? null : s.muzzle, 0.6, { far: 7, shot: true, ...a !== me && heardAs(s.muzzle) });
     else fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true, shot: true, ...a !== me && heardAs(s.muzzle) });
@@ -430,7 +445,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       a.shotAt = G.t;
       ui.recoil(g.kick * up * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), g.side * (side + (rnd() - 0.5) * 0.6));
     }
-    for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < (g.quiet ? 144 : 3600)) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
+    for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < (g.heard ?? 60) ** 2) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
   }
   function swing(a, w, told) {
     const s = a.s;
@@ -477,7 +492,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   world.reset();
   function shoot(a, o, d, g, kind) {
     const b = { a, g, kind, p: o.clone(), v: d.clone().multiplyScalar(g.speed), own: a.ride, hull: a.state !== 'ship', gone: 0, mul: 1, first: true, pierced: false, whizzed: false,
-      trace: a.vis && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0) };
+      trace: a.vis && !g.sub && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0) };
     if (!advance(b, FIRST)) bullets.push(b); // the first stretch at once, so a fight up close is as quick as ever
   }
   // how much solid there is behind the point p going along d: look back from a little way in
@@ -513,7 +528,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (ride) { rideHurt(ride.R, g.dmg * 0.5 * b.mul, a); if (far < 200) fx.impact(end, _n.copy(d).negate(), 'wall'); }
       if (victim) {
         const gone = b.gone + t;
-        hurt(victim, a, g.dmg * b.mul * (head ? g.head ?? 1.5 : 1) * (gone > g.range ? Math.max(0.5, 1 - (gone - g.range) / g.range) : 1), d, end, head, kind);
+        hurt(victim, a, g.dmg * b.mul * (head ? g.head ?? 1.5 : 1) * (gone > g.range ? Math.max(0.5, 1 - (gone - g.range) / g.range) : 1), d, end, head, kind, g.through);
+        if (g.burns && ALIVE.has(victim.state)) victim.burn = { left: BURN.ticks, t: BURN.every, by: a, kind };
         return true;
       }
       if (z && t === z.t) {
@@ -534,11 +550,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     p.addScaledVector(d, len); b.gone += len;
     return b.gone >= g.range * 1.6 || p.y < -5;
   }
-  function hurt(v, by, n, d, at, head, kind) {
+  function hurt(v, by, n, d, at, head, kind, through = 0) { // through: the part that armor does not stop
     const s = v.s;
     let flesh = n;
     if (v.state === 'down') v.downHp -= n;
-    else { const take = Math.min(v.armor, n); v.armor -= take; flesh = n - take; v.hp -= flesh; }
+    else { const take = Math.min(v.armor, n * (1 - through)); v.armor -= take; flesh = n - take; v.hp -= flesh; }
     v.hurtT = 0; s.hit(d, head);
     if (at.distanceTo(cam.position) < 120) { if (flesh > 0) fx.hurt(at, d, s.pos.y, head); else fx.impact(at, _n.copy(d).negate(), 'wall'); fx.play('hit', at, 0.6, { far: 8 }); }
     if (v.bot && by && (!v.bot.target || !v.bot.vis)) { v.bot.target = by; v.bot.react = 0.15 + rnd() * 0.25; v.bot.seenAt.copy(by.s.pos); v.bot.lost = 0; v.bot.track = 0; }
@@ -1046,7 +1062,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if (d.y <= h) { // down: the best guns, plates, meds and cash
           d.y = h; d.landed = true; d.mesh.userData.canopy.visible = false;
           addItem('crate', d.x, h, d.z, { plain: true, cash: 500, ammo: 120, plates: 3, meds: 2, nades: M.throws ? { rock: 6, brick: 4, pan: 2 } : { frag: 2, smoke: 1, stun: 1 } });
-          if (!M.throws) addItem('att', d.x, h, d.z + 1.2, { part: 'scope' }); if (!M.throws) addItem('att', d.x, h, d.z - 1.2, { part: 'silencer' });
+          if (!M.throws) addItem('att', d.x, h, d.z + 1.2, { part: 'x4' }); if (!M.throws) addItem('att', d.x, h, d.z - 1.2, { part: 'silencer' });
           addItem('gun', d.x + 1.2, h, d.z, { gun: pick(M.cls ? loot : SUPPLY[0]) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(M.cls ? loot : SUPPLY[1]) });
           fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
         }
@@ -1394,8 +1410,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), depth = -world.height(p.x, p.z), swim = a.swim = depth > 1.25 && p.y < -1.05; // deep water, and not on something above it
     a.prone = !down && depth < 0.5 && !!c.prone && (P.grounded || a.prone); // no lying or ducking in water
     a.crouch = !down && !a.prone && !(depth > 0.7 && p.y < -0.5) && (c.crouch || !!a.reviving);
-    const sprint = c.run && fwd > 0.5 && !a.crouch && !a.prone && !c.aim && !c.fire && P.grounded && s.reload === null && (!s.act || s.act.kind === 'swap') && !down && !swim, ads = c.aim && !sprint && !down && !swim && !s.act;
-    const base = swim ? (down ? 0.7 : 2.2) : down ? 0.8 : a.prone ? 1.1 : a.crouch ? 2.1 : ads ? 2.4 : s.act && s.act.kind !== 'swap' && s.act.kind !== 'swing' ? 3 : sprint ? 6.8 : 4.6, k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
+    const sprint = c.run && fwd > 0.5 && !a.crouch && !a.prone && !c.aim && !c.fire && P.grounded && s.reload === null && (!s.act || s.act.kind === 'swap') && !down && !swim, ads = c.aim && !sprint && !down && !swim && !s.act && !statsOf(a).both;
+    const drag = statsOf(a).drag ?? 1, base = drag * (swim ? (down ? 0.7 : 2.2) : down ? 0.8 : a.prone ? 1.1 : a.crouch ? 2.1 : ads ? 2.4 : s.act && s.act.kind !== 'swap' && s.act.kind !== 'swing' ? 3 : sprint ? 6.8 : 4.6), k = Math.min(1, dt * (P.grounded ? 9 : 1.2));
     if (c.crouch && !a.crouchWas && a.sprinting && P.grounded && !a.slide) { // crouch while sprinting: slide
       const v = Math.hypot(P.vx, P.vz) || 1; a.slide = { t: 0, x: P.vx / v, z: P.vz / v, v: 9.5 };
       if (a === me || a.near) fx.play('slide', a === me ? null : p, 0.8, { far: 15 });
@@ -1423,7 +1439,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);
     Object.assign(s, { vy: P.vy, grounded: P.grounded, aimYaw: a.yaw, aimPitch: a.pitch });
     const e = 1 - Math.exp(-dt * 9);
-    s.swim += (+swim - s.swim) * (1 - Math.exp(-dt * 7)); s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * 6)); s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8));
+    s.swim += (+swim - s.swim) * (1 - Math.exp(-dt * 7)); s.prone += (+a.prone - s.prone) * (1 - Math.exp(-dt * 6)); s.crouch += (+a.crouch - s.crouch) * e; s.sprint += (+sprint - s.sprint) * e; s.slide += (+!!a.slide - s.slide) * (1 - Math.exp(-dt * 14)); s.ads += (+ads - s.ads) * (1 - Math.exp(-dt * 8 * (statsOf(a).aim ?? 1)));
     a.sprinting = sprint;
   }
   function air(a, dt, c) {
@@ -1444,6 +1460,14 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'out') return;
     if (st === 'plane') { if (c.jump && G.plane) leave(a); return; }
     a.using = c.use;
+    const b = a.burn;
+    if (b && ALIVE.has(st) && (b.t -= dt) <= 0) {
+      b.t += BURN.every; if (!--b.left) a.burn = null;
+      const at = chestOf(a, new V());
+      if (a.near) fx.fire(at, 0.5);
+      hurt(a, b.by, BURN.dmg, _d.set(0, -1, 0), at, false, b.kind);
+      if (!ALIVE.has(a.state)) return;
+    }
     if (st !== 'ground') { a.prone = false; s.prone = 0; }
     if (st !== 'ground' && st !== 'down') { a.swim = false; s.swim = 0; }
     if (st === 'ship') return crewTick(a, dt, c);
@@ -1485,7 +1509,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (door) return { kind: 'door', door, text: door.open ? 'Close the door' : 'Open the door' };
     let best = null, bd = 2.2 * 2.2;
     for (const it of items) if (it.kind === 'gun') { const d2 = (it.pos.x - p.x) ** 2 + (it.pos.z - p.z) ** 2; if (d2 < bd && Math.abs(it.base - p.y) < 1.5) { bd = d2; best = it; } }
-    if (best) return { kind: 'gun', item: best, text: (a.guns.includes(best.gun) && !GUNS[best.gun].melee ? 'Take ammo: ' : 'Pick up ') + GUNS[best.gun].name };
+    if (best) return { kind: 'gun', item: best, text: (a.guns.includes(best.gun) && !GUNS[best.gun].melee ? pairs(best.gun) && !a.att[best.gun]?.dual ? 'Take a second ' : 'Take ammo: ' : 'Pick up ') + GUNS[best.gun].name };
     const mate = M.size > 1 ? nearestMate(a, 'down', 1.8) : null;
     if (mate) return { kind: 'revive', text: 'Hold to revive ' + mate.name };
     for (const st of world.stations) if (!a.inJail && Math.hypot(st.x - p.x, st.z - p.z) < 2.6 && Math.abs(st.y - p.y) < 2) return { kind: 'buy', text: 'Open the buy station' };
