@@ -925,6 +925,10 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   { // furniture: the same solid things on every quality; its fine parts go with a broken piece and come back
     const solid = w => JSON.stringify(w.pieces.map(p => p.boxes.map(b => b.slice(0, 7))));
     assert.equal(solid(w), solid(low), 'the same things stand on low and high');
+    for (let k = 0; k < 4000; k++) { // trees and rocks too: a ray meets the same ones
+      const x = (k * 137 % 1201) - 600, z = (k * 89 % 1187) - 590, from = { x, y: w.height(x, z) + 0.6, z }, way = { x: Math.sin(k), y: 0, z: Math.cos(k) };
+      assert.equal(w.ray(from, way, 30).t, low.ray(from, way, 30).t, `low and high differ at ${x} ${z}`);
+    }
     w.detail(0, 0, 1e9);
     for (const c of w.cells.values()) assert(c.mesh.geometry.attributes.position.array.every(Number.isFinite), 'furniture: bad corners');
     const P = w.pieces.find(p => p.fine && p.boxes.length > 3), [c] = P.fine, seen = () => c.mesh.geometry.attributes.position.array.slice(...P.at.get(c).range);
@@ -1741,6 +1745,26 @@ const marks = scene.children.find(o => o.geometry?.attributes.cell), shown = () 
 assert(shown() > 0, 'soot on the wall'); box[1] = box[4] = -1e4; run(1); assert.equal(shown(), 0, 'gone with the wall');
 console.log('deadzone effects ok');
 }
+// Deadzone nature: trunks and rocks are drawn where they stop bullets
+{
+  const { makeNature } = await import('./js/drop/nature.js'), ray = new THREE.Raycaster(), solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  for (const rich of [true, false]) {
+    const N = makeNature({ prop: solid, rich });
+    ['spruce', 'pine', 'oak', 'birch', 'willow', 'rock', 'rock2', 'rock3'].forEach((k, i) => N.put(k, i * 20, 0, 0, 0, 1));
+    N.show(70, 0, 500, false);
+    N.group.updateMatrixWorld();
+    ['spruce', 'pine', 'oak', 'birch', 'willow', 'rock', 'rock2', 'rock3'].forEach((k, i) => {
+      const rock = k.startsWith('rock'), mesh = N.group.children.find(m => m.name.startsWith(k) && m.count && m.material === solid);
+      const reach = (x, y, z, d) => { ray.set(new THREE.Vector3(x, y, z), d); const hit = ray.intersectObject(mesh)[0]; return hit ? hit.distance : Infinity; };
+      // a rock's post: radius 1.05, its top 0.8 above where it is set (0.3 of that below the ground). A trunk's: radius 0.3
+      let sum = 0;
+      for (let a = 0; a < 16; a++) { const s = Math.sin(a * 0.3927), c = Math.cos(a * 0.3927), r = 5 - reach(i * 20 + s * 5, rock ? 0.45 : 1.5, c * 5, new THREE.Vector3(-s, 0, -c)); assert(rock ? r > 0.7 && r < 1.4 : r > 0.2 && r < 0.45, `${k} radius ${r.toFixed(2)}`); sum += r; }
+      assert(Math.abs(sum / 16 - (rock ? 1.05 : 0.3)) < (rock ? 0.15 : 0.06), `${k} mean radius ${(sum / 16).toFixed(2)}`);
+      if (rock) { const top = 5 - reach(i * 20, 5, 0, new THREE.Vector3(0, -1, 0)); assert(top > 0.55 && top < 1.05, `${k} top ${top.toFixed(2)}`); }
+    });
+  }
+}
+console.log('deadzone nature ok');
 
 { // Deadzone bridges: a car drives the whole way over every one, engine pulling, with water underneath
   const { makeWorld } = await import('./js/drop/world.js'), { makeRide, drive } = await import('./js/drop/rides.js'), w = makeWorld(7);
