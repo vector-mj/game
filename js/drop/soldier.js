@@ -141,6 +141,8 @@ const ACTS = {
   heal: [[0, 'grip'], [0.1, 'pouch'], [0.28, 'front'], [0.42, 'thigh'], [0.74, 'thigh'], [0.86, 'front'], [1, 'grip']], // a syringe from the chest pouch into the thigh
 };
 const SPOTS = { side: [0.21, -0.3, -0.02], front: [0.05, 0.02, 0.36], top: [0.01, 0.21, 0.2], in: [0.01, 0.08, 0.175], pouch: [0.1, -0.08, 0.2] };
+// seen from the eyes, the same places have to be in view: from the eyes, x left, y up, z ahead
+const VIEW = { side: [0.24, -0.4, 0.28], front: [0.07, -0.17, 0.46], top: [0.03, -0.1, 0.44], in: [0.03, -0.34, 0.3], pouch: [0.16, -0.36, 0.32], thigh: [0.05, -0.2, 0.44] };
 const PROPS = { // in the hand: when it shows, and its shape, hanging from the hand
   plate: [0.16, 0.82, () => geometry([B(0.24, 0.29, 0.025, 0, -0.13, 0.015, 0x3d4036), B(0.2, 0.03, 0.028, 0, -0.005, 0.015, 0x2a2c26)])],
   heal: [0.1, 0.86, () => geometry([C(0.013, 0.1, 0, 0, 0, 0xd8d4c8), C(0.016, 0.012, 0, 0, -0.056, 0xd23a2a), C(0.002, 0.04, 0, 0, 0.07, 0x9aa0a6)]).rotateX(Math.PI / 2).translate(0, -0.07, 0.01)], // the needle points along the fingers
@@ -432,8 +434,9 @@ export class Soldier {
 
     // the gun: at the hip, at the eye when aiming, across the chest when sprinting or busy; then sway, bob and recoil
     const G = this.gun, holding = !air && !this.wheel && swim < 0.5 && !(V_?.kind === 'climb' && up > 0.3);
-    G.obj.visible = holding && !this.scoped; // through a scope the gun would fill the view
+    G.obj.visible = holding && !this.scoped && !this.help; // both hands on the one you pick up // through a scope the gun would fill the view
     this.eye.set(0, 0.1, 0.08).applyQuaternion(Wq[5]).add(Wp[5]);
+    rot(this.viewQ ??= new Q(), this.aimYaw, -pitch);
     const aimQ = rot(_q, this.aimYaw, -pitch), gq = rot(_r, this.aimYaw + 0.03, -pitch + 0.05), gp = _d.copy(G.butt).applyQuaternion(gq).negate().add(_c.set(-0.13, 0.17, 0.1).applyQuaternion(Wq[3]).add(Wp[3]));
     if (this.first) { rot(gq, this.aimYaw + 0.05, -pitch + 0.03, -0.07); gp.copy(G.sight).applyQuaternion(gq).negate().add(_c.set(-0.1, -0.1, 0.3).applyQuaternion(aimQ).add(this.eye)); } // seen from the eyes: low on the right, all of it in view
     gp.lerp(_e.copy(G.sight).applyQuaternion(aimQ).negate().add(_c.set(0, 0, 0.3).applyQuaternion(aimQ).add(this.eye)), this.first ? this.ads : Math.max(this.ads, prone)); gq.slerp(aimQ, this.first ? this.ads : Math.max(this.ads, prone)); // lying, the rifle stays at the shoulder
@@ -456,7 +459,7 @@ export class Soldier {
     }
     if (flat) gp.y = Math.max(gp.y, pos.y + 0.12); // not into the ground
     const r = this.reload, tilt = r === null ? 0 : Math.sin(Math.PI * clamp(r * 1.1 - 0.05, 0, 1));
-    if (tilt) { gq.multiply(rot(_t, 0.15 * tilt, -0.25 * tilt, 0.55 * tilt)); gp.y -= 0.05 * tilt; }
+    if (tilt) { gq.multiply(rot(_t, 0.15 * tilt, -0.25 * tilt, 0.55 * tilt)); if (this.first) gp.add(_c.set(0.06, 0.08, 0.04).multiplyScalar(tilt).applyQuaternion(this.viewQ)); else gp.y -= 0.05 * tilt; } // from the eyes, brought up where you see it
     const yawRate = wrap(aim - this.lastYaw) / dt, pitchRate = (pitch - this.lastPitch) / dt, k = 1 - 0.75 * this.ads;
     this.lastYaw = aim; this.lastPitch = pitch;
     const sx = spring(this.swayX, clamp(-yawRate * 0.025, -0.15, 0.15), 140, 14, dt), sy = spring(this.swayY, clamp(pitchRate * 0.025, -0.12, 0.12), 140, 14, dt);
@@ -492,9 +495,12 @@ export class Soldier {
       else if (s && this.act?.kind === 'throw') at.copy(this.throwHand(this.act.t, at, Wp[b], Wp[3], fwd, left));
       else if (!s && ACTS[this.act?.kind]) { this.actHand(this.act, at); free = this.act.t > 0.08 && this.act.t < 0.93; }
       else if (!s && swap) { at.lerp(_g.set(0.2, -0.26, 0.08).applyQuaternion(Wq[3]).add(Wp[3]), swap); free = swap > 0.5; }
-      else if (!s && (this.help || this.grab)) { // a hand on the mate being picked up, on the desk, or down to the loot
-        const w = this.help ? 1 : Math.sin(Math.PI * this.grab.t);
-        at.lerp(this.help ?? this.grab.at, w); free = w > 0.5;
+      else if (this.help || (!s && this.grab)) { // both hands pumping on the mate or working the desk; one down to the loot
+        const w = this.help ? 1 : Math.sin(Math.PI * this.grab.t), push = this.help ? 0.05 * Math.sin(this.t * 9) : 0, k2 = s ? -1 : 1;
+        _g.copy(this.help ?? this.grab.at);
+        if (this.help) { _g.addScaledVector(left, k2 * 0.07); _g.y += 0.1 + push; }
+        if (this.first) _g.lerp(this.seen([this.help ? k2 * 0.11 : 0.08, this.help ? -0.24 + push : -0.17, 0.46], _b), 0.85);
+        at.lerp(_g, w); free = w > 0.5;
       }
       else if (this.cycle !== null && GUNS[G.kind].action === 'bolt' && s) { // the right hand works the bolt
         const u = this.cycle, k = u < 0.25 ? ease(u / 0.25) : u > 0.7 ? 1 - ease((u - 0.7) / 0.3) : 1, back = u > 0.25 && u < 0.7 ? Math.sin(Math.PI * (u - 0.25) / 0.45) : 0;
@@ -555,6 +561,7 @@ export class Soldier {
     this.bones[5].scale.setScalar(this.fp ? 1e-4 : 1);
   }
 
+  seen(at, out) { return out.fromArray(at).applyQuaternion(this.viewQ).add(this.eye); } // a place in front of the eyes
   stoop() { // bending over: the needle into the thigh, a hand on a mate, a reach to the ground
     const A = this.act;
     return 0.55 * Math.sin(Math.PI * this.landT) + (A?.kind === 'heal' ? 0.3 * Math.sin(Math.PI * clamp((A.t - 0.25) / 0.6, 0, 1)) : 0) + (this.help ? 0.35 : 0) + (this.grab ? 0.6 * Math.sin(Math.PI * this.grab.t) : 0);
@@ -564,7 +571,7 @@ export class Soldier {
     let i = 0;
     while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
     const [a, pa] = keys[i], [b, pb] = keys[i + 1], k = ease(clamp((t - a) / (b - a), 0, 1));
-    const place = (name, out) => name === 'grip' ? out.copy(at) : name === 'thigh' ? out.set(0.02, -0.14, 0.1).applyQuaternion(Wq[12]).add(Wp[12]) : out.fromArray(SPOTS[name]).add(_n3.set(0, this.first && name === 'front' ? 0.3 : 0, this.first && name === 'front' ? 0.1 : 0)).applyQuaternion(Wq[3]).add(Wp[3]); // seen from the eyes, it comes up into view
+    const place = (name, out) => name === 'grip' ? out.copy(at) : this.first ? this.seen(VIEW[name], out) : name === 'thigh' ? out.set(0.02, -0.14, 0.1).applyQuaternion(Wq[12]).add(Wp[12]) : out.fromArray(SPOTS[name]).applyQuaternion(Wq[3]).add(Wp[3]); // seen from the eyes, it comes up into view
     return at.copy(place(pa, _n1).lerp(place(pb, _n2), k));
   }
   reloadHand(r, gq, gp, cq, cp) { // the left hand's place at reload progress r
@@ -580,6 +587,7 @@ export class Soldier {
     const [a, pa] = path[i], [b, pb] = path[i + 1], t = ease(clamp((r - a) / (b - a), 0, 1)), G = this.gun;
     const place = (name, out) => {
       if (name === 'guard') return out.copy(G.wrist[0]).applyQuaternion(gq).add(gp);
+      if (name === 'pouch' && this.first) return this.seen(VIEW.pouch, out);
       if (name === 'pouch') return out.set(0.1, -0.12, 0.18).applyQuaternion(cq).add(cp);
       if (name === 'over' || name === 'seat') return out.copy(G.magAt).add(_c.set(0.01, name === 'over' ? 0.1 : 0.04, -0.02)).applyQuaternion(gq).add(gp);
       return out.copy(G.magAt).add(_c.set(0.03, name === 'top' ? 0.12 : (name === 'out' ? -0.26 : -0.1) * G.up, name === 'top' ? -0.12 : 0)).applyQuaternion(gq).add(gp);
