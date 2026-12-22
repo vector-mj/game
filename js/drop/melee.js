@@ -1,7 +1,7 @@
 // Close weapons, one system for every mode: their numbers, looks, swings and sounds, and what Pan mode throws.
 import * as THREE from '../../vendor/three.js';
 import { GUNS, MODELS, makeGun } from './guns.js';
-import { side, prism, lathe, strap, solid, slots, screw, rect, box, paint, BLUED, PARK, BLACK, BRASS, WORN, EDGED, IRON, RED, RUBBER, DARK, WALNUT, BEECH, CANVAS, LEATHER, CLAY, MORTAR, STONE, STONE2 } from './gunkit.js';
+import { side, prism, lathe, strap, mold, slots, screw, rect, box, paint, BLUED, PARK, BLACK, BRASS, WORN, EDGED, IRON, RED, RUBBER, DARK, WALNUT, BEECH, CANVAS, LEATHER, CLAY, MORTAR, STONE, STONE2 } from './gunkit.js';
 
 
 // reach in metres, rate: seconds between blows, swing: how the arms go, sound: what a hit sounds like
@@ -17,6 +17,35 @@ Object.assign(GUNS, {
 });
 export const BLADES = ['knife', 'machete', 'crowbar', 'pan', 'cleaver']; // what lies about in ordinary matches
 export const pickBlade = () => { let t = Math.random() * BLADES.reduce((n, k) => n + GUNS[k].loot, 0); for (const k of BLADES) if ((t -= GUNS[k].loot) < 0) return k; return 'knife'; };
+
+// a broken lump: a ball roughened all over, with flat faces knocked off it
+const rough = (x, y, z) => Math.sin(x * 91 + z * 57) * Math.cos(y * 83 - x * 37) + 0.55 * Math.sin(y * 171 + z * 143) * Math.cos(x * 197) + 0.3 * Math.sin(x * 433 - y * 389 + z * 307);
+function lumps(rx, ry, rz, x, y, z, seed) {
+  return lod => {
+    const g = new THREE.SphereGeometry(1, [28, 10, 6][lod], [20, 7, 4][lod]), p = g.attributes.position, v = new THREE.Vector3();
+    const cuts = [...Array(9)].map((_, i) => [new THREE.Vector3(Math.sin(i * 2.4 + seed), Math.cos(i * 4.1 + seed * 2), Math.sin(i * 5.7 + seed * 3)).normalize(), 0.7 + 0.2 * Math.abs(Math.sin(i * 9.3 + seed))]);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      for (const [n, d] of cuts) { const over = v.dot(n) - d; if (over > 0) v.addScaledVector(n, -over * 0.93); }
+      v.multiplyScalar(1 + 0.11 * rough(v.x * 0.05 + seed, v.y * 0.05, v.z * 0.05));
+      p.setXYZ(i, x + v.x * rx, y + v.y * ry, z + v.z * rz);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+}
+function brickBody(lod) { // square, but chipped at its corners and worn at its edges
+  const g = new THREE.BoxGeometry(0.11, 0.074, 0.23, ...[[10, 7, 18], [4, 3, 6], [1, 1, 1]][lod]), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const corner = Math.sign(v.x) * Math.sign(v.z), chip = (corner > 0 ? 0.2 : 0.212) - (Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z));
+    if (chip < 0) v.multiplyScalar(1 + chip / v.length());
+    const edges = (Math.abs(v.x) > 0.052) + (Math.abs(v.y) > 0.035) + (Math.abs(v.z) > 0.112), k = 0.0012 * rough(v.x, v.y, v.z) - (edges > 1 ? 0.0035 : 0);
+    p.setXYZ(i, v.x + Math.sign(v.x) * k, v.y + Math.sign(v.y) * k + 0.01, v.z + Math.sign(v.z) * k + 0.04);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 // the close weapons, in the same parts the guns are made of
 const look = (parts, z) => ({ parts: parts.flat(9), sight: [0, 0.06, 0], butt: [0, 0, -0.4], muzzle: [0, 0.03, z], wl: [0.03, -0.05, -0.04], wr: [-0.025, -0.03, -0.05], mag: [], magAt: [0, 0, 0] });
@@ -47,13 +76,9 @@ Object.assign(MODELS, {
     prism([[0.135, 0.158], [0.135, 0.19], [0.695, 0.19], [0.71, 0.175], [0.695, 0.158]], 0.028, IRON, { b: 0.006 }),
     [-1, 1].map(s => lathe(side([[0.0062, 0.026], [0.0064, 0]], s), DARK, { y: 0.11, z: 0.63, axis: 'x', sides: 20 })), box(0.0126, 0.026, 0.13, 0, 0.02, 0.5, paint(RED, 0x6a1c14), { b: 0.004 }),
     [0.18, 0.26].map(z => screw(0.12, z, 0.012, 0.008))], 0.7),
-  brick: look([prism(rect(-0.075, 0.155, -0.027, 0.047), 0.11, CLAY, { b: 0.007 }), [-0.02, 0.04, 0.1].map(z => lathe([[0.047, 0.019], [0.0485, 0]], paint(CLAY, 0x3a1a12), { z, axis: 'y' })),
-    prism([[0.04, 0.045], [0.052, 0.051], [0.075, 0.05], [0.09, 0.053], [0.108, 0.046]], 0.09, MORTAR, { b: 0.003 }), prism([[0.1, 0.02], [0.13, 0.03], [0.14, 0.048], [0.11, 0.048]], 0.1115, MORTAR, { b: 0 })], 0.16),
-  rock: look([[[0.062, STONE, 0, 0.012, 0.035], [0.042, STONE2, 0.022, 0.03, 0.055], [0.045, STONE, -0.024, 0, 0.0]].map(([r, m, x, y, z]) => {
-    const g = new THREE.DodecahedronGeometry(r, 1), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 1 + 0.22 * Math.sin(p.getX(i) * 190 + p.getY(i) * 130) * Math.cos(p.getZ(i) * 160); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); }
-    return solid(g.translate(x, y, z), m);
-  })], 0.1),
+  brick: look([mold(brickBody, CLAY), [-0.012, 0.042, 0.096].map(z => lathe([[0.0472, 0.019], [0.0486, 0.017], [0.0486, 0]], paint(CLAY, 0x2c130d), { z, axis: 'y' })),
+    mold(lumps(0.04, 0.008, 0.034, 0.018, 0.049, 0.03, 3), MORTAR), mold(lumps(0.026, 0.012, 0.02, -0.03, 0.046, 0.118, 8), MORTAR), mold(lumps(0.006, 0.022, 0.03, 0.055, 0.008, -0.035, 5), MORTAR)], 0.16),
+  rock: look([mold(lumps(0.066, 0.052, 0.07, 0, 0.012, 0.025, 1), STONE), mold(lumps(0.036, 0.03, 0.04, 0.03, 0.028, 0.062, 4), STONE2), mold(lumps(0.03, 0.028, 0.038, -0.035, -0.008, -0.01, 6), STONE2)], 0.1),
 });
 
 // ---------- sounds, made from sines and noise the first time one is needed ----------

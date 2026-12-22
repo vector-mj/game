@@ -3,8 +3,8 @@ import * as THREE from '../../vendor/three.js';
 
 // paints: c colour, t texture, m how metallic, r how rough, w how much the edges wear
 const P = (c, t, m, r, w = 1) => ({ c, t, m, r, w });
-const T = { blued: 0, park: 1, wood: 2, poly: 3, check: 4, weave: 5, camo: 6, turned: 7 };
-const TILE = [0.16, 0.09, 0.26, 0.05, 0.02, 0.012, 0.22, 0.08]; // metres across each texture
+const T = { blued: 0, park: 1, wood: 2, poly: 3, check: 4, weave: 5, camo: 6, turned: 7, stone: 8 };
+const TILE = [0.16, 0.09, 0.26, 0.05, 0.02, 0.012, 0.22, 0.08, 0.11]; // metres across each texture
 export const BLUED = P(0x363a43, T.blued, 0.85, 0.34), PARK = P(0x454844, T.park, 0.6, 0.55), BLACK = P(0x26282a, T.park, 0.5, 0.5),
   STEEL = P(0x8b9096, T.turned, 0.95, 0.3, 0.5), WORN = P(0x6d6b66, T.blued, 0.9, 0.4), BRASS = P(0xc59a48, T.turned, 1, 0.3, 0.3), COPPER = P(0xb5714a, T.turned, 1, 0.34, 0.3),
   WALNUT = P(0x55301a, T.wood, 0, 0.6, 0.5), BIRCH = P(0x7e4a24, T.wood, 0, 0.58, 0.5), BEECH = P(0x683a1e, T.wood, 0, 0.62, 0.5),
@@ -13,7 +13,7 @@ export const BLUED = P(0x363a43, T.blued, 0.85, 0.34), PARK = P(0x454844, T.park
   CANVAS = P(0x6e6a48, T.weave, 0, 0.95, 0.2), LEATHER = P(0x4a3020, T.poly, 0, 0.7, 0.3), TAPE = P(0xb89a5a, T.weave, 0, 0.85, 0),
   WOODS = P(0x4e5938, T.camo, 0.1, 0.6, 0.4), SAND = P(0x7f6d4c, T.camo, 0.1, 0.62, 0.4),
   GLASS = P(0x2d4f74, T.turned, 1, 0.04, 0), RED = P(0x8c2f28, T.park, 0.3, 0.45), HULL = P(0xa8261c, T.poly, 0, 0.45, 0), EDGED = P(0xd3d9de, T.turned, 1, 0.18, 0),
-  IRON = P(0x37393c, T.park, 0.75, 0.5), CLAY = P(0x7a3a28, T.park, 0, 0.95, 0), MORTAR = P(0x857a6a, T.park, 0, 1, 0), STONE = P(0x66635c, T.park, 0, 0.9, 0), STONE2 = P(0x4e4b45, T.park, 0, 0.95, 0);
+  IRON = P(0x37393c, T.park, 0.75, 0.5), CLAY = P(0x8a3e28, T.stone, 0, 0.95, 0), MORTAR = P(0x948876, T.stone, 0, 1, 0), STONE = P(0x726e66, T.stone, 0, 0.9, 0), STONE2 = P(0x55524b, T.stone, 0, 0.95, 0);
 export const paint = (of, c) => ({ ...of, c });
 
 // ---------- shapes ----------
@@ -131,6 +131,17 @@ export function solid(geometry, paint) {
   });
 }
 
+// any three.js shape made for a level, keeping its own normals: smooth where it is smooth
+export function mold(shape, paint) {
+  return part(paint, lod => {
+    let g = shape(lod);
+    if (g.index) g = g.toNonIndexed();
+    const p = g.attributes.position, n = g.attributes.normal, out = [];
+    for (let i = 0; i < p.count; i++) out.push([V().fromBufferAttribute(p, i), V().fromBufferAttribute(n, i), false]);
+    return out;
+  });
+}
+
 // ---------- one mesh out of many parts ----------
 const LONG = [0, 0.028, 0.075], MID = [0, 0.0075, 0.017]; // what is too small to be worth drawing, at each level
 function geometry(parts, lod) {
@@ -203,6 +214,8 @@ function textures() {
   make(T.weave, (u, v) => { const a = Math.sin(u * Math.PI * 32) ** 2, b = Math.sin(v * Math.PI * 32) ** 2, h = ((Math.floor(u * 32) + Math.floor(v * 32)) % 2 ? a : b); return [0.7 + 0.45 * h + 0.2 * (fine(u, v) - 0.5), 1, h, mid(u, v)]; });
   const blot = noise(6, 6), blot2 = noise(7, 5), edge = noise(28, 28);
   make(T.camo, (u, v, i) => { const e = (edge(u, v) - 0.5) * 0.22, k = blot(u, v) + e, k2 = blot2(u, v) + e; return [0.92 + 0.16 * grit(u, v) + 0.4 * s1[i], 0.95 + 0.2 * mid(u, v), grit(u, v) * 0.6, k > 0.62 ? 0.1 : k2 > 0.64 ? 0.9 : 0.5]; });
+  const lump = noise(13, 13), speck = noise(70, 70);
+  make(T.stone, (u, v) => { const l = lump(u, v), f = fine(u, v), k = speck(u, v), pit = Math.max(0, k - 0.68) * 3; return [0.72 + 0.34 * l + 0.2 * f - 0.3 * pit + 0.25 * Math.max(0, grit(u, v) - 0.8) * 4, 1, 0.55 * l + 0.45 * f - 0.3 * pit, 0]; });
   const turnl = noise(3, 200);
   make(T.turned, (u, v, i) => [0.93 + 0.14 * turnl(u, v) + 0.06 * (cloud(u, v) - 0.5) + 0.3 * s1[i], 0.85 + 0.35 * turnl(u, v), 0.5 + 0.2 * turnl(u, v), 0.3 * cloud(u, v) + s1[i]]);
   return Object.assign(new THREE.DataArrayTexture(px, N, N, layers), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
@@ -236,7 +249,7 @@ METAL.onBeforeCompile = s => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vMr.y, vMr.y > 0.3 ? 1.0 : vMr.y, bare);')
     .replace('#include <normal_fragment_maps>', `{
       vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-      float det = dot(sx, r1), bump = skin.b * (abs(vMr.x * 255.0 - 4.5) < 1.0 ? 0.0007 : 0.00016);
+      float det = dot(sx, r1), bump = skin.b * (abs(vMr.x * 255.0 - 4.5) < 1.0 ? 0.0007 : vMr.x * 255.0 > 7.5 ? 0.0018 : 0.00016);
       vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
       normal = normalize(abs(det) * normal - g);
     }`);

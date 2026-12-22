@@ -7,6 +7,7 @@ import { GUNS, makeGun, setDetail } from './soldier.js';
 import { PARTS, fitted } from './guns.js';
 import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
+import { makeObject } from './objects.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
 import { keepIn } from './moves.js';
@@ -46,6 +47,7 @@ function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
 const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene, { low });
 scene.add(world.group, world.water);
+for (const st of world.stations) { const m = makeObject('station'); m.position.set(st.x, st.y, st.z); scene.add(m); } // the shells round the buy stations
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
 const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world, vis: Q.vis });

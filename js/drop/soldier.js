@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
+import { makeObject, haveObject } from './objects.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
 export { GUNS, makeGun, person };
 
@@ -56,6 +57,7 @@ if (worker) {
   };
   worker.onmessage = ({ data }) => {
     if (data.gun) return haveShapes(data.gun, data.sets.map(set => set?.map(unpack)));
+    if (data.object) return haveObject(data.object, data.sets.map(unpack));
     (data.key[0] === '{' ? bodies : dressed).set(data.key, unpack(data)); waiting.delete(data.key);
   };
   worker.postMessage({ guns: true }); // every gun, ahead of the match
@@ -116,12 +118,18 @@ const ACTS = {
 const SPOTS = { side: [0.21, -0.3, -0.02], front: [0.05, 0.02, 0.36], top: [0.01, 0.21, 0.2], in: [0.01, 0.08, 0.175], pouch: [0.1, -0.08, 0.2] };
 // seen from the eyes, the same places have to be in view: from the eyes, x left, y up, z ahead
 const VIEW = { side: [0.24, -0.4, 0.28], front: [0.07, -0.17, 0.46], top: [0.03, -0.1, 0.44], in: [0.03, -0.34, 0.3], pouch: [0.16, -0.36, 0.32], thigh: [0.05, -0.2, 0.44] };
-const PROPS = { // in the hand: when it shows, and its shape, hanging from the hand
-  plate: [0.16, 0.82, () => geometry([B(0.24, 0.29, 0.025, 0, -0.13, 0.015, 0x3d4036), B(0.2, 0.03, 0.028, 0, -0.005, 0.015, 0x2a2c26)])],
-  heal: [0.1, 0.86, () => geometry([C(0.013, 0.1, 0, 0, 0, 0xd8d4c8), C(0.016, 0.012, 0, 0, -0.056, 0xd23a2a), C(0.002, 0.04, 0, 0, 0.07, 0x9aa0a6)]).rotateX(Math.PI / 2).translate(0, -0.07, 0.01)], // the needle points along the fingers
+const PROPS = { // in the left hand: when it shows, what, and where its middle hangs from the hand
+  plate: [0.16, 0.82, 'plate', [0, -0.28, 0.02]],
+  heal: [0.1, 0.86, 'syringe', [0, -0.07, 0.015], Math.PI / 2], // the needle points along the fingers
 };
 const MARK = new THREE.MeshBasicMaterial({ color: 0x5ab0ff, depthTest: false, transparent: true, opacity: 0.9 });
-const _n1 = new V(), _n2 = new V(), _n3 = new V(), _n4 = new V(), NADE = new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.25, 1), NADEMAT = new THREE.MeshLambertMaterial({ color: 0x4b5a30 });
+const _n1 = new V(), _n2 = new V(), _n3 = new V(), _n4 = new V();
+// a thing in a hand, held about its middle
+function inHand(name, [x, y, z], tip = 0) {
+  const g = new THREE.Group(), m = GUNS[name] ? makeGun(name).obj : makeObject(name);
+  m.position.set(x, y, z); m.rotation.x = tip; if (['mine', 'beacon', 'ammobox'].includes(name)) m.scale.setScalar(0.6); g.add(m);
+  return g;
+}
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _l = new V(), _p = new V(), _g = new V(), _q = new Q(), _r = new Q(), _s = new Q(), _t = new Q(), _u = new Q();
 
 // The ragdoll: when killed the body goes limp. A point at each joint, and five more past the head, toes and fingers,
@@ -557,10 +565,10 @@ export class Soldier {
       if (free) point(Wq[b + 2], _c, fwd); else Wq[b + 2].multiplyQuaternions(gq, GRIP[s]);
     }
     const held = this.act?.kind === 'throw' && this.act.t < 0.62;
-    if (held && !this._held) { this._held = new THREE.Mesh(NADE, NADEMAT); this.obj.add(this._held); }
-    if (this._held) { this._held.visible = held; if (held) this._held.position.copy(Wp[11]).sub(pos); }
-    const prop = PROPS[this.act?.kind], shows = prop && this.act.t > prop[0] && this.act.t < prop[1];
-    if (shows && this._prop?.userData.kind !== this.act.kind) { if (this._prop) this.obj.remove(this._prop); this._prop = new THREE.Mesh(prop[3] ??= prop[2](), MAT); this._prop.userData.kind = this.act.kind; this.obj.add(this._prop); }
+    if (held && this._held?.userData.kind !== this.act.nk) { if (this._held) this.obj.remove(this._held); const n = this.act.nk; this._held = inHand(n, GUNS[n] ? [0, 0, n === 'pan' ? -0.02 : -0.04] : [0, -0.07, 0]); this._held.userData.kind = n; this.obj.add(this._held); }
+    if (this._held) { this._held.visible = held; if (held) this._held.position.set(0, -0.075, 0.02).applyQuaternion(Wq[11]).add(Wp[11]).sub(pos); }
+    const prop = PROPS[this.act?.kind], shows = prop && this.act.t > prop[0] && this.act.t < prop[1], what = shows && (this.act.gear ?? prop[2]);
+    if (shows && this._prop?.userData.kind !== what) { if (this._prop) this.obj.remove(this._prop); this._prop = this.act.gear ? inHand(what, [0, -0.2, 0.03]) : inHand(what, prop[3], prop[4]); if (what === 'plate') this._prop.children[0].rotation.y = Math.PI; else if (what === 'syringe') this._prop.children[0].scale.setScalar(1.3); this._prop.userData.kind = what; this.obj.add(this._prop); }
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
     const { feed, loads, how = 'mag' } = GUNS[G.kind];

@@ -10,17 +10,6 @@ export function darkAt(t) { // 0 by day, 1 in the night
 }
 export const GOGGLES = { nv: { name: 'Night goggles' }, heat: { name: 'Heat goggles' } };
 
-const GEO = new THREE.BoxGeometry(0.24, 0.09, 0.08), EYE = new THREE.CylinderGeometry(0.035, 0.04, 0.09, 8).rotateX(Math.PI / 2), LENS = new THREE.CircleGeometry(0.028, 8), mats = {};
-export function goggleMesh(k) { // lying on the floor; the lenses glint, so they can be found in the dark
-  const g = new THREE.Group(), body = mats.body ??= new THREE.MeshLambertMaterial({ color: 0x3a4032 });
-  const lens = mats[k] ??= new THREE.MeshBasicMaterial({ color: k === 'nv' ? 0x6dff8a : 0xff9a30, toneMapped: false });
-  g.add(new THREE.Mesh(GEO, body));
-  for (const x of [-0.06, 0.06]) {
-    const a = new THREE.Mesh(EYE, body), b = new THREE.Mesh(LENS, lens);
-    a.position.set(x, 0, 0.08); b.position.set(x, 0, 0.127); g.add(a, b);
-  }
-  return g;
-}
 const UP = new THREE.Vector3(0, 1, 0);
 export const indoor = (world, p) => world.ray(new THREE.Vector3(p.x, p.y + 0.6, p.z), UP, 14).what === 'wall'; // a roof overhead
 

@@ -7,12 +7,12 @@ import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden } f
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { GEAR, noGear, lootGear, nextGear, makeGear } from './gear.js';
-import { makeItem } from './items.js';
+import { makeObject } from './objects.js';
 import { makeShip, spinProps, SEATS, SEAT_AT, GUN_AT, HULL, BOMB, ENGINE } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, place as placeRide, drive, fly, sail, stage, wear, burnOut, FUSE, BURNT } from './rides.js';
 import { MODES, allowed, lootOf } from './modes.js';
 import { mount, climb } from './ladders.js';
-import { darkAt, GOGGLES, goggleMesh, indoor } from './night.js';
+import { darkAt, GOGGLES, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
 import { makeHorde } from './zombies.js';
 
@@ -25,7 +25,7 @@ export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, 
 export const NADES = { frag: { name: 'Frag', fuse: 2.6, col: 0x4b5a30 }, smoke: { name: 'Smoke', fuse: 1.8, col: 0xc9c9c0 }, stun: { name: 'Stun', fuse: 1.6, col: 0x2f3338 }, flash: { name: 'Flash', fuse: 1.5, col: 0xd8d8d0 }, fire: { name: 'Incendiary', fuse: 2, col: 0x8a3a26 } };
 export const nadeName = k => NADES[k].thrown ? NADES[k].name : NADES[k].name + ' grenade', nadeMax = k => NADES[k].max ?? MAX.nades;
 Object.assign(NADES, THROWN);
-const NV = 17, NGEO = new THREE.SphereGeometry(0.055, 8, 6).scale(1, 1.25, 1), NTOP = new THREE.BoxGeometry(0.03, 0.05, 0.06).translate(0, 0.075, 0.01), NMAT = {}, none = () => Object.fromEntries(Object.keys(NADES).map(k => [k, 0]));
+const NV = 17, none = () => Object.fromEntries(Object.keys(NADES).map(k => [k, 0]));
 // the zone's wall: blue, thickest near the sea, with slow bands of light drifting up
 const zoneSkin = () => new THREE.ShaderMaterial({
   transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: { t: { value: 0 } },
@@ -39,7 +39,12 @@ const plumeSkin = () => new THREE.ShaderMaterial({
   vertexShader: 'uniform float t; varying vec3 q; void main() { vec3 p = position; float h = p.y / 260.0; p.xz *= 1.0 + 0.22 * sin(p.y * 0.21 - t * 2.2) + 0.14 * sin(p.y * 0.57 - t * 3.7 + atan(p.z, p.x) * 3.0); p.x += h * h * 22.0; q = vec3(atan(position.z, position.x), position.y, h); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
   fragmentShader: 'uniform float t; uniform float fade; varying vec3 q; void main() { float puff = sin(q.y * 0.16 - t * 2.6 + sin(q.x * 3.0 + q.y * 0.05) * 2.0) * sin(q.x * 5.0 + q.y * 0.09 - t); gl_FragColor = vec4(mix(vec3(0.72, 0.07, 0.04), vec3(1.0, 0.36, 0.26), 0.5 + 0.5 * puff), (0.62 + 0.2 * puff) * (1.0 - smoothstep(0.55, 1.0, q.z)) * fade); }',
 });
-function nadeMesh(nk) { if (NADES[nk].mesh) return NADES[nk].mesh(); const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, NMAT[nk] ??= new THREE.MeshLambertMaterial({ color: NADES[nk].col })), new THREE.Mesh(NTOP, NMAT.top ??= new THREE.MeshLambertMaterial({ color: 0x77776e }))); return g; }
+function nadeMesh(nk) {
+  if (NADES[nk].mesh) return NADES[nk].mesh();
+  const g = new THREE.Group(), m = makeObject(nk, false);
+  m.position.y = -0.075; g.add(m); g.scale.setScalar(1.35);
+  return g;
+}
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
 export const STAGES = [[300, 180, 0.55, 1], [210, 150, 0.65, 2], [180, 120, 0.65, 3], [150, 105, 0.55, 5], [120, 80, 0.45, 8], [90, 75, 0, 12]]; // about half an hour in all
 // a long match: at first bots notice each other late and shoot each other badly, less so as it goes on (with you it is as ever)
@@ -47,7 +52,6 @@ const CALM = 0.15, CALM_ENDS = 2100; // their sight and aim on each other at fir
 const PREF = { melee: 1.5, pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['rock', 'Rocks ×5', 100], ['brick', 'Bricks ×3', 200], ['pan', 'Throwing pan', 400], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['fire', 'Incendiary grenade', 500], ['flash', 'Flashbang', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
 WARES.push(...Object.entries(GEAR).map(([k, g]) => [k, g.name, g.price]));
-const gearProto = {};
 const IDLE = { lean: 0, melee: false, mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, gear: false, gearNext: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export const SUPPLY = [['sniper', 'heavysniper', 'lmg', 'launcher'], ['dmr', 'heavyar', 'oldlmg']], ROCKET_DMG = { blast: 130, vehicle: 420 }; // what a supply drop may hold, and what a rocket does
@@ -228,26 +232,27 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- loot ----------
-  const IGEO = { wear: [new THREE.CylinderGeometry(0.11, 0.11, 0.4, 8).rotateZ(Math.PI / 2), 0x3f4428], gear: [new THREE.BoxGeometry(0.34, 0.03, 0.34).translate(0, -0.1, 0), 0x3a4048], ammo: [new THREE.BoxGeometry(0.3, 0.18, 0.2), 0x5a6440], plate: [new THREE.BoxGeometry(0.3, 0.38, 0.05).rotateX(-1.2), 0x6a7074], cash: [new THREE.BoxGeometry(0.22, 0.09, 0.11), 0x4f9a4a], att: [new THREE.BoxGeometry(0.26, 0.1, 0.12), 0x2b2f33], med: [new THREE.BoxGeometry(0.32, 0.17, 0.24), 0xe8e4da], crate: [new THREE.BoxGeometry(0.75, 0.42, 0.5), 0x3b4035] };
-  const IMAT = {}, CROSS = new THREE.BoxGeometry(0.2, 0.02, 0.06), RED = new THREE.MeshLambertMaterial({ color: 0xc8302a }), STRIPE = [new THREE.BoxGeometry(0.77, 0.06, 0.52), new THREE.MeshLambertMaterial({ color: 0xd8b040 })];
+  // how each thing lies: which model, how much larger than life so it is seen, and how it is tipped
+  const LIE = { nade: ['', 1.7], ammo: ['ammo', 1.25], plate: ['plate', 1, -1.35], med: ['med', 1.15], cash: ['cash', 1.4], att: ['att_', 1.5], wear: ['', 1], goggle: ['', 1.4], gear: ['', 1], crate: ['crate', 1] };
+  function lying(kind, more) {
+    if (kind === 'nade') return nadeMesh(more.nk);
+    const [name, size, tip = 0] = LIE[kind];
+    const m = makeObject(kind === 'att' ? name + more.part : kind === 'wear' ? WEAR[more.wear].slot : kind === 'goggle' || kind === 'gear' ? more.gk : name, kind === 'crate');
+    m.scale.setScalar(size); m.rotation.x = tip;
+    m.position.set(0, kind === 'crate' ? -0.21 : -0.12, 0); if (tip) m.position.set(0, -0.09, 0.14);
+    return m;
+  }
   function addItem(kind, x, y, z, more = {}) {
     const mesh = skipHidden(new THREE.Group());
     if (kind === 'gun') { const g = dress(makeGun(more.gun), more.att).obj; g.rotation.z = Math.PI / 2; mesh.add(g); }
-    else if (kind === 'goggle') mesh.add(goggleMesh(more.gk));
-    else if (kind !== 'nade' && !more.plain) {
-      const [geo, col] = IGEO[kind];
-      mesh.add(new THREE.Mesh(geo, IMAT[kind] ??= new THREE.MeshLambertMaterial({ color: col })));
-      if (kind === 'med') { const a = new THREE.Mesh(CROSS, RED), b = new THREE.Mesh(CROSS, RED); a.position.y = b.position.y = 0.09; b.rotation.y = Math.PI / 2; mesh.add(a, b); }
-      if (kind === 'crate') { const s = new THREE.Mesh(...STRIPE); s.position.y = 0.1; mesh.add(s); }
-    }
-    if (kind === 'nade') mesh.add(nadeMesh(more.nk));
-    if (kind === 'gear') { const m = (gearProto[more.gk] ??= makeItem(more.gk)).clone(); m.scale.setScalar(0.4); m.position.y = -0.1; mesh.add(m); }
+    else if (!more.plain) mesh.add(lying(kind, more));
     const base = y + (kind === 'crate' ? 0.21 : 0.12);
     mesh.position.set(x, base, z); mesh.rotation.y = rnd() * 6.28; mesh.visible = false; scene.add(mesh);
     const it = { kind, pos: mesh.position, base, mesh, ...more };
     items.push(it);
     return it;
   }
+  G.addItem = addItem; G.dropNow = () => { dropT = 0; }; // for tests and pictures
   function removeItem(it) { scene.remove(it.mesh); const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); }
   const lootGun = () => { let t = rnd() * LOOTS; for (const k of loot) if ((t -= GUNS[k].loot) < 0) return k; return 'rifle'; };
   for (const sp of world.spots) for (let n = 0; n < 3; n++) {
@@ -1171,15 +1176,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- supply drops: a crate on a parachute every few minutes, red smoke where it lands, the best gear inside ----------
   G.drops = []; G.strikes = []; let dropT = M.br ? 270 : 150;
-  const CRATEMAT = [0x41617a, 0xb9342a, 0xe4ddc8, 0x23282c].map(c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+  const CRATEMAT = [0xb9342a, 0xe4ddc8].map(c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
   function dropMesh() { // a steel case under a red cover, strapped down, hanging from a red and white chute
-    const g = new THREE.Group(), part = (m, w, h, d, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), CRATEMAT[m]); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
-    part(0, 1.7, 0.95, 1.2, 0, 0.55, 0); part(1, 1.82, 0.32, 1.32, 0, 1.18, 0);
-    for (const x of [-0.8, 0.8]) for (const z of [-0.55, 0.55]) part(3, 0.16, 1.02, 0.16, x, 0.55, z);
-    for (const x of [-0.42, 0.42]) part(3, 0.1, 1.36, 1.36, x, 0.69, 0);
-    for (const x of [-0.6, 0.6]) part(3, 0.3, 0.12, 1.3, x, 0.06, 0);
+    const g = new THREE.Group().add(makeObject('airdrop'));
     const canopy = new THREE.Group();
-    for (let k = 0; k < 8; k++) { const o = new THREE.Mesh(new THREE.SphereGeometry(3.4, 3, 6, k * Math.PI / 4, Math.PI / 4, 0, 1.1), CRATEMAT[1 + k % 2]); o.position.y = 5.2; o.castShadow = true; canopy.add(o); }
+    for (let k = 0; k < 8; k++) { const o = new THREE.Mesh(new THREE.SphereGeometry(3.4, 3, 6, k * Math.PI / 4, Math.PI / 4, 0, 1.1), CRATEMAT[k % 2]); o.position.y = 5.2; o.castShadow = true; canopy.add(o); }
     g.add(canopy); g.userData.canopy = canopy; scene.add(g);
     const smoke = new THREE.Mesh(PLUME, plumeSkin()); smoke.renderOrder = 6; smoke.frustumCulled = false; scene.add(smoke); g.userData.smoke = smoke;
     return g;

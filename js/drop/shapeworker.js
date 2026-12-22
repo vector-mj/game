@@ -3,6 +3,7 @@ import { buildBody } from './body.js';
 import { wearParts } from './wear.js';
 import { MODELS, gunShapes } from './guns.js';
 import './melee.js'; // adds its own to the guns
+import { OBJECTS, objectShapes } from './objects.js';
 import { build } from './undead.js';
 import { paintSkin } from './transport.js';
 
@@ -16,6 +17,10 @@ onmessage = async ({ data: { plane, guns, dead, key, look, seed, name, face, lod
     for (const gun in MODELS) {
       await new Promise(r => setTimeout(r)); // a soldier asked for meanwhile goes first
       postMessage({ gun, sets: gunShapes(gun).map(set => set && set.map(pack)) });
+    }
+    for (const object in OBJECTS) {
+      await new Promise(r => setTimeout(r));
+      postMessage({ object, sets: objectShapes(object).map(pack) });
     }
     return;
   }
