@@ -22,6 +22,7 @@ import { makeWorld } from './js/drop/world.js';
 import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
+import { makeRide, sail } from './js/drop/rides.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
@@ -725,6 +726,42 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
   console.log(`deadzone: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
+// Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
+{
+  const w = makeWorld(7), up = w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5);
+  let got = 0;
+  for (const to of up) { // from the street, by the way it is told, opening what is shut
+    const p = { x: to.x, y: 0, z: to.z };
+    for (let k = 0; k < 40 && Math.abs(p.y - w.height(p.x, p.z)) > 0.1; k++) { p.x += 3; p.y = w.floor(p.x, p.z, w.height(p.x, p.z) + 0.2); }
+    for (let i = 0; i < 60 * 25; i++) {
+      const at = w.way(p, to), dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
+      if (Math.hypot(to.x - p.x, to.z - p.z) < 1.2 && Math.abs(to.y - p.y) < 0.5) { got++; break; }
+      if (d > 0.05) { p.x += dx / d * 4 / 60; p.z += dz / d * 4 / 60; }
+      w.open(p); w.push(p, 0.32, 1.8); p.y = w.floor(p.x, p.z, p.y);
+    }
+  }
+  assert(up.length > 20 && got > up.length * 0.7, `upstairs reached: ${got} of ${up.length}`);
+  w.reset();
+  const d = w.doors.find(d => !d.open), across = () => { const p = { x: d.x, y: d.y, z: d.z }; w.push(p, 0.32, 1.8); return Math.hypot(p.x - d.x, p.z - d.z); };
+  const shut = across(); w.swing(d, true);
+  assert(shut > 0.2 && across() < 0.1, `a shut door stops you, an open one does not: ${shut}`);
+  const pane = w.pieces.find(P => P.boxes[0]?.[6] === 'glass'), b = pane.boxes[0], thin = b[3] - b[0] < b[5] - b[2];
+  const o = { x: (b[0] + b[3]) / 2 - (thin ? 0.6 : 0), y: (b[1] + b[4]) / 2 + 0.2, z: (b[2] + b[5]) / 2 - (thin ? 0 : 0.6) }, dir = { x: +thin, y: 0, z: +!thin };
+  const hit = w.ray(o, dir, 3);
+  assert(hit.glass.length === 1 && hit.t > 0.7, 'sight goes through glass');
+  assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
+  assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
+  console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
+{
+  const w = makeWorld(7), R = makeRide('boat', w.moorings[0].x, 0, w.moorings[0].z, w.moorings[0].yaw);
+  assert(w.moorings.length >= 4 && w.moorings.every(m => w.height(m.x, m.z) < -1), 'moorings on water');
+  for (let f = 0; f < 60 * 4; f++) sail(R, 1 / 60, { az: 1, ax: 0 }, w);
+  assert(Math.hypot(R.pos.x - R.home.x, R.pos.z - R.home.z) > 20, 'it sails out from the harbour');
+  R.yaw += Math.PI;
+  for (let f = 0; f < 60 * 20; f++) { sail(R, 1 / 60, { az: 1, ax: 0 }, w); assert(w.height(R.pos.x, R.pos.z) < -0.6, 'never onto the land'); }
+}
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };
@@ -758,6 +795,51 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     step(1, { med: true }); let thigh = 9;
     for (let f = 0; f < 72; f++) { step(1); thigh = Math.min(thigh, me.s.Wp[8].distanceTo(chest.set(0.02, -0.14, 0.1).applyQuaternion(me.s.Wq[12]).add(me.s.Wp[12]))); }
     assert(thigh < 0.1 && me.hp === 100, `the needle into the thigh: hand ${thigh.toFixed(2)} m off, hp ${me.hp}`);
+  }
+  { // a rifle bullet goes through a house wall with less on it
+    const H2 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H2.me, foe = H2.agents[9];
+    let tried = 0, hit = 0;
+    for (const p of w.spots) {
+      const o = new THREE.Vector3(p.x, p.y + 1.2, p.z), d = new THREE.Vector3(1, 0, 0), r = w.ray(o, d, 8);
+      if (r.what !== 'wall' || w.ray(o.clone().setX(o.x + r.t + 0.23), d, 1.5).what) continue; // a single wall with room behind it
+      const stand = (a, x) => { a.s.pos.set(x, p.y, p.z); Object.assign(a, { state: 'ground', armor: 0, hp: 100 }); a.s.mode = 'stand'; a.s.crouch = 0; a.p.grounded = true; };
+      stand(foe, p.x); stand(me, p.x + r.t + 1.2);
+      Object.assign(me, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0, cool: 0 }); me.s.setGun('rifle'); me.s.ads = 1;
+      H2.eyeOf(me, pc.aimO); pc.aimD.set(p.x, p.y + 1, p.z).sub(pc.aimO).normalize();
+      me.s.reload = me.s.act = null; H2.fire(me, { ...pc, fire: true, firePressed: true });
+      if (foe.hp < 100) { hit++; assert(100 - foe.hp < 23, `through a wall it does less: ${100 - foe.hp}`); }
+      if (++tried === 12) break;
+    }
+    assert(tried > 3 && hit >= tried - 2, `through walls: ${hit} of ${tried}`);
+    let pane = null, from = null; // and a bullet fired at a window breaks it
+    for (const p of w.spots) {
+      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const o = new THREE.Vector3(p.x, p.y + 1.6, p.z), d = new THREE.Vector3(x, 0, z), g = w.ray(o, d, 8).glass?.[0];
+        if (g && !g.piece.gone) { pane = g.piece; from = [o, d]; break; }
+      }
+      if (pane) break;
+    }
+    assert(pane, 'a window in sight of a loot spot');
+    Object.assign(me, { mag: { rifle: 30 }, cool: 0 }); me.s.pos.set(from[0].x, from[0].y - 1.6, from[0].z); me.s.ads = 1;
+    pc.aimO.copy(from[0]); pc.aimD.copy(from[1]); me.s.reload = me.s.act = null; H2.fire(me, { ...pc, fire: true, firePressed: true });
+    assert(pane.gone, 'the shot breaks the glass');
+    H2.dispose();
+  }
+  { // a part found is fitted, taken off in the backpack, and put back; the magazine gives back what no longer fits
+    const H3 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H3.me;
+    Object.assign(me, { state: 'ground', guns: ['rifle', null], mag: { rifle: 30 }, att: {}, parts: { extmag: 1 }, slot: 0, ammo: 60 }); me.s.setGun('rifle');
+    assert(H3.fit('extmag', 0) && H3.stats(me).mag === 45 && !me.parts.extmag);
+    me.mag.rifle = 45; assert(H3.unfit(0, 'mag') && me.mag.rifle === 30 && me.ammo === 75 && me.parts.extmag === 1);
+    assert(!H3.fit('extmag', 1) && !H3.fit('dot', 0), 'no gun there, or it does not fit');
+    assert(H3.carried().some(e => e.kind === 'att' && e.fit[0] && !e.fit[1]));
+    H3.dispose();
+  }
+  { // the sounds know where they are: boards and a room inside a house, grass or road outside
+    const H4 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), kinds = new Set(w.spots.map(p => H4.surface(new THREE.Vector3(p.x, p.y, p.z))));
+    assert(kinds.has('wood') && w.spots.some(p => H4.indoors(new THREE.Vector3(p.x, p.y, p.z))), `under a roof: ${[...kinds]}`);
+    assert(!H4.indoors(new THREE.Vector3(w.field.x, w.field.y, w.field.z + 48)) || !H4.indoors(new THREE.Vector3(w.field.x, w.field.y + 40, w.field.z)), 'the open air');
+    assert(H4.surface(new THREE.Vector3(0, -0.5, 999)) === 'water');
+    H4.dispose();
   }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
@@ -847,6 +929,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(me.state === 'ground' && car.crew.every(c => !c) && me.s.pos.distanceTo(car.pos) > 1.5, 'out of the car');
     // a bullet into the body stops there; a driver runs a bot over; a blast with people inside leaves a burning wreck, then a new car
     const foe = D.agents[9], mate = D.agents[8]; mate.team = me.team;
+    car.pos.set(car.home.x, car.home.y, car.home.z); car.yaw = car.home.yaw; car.speed = 0; // back by the road, where the way ahead is clear
     stand(foe, car.pos.x + Math.sin(car.yaw) * 30, car.pos.z + Math.cos(car.yaw) * 30);
     const hp0 = car.hp, o = new THREE.Vector3(car.pos.x - Math.cos(car.yaw) * 8, car.pos.y + 0.6, car.pos.z + Math.sin(car.yaw) * 8);
     pc.aimO.copy(o); pc.aimD.set(car.pos.x, car.pos.y + 0.6, car.pos.z).sub(o).normalize();
@@ -1008,9 +1091,29 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const [k, g] of Object.entries(GUNS)) {
     assert(MODELS[k] && makeGun(k).obj.geometry.attributes.position.count > 0, k + ' has a model');
     for (const [, n] of RELOADS[g.how ?? 'mag']) assert(HAND_NAMES.includes(n), `${k}: no sound ${n}`);
+    assert(['hush', 'hushBig', 'step_water'].every(n => HAND_NAMES.includes(n)));
     if (g.rocket) continue;
     assert(SHOT_NAMES.includes(k), k + ' has a shot');
     for (const far of [false, true]) { const peak = loud(shot(k, far)); assert(peak > 0.3 && peak < 1, `${k} peaks at ${peak}`); }
+  }
+}
+
+{ // Deadzone ballistics: a bullet goes through a thin wall or a floor and not a thick one; a recoil pattern repeats
+  const { GUNS, piercing, recoilOf } = await import('./js/drop/guns.js');
+  assert(piercing(GUNS.rifle, 0.22) > 0.3 && piercing(GUNS.rifle, 0.12) > piercing(GUNS.rifle, 0.22) && !piercing(GUNS.rifle, 0.7) && !piercing(GUNS.shotgun, 0.22), 'what stops a bullet');
+  assert(Object.values(GUNS).every(g => g.rocket || g.speed > 300), 'every gun has a muzzle speed');
+  assert.deepEqual(recoilOf('rifle', 3), recoilOf('rifle', 3)); assert(recoilOf('rifle', 9)[0] > recoilOf('rifle', 0)[0] && recoilOf('rifle', 4)[1] !== recoilOf('rifle', 12)[1]);
+}
+
+{ // Deadzone attachments: they fit what they should, change the numbers, and show on the gun
+  const { GUNS, PARTS, fits, fitted, dress, makeGun } = await import('./js/drop/guns.js');
+  assert(fits('silencer', 'rifle') && !fits('silencer', 'shotgun') && !fits('silencer', 'revolver') && !fits('extmag', 'lmg') && !fits('dot', 'rifle') && fits('dot', 'pistol'));
+  const g = fitted('rifle', { mag: 'extmag', grip: 'grip', muzzle: 'silencer', sight: 'scope' });
+  assert(g.mag === 45 && g.kick < GUNS.rifle.kick && g.quiet && g.zoom === 2.5 && fitted('rifle', {}) === GUNS.rifle && GUNS.rifle.mag === 30);
+  for (const kind of Object.keys(GUNS)) for (const [p, { slot }] of Object.entries(PARTS)) if (fits(p, kind)) {
+    const gun = makeGun(kind), was = gun.muzzle.z;
+    dress(gun, { [slot]: p }); assert(gun.extra || p === 'extmag', `${p} is not seen on the ${kind}`);
+    dress(gun, {}); assert(!gun.extra && gun.muzzle.z === was && gun.mag.scale.y === 1, `${p} comes off the ${kind}`);
   }
 }
 
@@ -1029,4 +1132,26 @@ console.log('all ok');
   const S = { ac: { currentTime: 0.1 }, shots: [v(true, 0.8), ...Array.from({ length: 11 }, () => v(false, 0.5))] };
   assert(!shotRoom(S, false, false, 0.1) && S.shots.length === 12, 'a faint shot is left out');
   assert(shotRoom(S, true, false, 0.8) && S.shots.length === 11 && S.shots[0].own, 'yours takes a place from another');
+}
+{ // Deadzone lobby: every gun has a full sheet in the armory, and the squad has a dry, open walk
+  const { gunSheet } = await import('./js/drop/armory.js'), { findLoop, MODE_LIST } = await import('./js/drop/lobby.js');
+  const { GUNS } = await import('./js/drop/guns.js'), { MODES } = await import('./js/drop/game.js');
+  assert(MODE_LIST.every(m => MODES[m.id]), 'each menu button starts a mode there is');
+  for (const k in GUNS) {
+    const d = gunSheet(k);
+    assert(d.found !== 'Not found on the island' && d.rows.length >= 6, k + ' can be found and has numbers');
+    assert(d.rows.every(([, v, f]) => !/NaN|undefined/.test(v) && (f === null || (f >= 0 && f <= 1))), k + ' numbers are whole');
+  }
+  const world = makeWorld(7, { rich: false }), L = findLoop(world);
+  assert(L.r > 10, 'a real walk was found, not the last resort');
+  for (let a = 0; a < 6.28; a += 0.05) assert(world.height(L.x + Math.sin(a) * L.r, L.z + Math.cos(a) * L.r) > 1, 'the walk is dry');
+}
+
+{ // Deadzone tracers: every streak is gone soon after the shot
+  const scene = new THREE.Scene(), fx = makeFx(scene), m = new THREE.Matrix4();
+  for (const len of [0.5, 4, 200]) fx.tracer(new THREE.Vector3(), new THREE.Vector3(0, 0, len));
+  const shown = () => { let n = 0; for (const o of scene.children) if (o.count === 96 && o.material.transparent) for (let i = 0; i < 96; i++) { o.getMatrixAt(i, m); if (m.determinant()) n++; } return n; };
+  fx.update(0.001); assert.equal(shown(), 3, 'seen as they fly');
+  for (let f = 0; f < 30; f++) fx.update(1 / 30);
+  assert.equal(shown(), 0, 'and then gone');
 }
