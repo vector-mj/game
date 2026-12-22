@@ -725,6 +725,26 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
   console.log(`deadzone: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
+// Deadzone throwables and gear: each does its job, and bots react to it
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 }, seen = {};
+  const ui = new Proxy({}, { get: (_, k) => v => { seen[k] = v; } });
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const T = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = T.me, foe = T.agents[5], t0 = w.towns[0];
+  const tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); T.tick(1 / 30, pc); } };
+  const stand = (a, dx = 0, dz = 0) => { const x = t0.x + dx, z = t0.z + dz; a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground', hp: 100, armor: 0, slow: 0 }); a.s.mode = 'stand'; a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); };
+  const clear = () => { for (const a of T.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); } T.nades.length = T.fires.length = 0; for (const it of T.items.splice(0)) scene.remove(it.mesh); };
+  const pop = (nk, at, by = me) => T.nades.push({ nk, by, pos: at.clone(), vel: new THREE.Vector3(), t: 9, mesh: new THREE.Group(), rest: true });
+  T.judgeT = 1e9; clear(); stand(me, 0, -60); stand(foe);
+  { // incendiary
+    const d0 = foe.s.pos.clone(); foe.hp = 1000; pop('fire', d0); tick(2);
+    assert(T.fires.length && foe.hp < 1000, `incendiary burns: ${foe.hp}`);
+    tick(90);
+    assert(foe.s.pos.distanceTo(d0) > 3.5, `a bot gets out of the fire: ${foe.s.pos.distanceTo(d0).toFixed(1)}`);
+    T.fires.length = 0;
+  }
+  T.dispose();
+}
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };

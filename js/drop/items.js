@@ -84,6 +84,15 @@ const MAKE = {
     put(g, box(0.24, 0.03, 0.1), STEEL, 0.13, 0.86, 0);
     put(g, ring(0.11, 0.016), STEEL, -0.18, 0.86, 0.04, 0, 0.5);
   },
+  fire(g) { // a squat red canister with hazard bands and a screw top
+    put(g, tube(0.26, 0.6, 32), mat(0x9a3b26, 0.55, 0.3), 0, 0.32, 0);
+    for (const y of [0.16, 0.5]) put(g, tube(0.268, 0.07, 32), YELLOW, 0, y, 0);
+    for (const y of [0.02, 0.62]) put(g, ring(0.25, 0.025), DARK, 0, y, 0, Math.PI / 2);
+    put(g, tube(0.15, 0.1), STEEL, 0, 0.67, 0); put(g, tube(0.08, 0.14), DARK, 0, 0.78, 0);
+    put(g, new THREE.ConeGeometry(0.085, 0.2, 3), YELLOW, 0, 0.33, 0.265); // a flame mark
+    put(g, box(0.035, 0.44, 0.09), STEEL, 0.29, 0.58, 0, 0, 0, 0.14);
+    put(g, ring(0.11, 0.016), STEEL, -0.18, 0.84, 0.04, 0, 0.5);
+  },
   cash(g) { // three banded bundles of notes
     const note = paint(256, 128, x => { x.fillStyle = '#8fb884'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#2f5a38'; x.lineWidth = 7; x.strokeRect(9, 9, 238, 110); x.lineWidth = 3; x.beginPath(); x.ellipse(128, 64, 40, 44, 0, 0, 7); x.stroke(); x.fillStyle = '#2f5a38'; x.font = 'bold 44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 66); x.font = 'bold 24px serif'; for (const [px, py] of [[38, 32], [218, 32], [38, 98], [218, 98]]) x.fillText('50', px, py); });
     const edge = paint(64, 64, x => { x.fillStyle = '#c4d3ac'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#6f8a5c'; for (let y = 2; y < 64; y += 6) x.fillRect(0, y, 64, 2); });
