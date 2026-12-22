@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos } from './moves.js';
 import { WEAR, conceal } from './wear.js';
-import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
+import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { GEAR, noGear, lootGear, nextGear, makeGear } from './gear.js';
@@ -60,6 +60,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
+    s.lazy = true;
     s.obj.visible = false; scene.add(s.obj);
     const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, blade: null, gear: {}, vision: null, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: { ...none(), ...M.throws }, nk: M.throws ? 'rock' : 'frag', kit: noGear(), kitPick: 'repair', guns: [start, null], slot: 0, mag: { [start]: GUNS[start].mag },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, att: {}, parts: {}, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
@@ -211,7 +212,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const IGEO = { wear: [new THREE.CylinderGeometry(0.11, 0.11, 0.4, 8).rotateZ(Math.PI / 2), 0x3f4428], gear: [new THREE.BoxGeometry(0.34, 0.03, 0.34).translate(0, -0.1, 0), 0x3a4048], ammo: [new THREE.BoxGeometry(0.3, 0.18, 0.2), 0x5a6440], plate: [new THREE.BoxGeometry(0.3, 0.38, 0.05).rotateX(-1.2), 0x6a7074], cash: [new THREE.BoxGeometry(0.22, 0.09, 0.11), 0x4f9a4a], att: [new THREE.BoxGeometry(0.26, 0.1, 0.12), 0x2b2f33], med: [new THREE.BoxGeometry(0.32, 0.17, 0.24), 0xe8e4da], crate: [new THREE.BoxGeometry(0.75, 0.42, 0.5), 0x3b4035] };
   const IMAT = {}, CROSS = new THREE.BoxGeometry(0.2, 0.02, 0.06), RED = new THREE.MeshLambertMaterial({ color: 0xc8302a }), STRIPE = [new THREE.BoxGeometry(0.77, 0.06, 0.52), new THREE.MeshLambertMaterial({ color: 0xd8b040 })];
   function addItem(kind, x, y, z, more = {}) {
-    const mesh = new THREE.Group();
+    const mesh = skipHidden(new THREE.Group());
     if (kind === 'gun') { const g = dress(makeGun(more.gun), more.att).obj; g.rotation.z = Math.PI / 2; mesh.add(g); }
     else if (kind === 'goggle') mesh.add(goggleMesh(more.gk));
     else if (kind !== 'nade' && !more.plain) {
@@ -1745,18 +1746,22 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- drawing: only those near are animated every frame ----------
   let frame = 0;
+  const ahead = new V();
   function animate(dt) {
     frame++;
-    const cp = cam.position;
+    const cp = cam.position, f = cam.getWorldDirection(ahead), zoom = Math.tan(cam.fov * Math.PI / 360) / 0.7; // through a scope, far is near
     for (const a of agents) {
       const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && (st !== 'jail' || me.inJail && a.seated) && st !== 'ship' && (d < Q.vis || a === me);
       if (vis && !a.vis) s.placed = false;
-      if (st === 'dead' && !s.rag?.sleep) { a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim; s.update(dt, world); continue; } // bodies fall and settle even when not drawn
+      const falling = st === 'dead' && !s.rag?.sleep; // bodies fall and settle even when not drawn
       a.vis = s.obj.visible = vis; a.near = vis && (d < Q.anim || a === me); // you are always drawn: the first-person camera sits at your eyes
-      if (!vis || ((st === 'out' || st === 'dead') && s.deadT > 2 && s.placed)) continue;
+      if (!falling && (!vis || ((st === 'out' || st === 'dead') && s.deadT > 2 && s.placed))) continue;
       s.mesh.castShadow = d < 45;
-      if (a.near) s.update(dt, world);
-      else if ((frame + a.i) % 3 === 0) s.update(Math.min(0.09, dt * 3), world);
+      // near and in front: posed every frame; further off or behind the camera: less often, with the time saved up
+      const behind = d > 10 && (s.pos.x - cp.x) * f.x + (s.pos.y - cp.y) * f.y + (s.pos.z - cp.z) * f.z < d * 0.3;
+      const every = a === me || !s.placed ? 1 : behind || !vis ? 4 : d * zoom < 25 ? 1 : d * zoom < 50 ? 2 : 3;
+      a.owed = (a.owed || 0) + dt;
+      if ((frame + a.i) % every === 0) { s.update(Math.min(0.09, a.owed), world); a.owed = 0; }
     }
     for (const it of items) if (it.mesh.visible) it.mesh.rotation.y += dt * 0.8;
   }
