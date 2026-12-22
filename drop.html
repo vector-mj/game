@@ -99,8 +99,22 @@ body.touch #vitals { left: 50%; bottom: auto; top: 8px; width: 200px; margin-lef
 body.touch #weapon { right: 50%; bottom: 66px; margin-right: -60px; width: 120px; text-align: center; }
 body.touch #ammo { font-size: 24px; }
 #bag { left: calc(50% - 120px); bottom: 10px; width: 50px; height: 50px; } #prone { right: 150px; bottom: 4px; width: 48px; height: 48px; font-size: 10px; } #swap { left: calc(50% + 70px); bottom: 10px; width: 50px; height: 50px; } #seat { right: 106px; bottom: 84px; width: 50px; height: 50px; } #kind { right: 232px; bottom: 168px; width: 50px; height: 50px; font-size: 9px; }
-#bagbox { position: fixed; top: 8%; left: 50%; transform: translateX(-50%); width: min(460px, 92vw); max-height: 80%; overflow: auto; touch-action: pan-y; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; align-content: start; padding: 12px; border-radius: 10px; background: rgba(10, 14, 12, .82); font-size: 13px; z-index: 6; }
-#bagbox h3 { margin: 0 0 6px; font-size: 14px; } #bagbox button { display: block; width: 100%; margin-bottom: 5px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; background: rgba(0, 0, 0, .35); text-align: left; }
+#bagbox { position: fixed; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1.15fr 1fr; gap: 8px; padding: 10px; background: linear-gradient(90deg, rgba(8, 10, 8, .9), rgba(8, 10, 8, .55) 50%, rgba(8, 10, 8, .9)); font-size: 13px; }
+#bagbox section { min-height: 0; overflow: auto; touch-action: pan-y; padding: 8px; border-radius: 8px; background: rgba(20, 24, 18, .7); border-top: 2px solid #c9a24a; }
+#bagbox .pack { background: #3d4230 repeating-linear-gradient(45deg, rgba(255, 255, 255, .025) 0 2px, transparent 2px 5px); border: 2px solid #23261b; border-radius: 26px 26px 12px 12px; outline: 1px dashed rgba(235, 225, 190, .35); outline-offset: -7px; padding: 12px; box-shadow: inset 0 0 30px rgba(0, 0, 0, .45); }
+#bagbox h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; text-align: center; opacity: .85; } #bagbox h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; color: #c9a24a; } #bagbox .none { text-align: center; opacity: .5; }
+#bagbox button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; background: rgba(0, 0, 0, .38); }
+#bagbox button:hover, #bagbox button:active { border-color: #c9a24a; background: rgba(201, 162, 74, .2); }
+#bagbox svg { width: 30px; height: 30px; flex: none; } #bagbox img { width: 84px; height: 30px; object-fit: contain; flex: none; }
+#bagbox .row { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 4px; padding: 4px 8px; text-align: left; }
+#carried { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; } #carried .none { grid-column: 1 / -1; }
+#carried .tile { position: relative; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 8px; }
+#carried .tile b { position: absolute; top: 2px; right: 5px; } #carried .tile span { font-size: 10px; opacity: .8; }
+#carried .tile i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; background: rgba(255, 255, 255, .15); } #carried .tile u { display: block; height: 100%; background: #c9a24a; }
+#bagbox .slot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 92px; margin-bottom: 8px; padding: 6px; }
+#bagbox .slot img { width: 100%; height: 52px; } #bagbox .slot em { position: absolute; top: 3px; left: 7px; font-style: normal; opacity: .6; } #bagbox .slot small { opacity: .65; }
+#bagbox .held { border-color: #c9a24a; } #bagbox .empty { border: 1px dashed rgba(255, 255, 255, .2); border-radius: 6px; opacity: .5; box-sizing: border-box; }
+#bagbox footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 8px; } #bagbox footer span { margin-right: auto; opacity: .6; } #bagbox footer button { padding: 7px 14px; }
 #binds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 10px 0; text-align: left; }
 #binds button { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; background: rgba(0, 0, 0, .35); font-size: 13px; }
 #binds b { color: #ffd56a; text-align: right; }
@@ -133,7 +147,12 @@ body.editing #hud > :not(.pad) { display: none !important; }
     <button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
     <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
-<div id="bagbox" hidden><div><h3>In reach: tap to take</h3><div id="nearby"></div></div><div><h3>Yours: tap to drop</h3><div id="carried"></div></div><button id="autoloot"></button><button id="closebag">Close</button></div>
+<div id="bagbox" hidden>
+  <section><h3>Around you</h3><div id="nearby"></div></section>
+  <section class="pack"><h3>Backpack</h3><div id="carried"></div></section>
+  <section><h3>Weapons</h3><div id="slots"></div></section>
+  <footer><span>Tap to take or drop</span><button id="autoloot"></button><button id="closebag">Close</button></footer>
+</div>
 <div id="menu" class="screen"><div class="card">
   <h1>Deadzone</h1>
   <p>Jump from the plane, find guns and armor, and be the last one standing.</p>

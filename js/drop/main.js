@@ -2,7 +2,8 @@
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
-import { GUNS } from './soldier.js';
+import { GUNS, makeGun } from './soldier.js';
+import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
 import { SEATS } from './ship.js';
@@ -396,8 +397,15 @@ function showBag(on) {
 }
 function fillBag() {
   near = G.nearby(); kept = G.carried();
-  const list = (of, key) => of.map((e, i) => `<button data-${key}="${i}">${e.name}</button>`).join('') || '<p class="keys">Nothing</p>';
-  show($('nearby'), list(near, 'take')); show($('carried'), list(kept, 'drop'));
+  const me = G.me, icon = e => e.kind === 'gun' ? `<img alt="" src="${gunIcon(e.v)}">` : itemIcon(e.kind, e.v);
+  const row = (e, i) => `<button class="row" data-take="${i}">${icon(e)}<span>${e.name.replace('Box: ', '')}</span></button>`;
+  const loose = near.map((e, i) => e.box ? '' : row(e, i)).join(''), boxed = near.map((e, i) => e.box ? row(e, i) : '').join('');
+  show($('nearby'), loose + (boxed ? `<h4>In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
+  show($('carried'), kept.map((e, i) => e.kind === 'gun' ? '' : `<button class="tile" data-drop="${i}">${icon(e)}<b>${e.kind === 'cash' ? '$' + e.n : e.n}</b><span>${e.kind === 'nade' ? NADES[e.v].name : { ammo: 'Ammo', plate: 'Plates', med: 'Med kits', cash: 'Cash' }[e.kind]}</span>${e.max ? `<i><u style="width:${Math.min(1, e.n / e.max) * 100}%"></u></i>` : ''}</button>`).join('') || '<p class="none">Empty</p>');
+  show($('slots'), [0, 1].map(k => {
+    const i = kept.findIndex(e => e.slot === k), g = me.guns[k];
+    return i < 0 ? `<div class="slot empty"><em>${k + 1}</em><span>No gun</span></div>` : `<button class="slot${k === me.slot ? ' held' : ''}" data-drop="${i}"><em>${k + 1}</em>${icon(kept[i])}<span>${kept[i].name}</span><small>${me.mag[g] ?? 0} in the gun</small></button>`;
+  }).join(''));
   $('autoloot').textContent = 'Auto pickup: ' + (autoLoot ? 'on' : 'off');
 }
 $('bagbox').onclick = e => {

@@ -242,8 +242,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   G.nearby = () => reach(me).flatMap(it => {
     const here = f => () => items.includes(it) && reach(me).includes(it) && f();
-    if (it.kind !== 'crate') return [{ name: itemName(it.kind, it.kind === 'gun' ? it.gun : it.kind === 'nade' ? it.nk : it.kind === 'med' ? 1 : it.n), take: here(() => take(me, it)) }];
-    const box = (name, f, nk) => ({ name: 'Box: ' + name, take: here(() => takeFrom(me, it, f, nk)) });
+    const v = it.kind === 'gun' ? it.gun : it.kind === 'nade' ? it.nk : it.kind === 'med' ? 1 : it.n;
+    if (it.kind !== 'crate') return [{ kind: it.kind, v, name: itemName(it.kind, v), take: here(() => take(me, it)) }];
+    const box = (name, f, nk) => ({ box: true, kind: nk ? 'nade' : PART[f] ?? f, v: nk ?? it[f], name: 'Box: ' + name, take: here(() => takeFrom(me, it, f, nk)) });
     return [...it.cash ? [box('$' + it.cash, 'cash')] : [], ...Object.keys(PART).filter(f => it[f] > 0).map(f => box(itemName(PART[f], it[f]), f)), ...Object.keys(it.nades ?? {}).filter(k => it.nades[k] > 0).map(k => box(`${itemName('nade', k)} ×${it.nades[k]}`, 'nades', k))];
   });
   function putDown(a, kind, more) { // on the ground just ahead, for someone else
@@ -253,7 +254,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     fx.play('pickup', null, 0.4);
   }
   G.carried = () => {
-    const a = me, out = [], own = (name, kind, pay) => out.push({ name, drop: () => { if (a.state !== 'ground') return false; const more = pay(); if (more) putDown(a, kind, more); return !!more; } });
+    const a = me, out = [], own = (name, kind, pay, more) => out.push({ name, kind, ...more, drop: () => { if (a.state !== 'ground') return false; const more = pay(); if (more) putDown(a, kind, more); return !!more; } });
     a.guns.forEach((g, k) => { if (g) own(GUNS[g].name, 'gun', () => {
       if (a.guns[k] !== g || !a.guns[1 - k]) { ui.toast('You keep one gun'); return null; }
       const more = { gun: g, mag: a.mag[g] };
@@ -261,12 +262,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       a.guns[k] = null; a.s.reload = a.s.act = null;
       if (a.slot === k) { a.slot = 1 - k; a.s.setGun(a.guns[a.slot]); }
       return more;
-    }); });
-    if (a.ammo > 0) own('Ammo ×' + a.ammo, 'ammo', () => { const n = Math.min(60, a.ammo); a.ammo -= n; return n ? { n } : null; });
-    if (a.plates > 0) own('Armor plate ×' + a.plates, 'plate', () => a.plates > 0 ? (a.plates--, { n: 1 }) : null);
-    if (a.meds > 0) own('Med kit ×' + a.meds, 'med', () => a.meds > 0 ? (a.meds--, { n: 1 }) : null);
-    for (const nk in a.nades) if (a.nades[nk] > 0) own(`${NADES[nk].name} grenade ×${a.nades[nk]}`, 'nade', () => a.nades[nk] > 0 ? (a.nades[nk]--, { nk }) : null);
-    if (a.cash > 0) own('$' + a.cash, 'cash', () => { const n = Math.min(200, a.cash); a.cash -= n; return n ? { n } : null; });
+    }, { v: g, slot: k }); });
+    if (a.ammo > 0) own('Ammo ×' + a.ammo, 'ammo', () => { const n = Math.min(60, a.ammo); a.ammo -= n; return n ? { n } : null; }, { n: a.ammo, max: MAX.ammo });
+    if (a.plates > 0) own('Armor plate ×' + a.plates, 'plate', () => a.plates > 0 ? (a.plates--, { n: 1 }) : null, { n: a.plates, max: MAX.plates });
+    if (a.meds > 0) own('Med kit ×' + a.meds, 'med', () => a.meds > 0 ? (a.meds--, { n: 1 }) : null, { n: a.meds, max: MAX.meds });
+    for (const nk in a.nades) if (a.nades[nk] > 0) own(`${NADES[nk].name} grenade ×${a.nades[nk]}`, 'nade', () => a.nades[nk] > 0 ? (a.nades[nk]--, { nk }) : null, { v: nk, n: a.nades[nk], max: MAX.nades });
+    if (a.cash > 0) own('$' + a.cash, 'cash', () => { const n = Math.min(200, a.cash); a.cash -= n; return n ? { n } : null; }, { n: a.cash });
     return out;
   };
 
