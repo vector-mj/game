@@ -19,7 +19,7 @@ import * as Dice from './js/games/backgammon-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
-import { findLedge, ledgePos } from './js/drop/moves.js';
+import { findLedge, ledgePos, keepIn } from './js/drop/moves.js';
 import { conceal } from './js/drop/wear.js';
 import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
@@ -845,6 +845,52 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
   assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
   console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone sight: nobody sees through a wall or a shut door, follows you behind one, throws from beyond one, or puts a head through a ceiling
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), ui = new Proxy({}, { get: () => () => {} });
+  const G = makeGame({ world: w, scene, fx: makeFx(scene), cam, mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = G.me, foe = G.agents[9];
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, lean: 0, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const put = (a, p) => { a.s.pos.set(p.x, p.y, p.z); Object.assign(a, { state: 'ground', inJail: false, prone: false }); Object.assign(a.s, { peek: 0, crouch: 0 }); a.p.grounded = true; a.p.vx = a.p.vy = a.p.vz = 0; };
+  let doors = 0, leaks = 0, leant = 0, thrown = 0, followed = 0;
+  for (const d of w.doors) {
+    const B = d.shut.boxes[0], nx = B[3] - B[0] < B[5] - B[2] ? 1 : 0, nz = 1 - nx;
+    if (d.shut.boxes.length > 1) continue; // a barred gate: you do see between the bars
+    for (const k of [-1, 1]) {
+      w.swing(d, false);
+      const p = { x: d.x + nx * k * 0.05, y: d.y, z: d.z + nz * k * 0.05 }, o = { x: d.x - nx * k * 2, y: d.y, z: d.z - nz * k * 2 };
+      w.push(p, 0.32, 1.8);
+      if ((p.x - d.x) * nx * k + (p.z - d.z) * nz * k < 0.3) continue;
+      put(me, p); put(foe, o);
+      doors++;
+      if (G.los(foe, me)) leaks++;
+      me.yaw = Math.atan2(nz * k, -nx * k); // side on to the door, leaning into it
+      me.s.peek = -Math.cos(me.yaw) * nx * -k + Math.sin(me.yaw) * nz * -k > 0 ? 1 : -1;
+      if (G.los(foe, me)) leant++;
+      me.s.peek = 0;
+      const to = G.toss(me, new THREE.Vector3(-nx * k, -0.15, -nz * k)).o;
+      if ((to.x - d.x) * nx * k + (to.z - d.z) * nz * k < 0) thrown++;
+      if (followed < 1 && doors % 9 === 0) { // the bot had you in view, then the door shut: not one more round, give or take the one in hand
+        Object.assign(foe, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0, yaw: Math.atan2(nx * k, nz * k), pitch: 0, cool: 0 }); foe.s.setGun('rifle');
+        Object.assign(foe.bot, { target: me, vis: true, react: 0, think: 0.4, lost: 0, track: 3, rest: 0, burst: 0, nadeT: 99, at: null });
+        for (let f = 0; f < 10; f++) { Object.assign(foe.bot, { strafeT: 9, strafe: 0 }); G.tick(1 / 30, pc); w.swing(d, false); put(foe, o); put(me, p); }
+        followed += 30 - foe.mag.rifle + 1;
+      }
+    }
+  }
+  assert(doors > 100, 'doors tried ' + doors);
+  assert.deepEqual([leaks, leant, thrown, followed], [0, 0, 0, 1], `of ${doors} shut doors: seen through ${leaks}, leaning ${leant}, grenade beyond ${thrown}, rounds fired ${followed - 1}`);
+  // a jump from a table under a ceiling stops at the ceiling
+  const roofed = w.spots.find(s => !s.high && w.ray(new THREE.Vector3(s.x, s.y + 1, s.z), new THREE.Vector3(0, 1, 0), 2.2).what === 'wall'), under = w.ray(new THREE.Vector3(roofed.x, roofed.y + 1, roofed.z), new THREE.Vector3(0, 1, 0), 2.2).t + 1;
+  put(me, { x: roofed.x, y: roofed.y + under - 1.9, z: roofed.z });
+  let top = 0;
+  for (let f = 0; f < 6; f++) { cam.position.copy(me.s.pos); G.tick(1 / 30, { ...pc, jump: f === 0 }); me.p.vy ||= 0; top = Math.max(top, G.eyeOf(me, new THREE.Vector3()).y - roofed.y); }
+  assert(top < under, `eye ${top.toFixed(2)} under a ceiling at ${under.toFixed(2)}`);
+  // a head lying down reaches further out than the body is held from a wall: the camera there is pulled back
+  const wall = { ray: (o, d, max) => ({ t: d.z > 0 && o.z < 0.32 ? Math.min(max, (0.32 - o.z) / d.z) : max }) };
+  assert(Math.abs(keepIn(wall, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0.44 }, 0.12).z - 0.2) < 1e-9);
+  w.reset(); G.dispose();
+  console.log(`deadzone sight: ${doors} shut doors tried`);
 }
 // Deadzone ladders: up a radio tower deck by deck in a real match, off at a floor, no climbing when down, a jump hurts
 {
