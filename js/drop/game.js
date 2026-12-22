@@ -370,7 +370,14 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (v.bot) v.bot.target = null;
     ui.feed({ by: by?.name ?? 'The zone', gun: GUNS[kind]?.name ?? kind, victim: v.name, mine: by === me || v === me, mate: v.team === me.team, down: true });
   }
+  function unseat(a) { // the dead let go of their seat, or the engine runs on for ever
+    if (a.state === 'ride') { a.ride.crew[a.seat] = null; a.ride = null; a.s.wheel = null; }
+    else if (a.state === 'ship') G.ship.crew[a.seat] = null;
+    else return;
+    a.s.pos.y = ground(a.s.pos.x, a.s.pos.z);
+  }
   function kill(v, by, d, kind) {
+    unseat(v);
     Object.assign(v, { state: 'dead', timer: 0, hp: 0, killedBy: by });
     v.s.die(d ?? null);
     if (by && by !== v) { by.kills++; if (!M.br) G.score[by.team]++; }

@@ -154,6 +154,7 @@ export function makeFx(scene) {
       if (this.sound) return this.sound.ac.resume();
       const ac = new AudioContext(), master = ac.createGain(), comp = ac.createDynamicsCompressor(), verb = ac.createConvolver(), wet = ac.createGain();
       this.sound = { ac, master, verb, buf: {}, loops: {} };
+      document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend() : ac.resume()); // no frames in a hidden tab, so nothing would turn the engines down
       const muffle = this.sound.muffle = ac.createBiquadFilter(); muffle.frequency.value = 20000;
       master.gain.value = 0.9; master.connect(muffle).connect(comp).connect(ac.destination); wet.gain.value = 0.4; verb.connect(wet).connect(master);
       const ir = ac.createBuffer(2, ac.sampleRate * 2, ac.sampleRate); // open air: a soft wash and one late echo off the hills
@@ -188,6 +189,7 @@ export function makeFx(scene) {
       f.cancelScheduledValues(now); f.setValueAtTime(350, now); f.exponentialRampToValueAtTime(20000, now + t);
       this.play('ring', null, 0.5, { rate: 1 });
     },
+    hush() { for (const n in this.sound?.loops) this.loop(n, 0); },
     loop(name, vol, rate = 1) { // plane, wind, engines: vol 0 quiets it
       const S = this.sound;
       if (!S?.buf[name]) return;
