@@ -40,7 +40,9 @@ const plumeSkin = () => new THREE.ShaderMaterial({
 });
 function nadeMesh(nk) { if (NADES[nk].mesh) return NADES[nk].mesh(); const g = new THREE.Group(); g.add(new THREE.Mesh(NGEO, NMAT[nk] ??= new THREE.MeshLambertMaterial({ color: NADES[nk].col })), new THREE.Mesh(NTOP, NMAT.top ??= new THREE.MeshLambertMaterial({ color: 0x77776e }))); return g; }
 // zone stages: seconds before it moves, seconds to close, size of the next circle, damage each second outside
-const STAGES = [[80, 80, 0.55, 2], [50, 60, 0.55, 4], [45, 55, 0.5, 6], [40, 48, 0.45, 9], [30, 40, 0.4, 12], [20, 40, 0, 16]];
+export const STAGES = [[300, 180, 0.55, 1], [210, 150, 0.65, 2], [180, 120, 0.65, 3], [150, 105, 0.55, 5], [120, 80, 0.45, 8], [90, 75, 0, 12]]; // about half an hour in all
+// a long match: at first bots notice each other late and shoot each other badly, less so as it goes on (with you it is as ever)
+const CALM = 0.15, CALM_ENDS = 2100; // their sight and aim on each other at first (a part of the full), and when it is full (s)
 const PREF = { melee: 1.5, pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['rock', 'Rocks ×5', 100], ['brick', 'Bricks ×3', 200], ['pan', 'Throwing pan', 400], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['fire', 'Incendiary grenade', 500], ['flash', 'Flashbang', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
 WARES.push(...Object.entries(GEAR).map(([k, g]) => [k, g.name, g.price]));
@@ -92,14 +94,32 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   const statsOf = a => fitted(gunOf(a), a.att?.[gunOf(a)]); // the gun in hand, with what is on it
   function arm(a, guns) { a.att = {}; a.parts = {}; a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
-  function respawn(a) { // War: back at your side's town, ready to fight
+  // War is fought along a wide front: each side has eight squads, each with a lane of its own that it changes now and then
+  function orderOf(a) {
+    const j = a.i % M.size % 8, o = (G.orders ??= [[], []])[a.team][j] ??= { lane: (j + 1) % 4, depth: 60, next: 40 + rnd() * 80 };
+    if (G.t > o.next) Object.assign(o, { lane: clamp(o.lane + pick([-1, 0, 1]), 0, 3), depth: -30 + rnd() * 220, next: G.t + 60 + rnd() * 80 }); // depth: how far past the middle, towards the enemy
+    return o;
+  }
+  function laneGoal(a, out) {
+    const o = orderOf(a), L = G.lanes[o.lane], k = o.depth * (a.team ? -1 : 1);
+    return out.set(L.x + G.axis.x * k + (rnd() - 0.5) * 90, 0, L.z + G.axis.z * k + (rnd() - 0.5) * 90);
+  }
+  function respawn(a) { // War: back behind your squad's lane, ready to fight
     reset(a);
-    const b = G.bases[a.team], ang = rnd() * 6.283, r = 6 + rnd() * 30, x = lerp(b.x, G.front.x, 0.35), z = lerp(b.z, G.front.z, 0.35); // a little way out from your town
-    place(a, x + Math.cos(ang) * r, z + Math.sin(ang) * r);
+    const L = G.lanes[orderOf(a).lane], back = a.team ? 210 : -210;
+    let best = null, far = -1;
+    for (let k = 0; k < 20 && far < 90; k++) { // out of the sea, and as far from any enemy as can be found
+      const x = L.x + G.axis.x * back + (rnd() - 0.5) * 130, z = L.z + G.axis.z * back + (rnd() - 0.5) * 130;
+      if (world.height(x, z) < 1) continue;
+      const d = agents.reduce((m, e) => e.team !== a.team && ALIVE.has(e.state) ? Math.min(m, Math.hypot(e.s.pos.x - x, e.s.pos.z - z)) : m, 1e9);
+      if (d > far) { far = d; best = { x, z }; }
+    }
+    best ??= G.bases[a.team];
+    place(a, best.x, best.z);
     Object.assign(a, { state: 'ground', armor: 100, plates: 2, meds: 1, ammo: 150, nades: { ...none(), frag: 1, smoke: 1, stun: 1 } });
     arm(a, [a === me ? 'rifle' : pick(['rifle', 'rifle', 'heavyar', 'bullpup', 'carbine', 'smg', 'smg', 'drumsmg', 'tubesmg', 'lmg', 'shotgun', 'autoshot', 'double', 'boltrifle', 'sniper', 'dmr']), a !== me && rnd() < 0.12 ? 'launcher' : 'pistol']);
-    a.yaw = Math.atan2(G.front.x - a.s.pos.x, G.front.z - a.s.pos.z);
-    if (a.bot) { a.bot.target = null; a.bot.goal.set(G.front.x + (rnd() - 0.5) * 120, 0, G.front.z + (rnd() - 0.5) * 120); }
+    a.yaw = Math.atan2(L.x - a.s.pos.x, L.z - a.s.pos.z);
+    if (a.bot) { a.bot.target = a.bot.anchor = null; laneGoal(a, a.bot.goal); }
     else ui.face(a.yaw);
   }
   function comeBack(a, o) { // at your side's beacon instead of the jail or the town
@@ -143,8 +163,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const th = rnd() * 6.283, d = new V(Math.cos(th), 0, Math.sin(th)), off = new V(-d.z, 0, d.x).multiplyScalar((rnd() - 0.5) * 500);
     G.plane = { start: off.addScaledVector(d, -1150).setY(PLANE_Y), pos: new V(), dir: d, t: 0, len: 2300, mesh: makePlane(), speed: 70 };
     G.plane.pos.copy(G.plane.start); G.plane.mesh.rotation.y = Math.atan2(d.x, d.z); scene.add(G.plane.mesh);
-    for (let k = 1; k < teams; k++) { // each team picks where to land, and when to jump
-      const sp = rnd() < 0.85 ? pick(world.spots.filter(s => !s.high)) : { x: (rnd() - 0.5) * 1300, z: (rnd() - 0.5) * 1300 };
+    const low = world.spots.filter(s => !s.high), taken = [], room = q => taken.reduce((m, o) => Math.min(m, Math.hypot(o.x - q.x, o.z - q.z)), 1e9);
+    for (let k = 1; k < teams; k++) { // each team picks where to land, away from the others, and when to jump
+      let sp = null;
+      for (let n = 0; n < 6; n++) { const q = rnd() < 0.8 ? pick(low) : { x: (rnd() - 0.5) * 1300, z: (rnd() - 0.5) * 1300 }; if (!sp || room(q) > room(sp)) sp = q; }
+      taken.push(sp);
       const along = clamp((sp.x - G.plane.start.x) * d.x + (sp.z - G.plane.start.z) * d.z - 100 - rnd() * 150, 40, 2250);
       for (const a of agents) if (a.team === k) { a.bot.drop.set(sp.x + (rnd() - 0.5) * 20, 0, sp.z + (rnd() - 0.5) * 20); a.bot.jumpAt = along + rnd() * 15; }
     }
@@ -155,6 +178,13 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     let far = -1;
     for (const a of world.towns) for (const b of world.towns) { const d = a === b ? 1e9 : Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - 650); if (far < 0 || d < far) { far = d; G.bases = [a, b]; } } // two towns a short march apart
     G.front = new V((G.bases[0].x + G.bases[1].x) / 2, 0, (G.bases[0].z + G.bases[1].z) / 2);
+    const [A, B] = G.bases, len = Math.hypot(B.x - A.x, B.z - A.z);
+    G.axis = { x: (B.x - A.x) / len, z: (B.z - A.z) / len };
+    G.lanes = [-285, -95, 95, 285].map(off => { // the lanes' middles, across the way from town to town, on dry land
+      const x = G.front.x - G.axis.z * off, z = G.front.z + G.axis.x * off;
+      for (let r = 0; r <= 120; r += 20) for (let k = 0; k < 8; k++) { const q = { x: x + Math.cos(k * 0.785) * r, z: z + Math.sin(k * 0.785) * r }; if (world.height(q.x, q.z) > 2) return q; }
+      return { x: G.front.x, z: G.front.z };
+    });
     for (const a of agents) respawn(a);
   }
   function leave(a) { // out of the plane door
@@ -1151,7 +1181,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- supply drops: a crate on a parachute every few minutes, red smoke where it lands, the best gear inside ----------
-  G.drops = []; G.strikes = []; let dropT = 150;
+  G.drops = []; G.strikes = []; let dropT = M.br ? 270 : 150;
   const CRATEMAT = [0x41617a, 0xb9342a, 0xe4ddc8, 0x23282c].map(c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
   function dropMesh() { // a steel case under a red cover, strapped down, hanging from a red and white chute
     const g = new THREE.Group(), part = (m, w, h, d, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), CRATEMAT[m]); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
@@ -1167,8 +1197,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function dropsTick(dt) {
     if (!G.over && me.state !== 'plane' && (dropT -= dt) <= 0) {
-      dropT = M.zombie ? 1e9 : 150 + rnd() * 60;
-      const z = G.zone, s = M.br ? spotIn(z && z.t > z.wait - 20 ? z.to ?? z : z) : { x: G.front.x + (rnd() - 0.5) * 120, z: G.front.z + (rnd() - 0.5) * 120 };
+      dropT = M.zombie ? 1e9 : (M.br ? 270 : 150) + rnd() * 60;
+      const z = G.zone, L = M.br || M.zombie ? G.front : pick(G.lanes), s = M.br ? spotIn(z && z.t > z.wait - 20 ? z.to ?? z : z) : { x: L.x + (rnd() - 0.5) * 120, z: L.z + (rnd() - 0.5) * 120 };
       if (world.height(s.x, s.z) > 0.5) { G.drops.push({ x: s.x, z: s.z, y: ground(s.x, s.z) + 240, mesh: dropMesh(), landed: false, t: 0, smoke: 0 }); ui.toast('A supply drop is coming down: see the map'); fx.play('alarm', null, 0.25); }
     }
     for (let i = G.drops.length - 1; i >= 0; i--) {
@@ -1309,16 +1339,17 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const m of agents) if (m !== a && m.team === a.team && m.state === state && m.inJail === a.inJail) { const d2 = m.s.pos.distanceToSquared(a.s.pos); if (d2 < bd) { bd = d2; best = m; } }
     return best;
   }
+  const calmNow = () => M.br ? Math.min(1, CALM + (1 - CALM) * (G.t / CALM_ENDS) ** 2) : 1;
   function perceive(a) {
     const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (a.gear.nv || a.gear.heat || M.zombie ? 1 : 1 - 0.55 * (a.inJail ? 0 : G.dark)) * (a.inJail ? 1 : world.sight ?? 1); // the night, rain and fog hide you, but not in the jail
     if (b.target && !ALIVE.has(b.target.state)) b.target = null;
     if (b.target) { if (los(e, b.target)) { b.vis = true; b.lost = 0; b.seenAt.copy(b.target.s.pos); return; } b.vis = false; if ((b.lost += 0.4) > 6) b.target = null; }
-    const cands = [], slow = a.s.suit ? 0.8 : 1; // under their own hood a bot is slower to see you, so a suit on a bot never helps it
+    const calm = calmNow(), cands = [], slow = a.s.suit ? 0.8 : 1; // under their own hood a bot is slower to see you, so a suit on a bot never helps it
     for (const t of G.horde?.list ?? agents) {
       if (t.team === a.team || !ALIVE.has(t.state) || t.inJail !== a.inJail) continue;
       const dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z, d2 = dx * dx + dz * dz;
       const seen = conceal(t, G.t, world.grassy?.(t.s.pos.x, t.s.pos.z)) * (t === me ? slow : 1); // the one factor for what is worn
-      if (d2 > (t.state === 'ship' ? 250 * 250 : (range * seen) ** 2) || (d2 > 225 && !b.heard && t.state !== 'ship' && Math.abs(wrap(Math.atan2(dx, dz) - a.yaw)) > 1.9)) continue;
+      if (d2 > (t.state === 'ship' ? 250 * 250 : (range * seen * (t.bot ? calm : 1)) ** 2) || (d2 > 225 && !b.heard && t.state !== 'ship' && Math.abs(wrap(Math.atan2(dx, dz) - a.yaw)) > 1.9)) continue;
       cands.push([d2, t, seen]);
     }
     b.heard = false;
@@ -1326,7 +1357,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let k = 0; k < Math.min(3, cands.length); k++) {
       const [, t, seen] = cands[k];
       if (t === b.target || !los(e, t)) continue;
-      b.target = t; b.react = (0.4 + (1 - b.skill) * 0.6) * (t === me ? 1.6 : 1) / seen; b.track = 0; b.vis = true; b.lost = 0; b.seenAt.copy(t.s.pos); b.cover = null;
+      b.target = t; b.react = (0.4 + (1 - b.skill) * 0.6) * (t === me ? 1.6 : t.bot && !a.inJail ? 1 / calm : 1) / seen; b.track = 0; b.vis = true; b.lost = 0; b.seenAt.copy(t.s.pos); b.cover = null;
       return;
     }
   }
@@ -1348,6 +1379,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function plan(a) {
     const b = a.bot, p = a.s.pos;
     b.want = null; b.revive = false;
+    if (G.lanes) { // War: one who has got nowhere for 15 s is freed, or if no one is there to see, sent back to start again
+      if (!b.anchor || (b.target && b.vis) || a.state !== 'ground' || p.distanceTo(b.anchor) > 8) { (b.anchor ??= new V()).copy(p); b.since = G.t; }
+      else if (G.t - b.since > 15) { if (p.distanceTo(me.s.pos) > 120) return respawn(a); if (b.chase) b.bad.add(b.chase); laneGoal(a, b.goal); b.since = G.t; }
+    }
     if (a.state === 'down') { const f = nearestMate(a, 'ground'); if (f) b.goal.copy(f.s.pos); return; }
     if (b.target && b.vis) { if (!M.throws && !M.zombie && !b.cover && (a.s.reload !== null || (a.hp + a.armor < 90 && a.hurtT < 2))) b.cover = findCover(a, b.target); return; }
     b.cover = null;
@@ -1363,7 +1398,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     const dr = G.drops.find(d => d.landed && d.t < 60 && Math.hypot(d.x - p.x, d.z - p.z) < 200 && b.skill > 0.45); // a supply drop near by
     if (dr && Math.hypot(dr.x - p.x, dr.z - p.z) > 20) { b.goal.set(dr.x, 0, dr.z); return; }
-    const W = G.wanted?.a; if (W && W.team !== a.team && ALIVE.has(W.state) && W.s.pos.distanceTo(p) < 350 && b.skill > 0.35) { b.goal.copy(W.s.pos); return; } // the most wanted
+    const W = G.wanted?.a; if (W && W.team !== a.team && ALIVE.has(W.state) && W.s.pos.distanceTo(p) < (M.br ? 350 : 150) && b.skill > 0.35) { b.goal.copy(W.s.pos); return; } // the most wanted
     let it = null, bd = (M.br ? 45 : 20) ** 2;
     const rank = rankOf(a);
     for (const x of items) { const d2 = (x.pos.x - p.x) ** 2 + (x.pos.z - p.z) ** 2; if (d2 < bd && Math.abs(x.base - p.y) < 3.5 && !b.bad.has(x) && useful(a, x, rank)) { bd = d2; it = x; } }
@@ -1376,15 +1411,18 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (Math.hypot(b.goal.x - p.x, b.goal.z - p.z) < 3 || --b.goalT < 0) {
       b.goalT = 30;
       if (M.zombie) b.goal.set(G.front.x + (rnd() - 0.5) * 50, 0, G.front.z + (rnd() - 0.5) * 50);
-      else if (!M.br) { const f = rnd() < 0.6 ? G.front : G.bases[1 - a.team]; b.goal.set(f.x + (rnd() - 0.5) * 140, 0, f.z + (rnd() - 0.5) * 140); }
-      else { const s = spotIn(z); b.goal.set(s.x, 0, s.z); }
+      else if (!M.br) laneGoal(a, b.goal);
+      else { // near by, inside the circle: they loot where they are and do not cross the island for nothing
+        const near = world.spots.filter(s => !s.high && Math.hypot(s.x - p.x, s.z - p.z) < 90 && (!z || Math.hypot(s.x - z.x, s.z - z.z) < z.r * 0.8)), s = near.length ? pick(near) : spotIn(z);
+        b.goal.set(s.x, 0, s.z);
+      }
     }
   }
   function aimFire(a, dt, c, t) { // turn to the target, with this bot's error, and shoot when on it; gives back how far
     const b = a.bot, kind = gunOf(a), g = GUNS[kind];
     const e = eyeOf(a, _e), tp = chestOf(t, _f), dx = tp.x - e.x, dy = tp.y - e.y, dz = tp.z - e.z, dist = Math.hypot(dx, dz);
     b.track += dt;
-    const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? (M.cls === 'sniper' ? 1.7 : 1.15) : 1);
+    const err = ((0.3 * (1 - b.skill) + 0.08) * Math.exp(-b.track * (0.5 + b.skill)) + 0.03 + 0.03 * (1 - b.skill) + 0.012 * Math.hypot(t.s.vel.x, t.s.vel.z)) * (t === me ? (M.cls === 'sniper' ? 1.7 : 1.15) : t.bot && !a.inJail ? 1 / calmNow() : 1);
     if ((b.jit -= dt) <= 0) { b.jit = 0.25 + rnd() * 0.3; b.ex = (rnd() - 0.5) * 2 * err; b.ey = (rnd() - 0.5) * 2 * err; }
     const wy = Math.atan2(dx, dz) + b.ex, wp = Math.atan2(dy, dist) + b.ey, turn = Math.min(1, dt * (4 + b.skill * 6));
     a.yaw += wrap(wy - a.yaw) * turn; a.pitch += (wp - a.pitch) * turn;
@@ -1800,7 +1838,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((G.hearT = (G.hearT ?? 0) - dt) <= 0) { G.hearT = 0.3; fx.indoor = indoors(cam.position); }
     for (let k = bullets.length - 1; k >= 0; k--) if (advance(bullets[k], dt)) bullets.splice(k, 1);
     const was = G.dark;
-    G.dark = darkAt(G.t + (M.clock ?? 0));
+    G.dark = darkAt(M.br ? G.t / 2.5 : G.t + (M.clock ?? 0)); // a long match has one slow night
     if (was < 0.15 && G.dark >= 0.15) ui.toast('Night is coming: goggles lie in the buildings');
     if (pc.goggles) { // off, then each pair you carry
       const have = [null, ...Object.keys(GOGGLES).filter(k => me.gear[k])];
