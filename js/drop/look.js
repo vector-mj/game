@@ -6,7 +6,7 @@ export const HORIZON = new THREE.Color(0xb9d0e0), TOP = new THREE.Color(0x3f74b8
 // surface numbers: the first ones are the pictures in the strip, in order
 export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, leaf: 20, glass: 21 };
 const LAYERS = 16;
-export const time = { value: 0 }, cover = { value: 0 }; // cover: how much of the sky is cloud, see weather.js
+export const time = { value: 0 }, cover = { value: 0 }, gloom = { value: 0 }; // how much of the sky is cloud, and how dark: see weather.js
 
 const v3 = c => `vec3(${c.x ?? c.r}, ${c.y ?? c.g}, ${c.z ?? c.b})`;
 // haze for everything with fog: a little in the near air, and warm towards the sun
@@ -194,9 +194,9 @@ function leafTex() {
 // ---------- the sky: blue above, haze at the edge, the sun and drifting clouds ----------
 export function makeSky() {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime: time, uCover: cover, uNoise: { value: noiseTex } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime: time, uCover: cover, uGloom: gloom, uNoise: { value: noiseTex } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uCover; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uCover, uGloom; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir), sunDir = ${v3(SUN)};
   float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
@@ -212,7 +212,7 @@ void main() {
     vec3 white = mix(vec3(1.12, 1.08, 1.02), vec3(0.55, 0.62, 0.74), thick) + vec3(0.5, 0.35, 0.15) * pow(s, 8.0);
     col = mix(col, white * (1.0 - uCover * 0.5), cloud * 0.92);
   }
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * (1.0 - uGloom), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

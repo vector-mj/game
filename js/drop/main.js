@@ -33,7 +33,7 @@ sc.left = sc.bottom = -Q.range; sc.right = sc.top = Q.range; sc.near = 1; sc.far
 const hemi = new THREE.HemisphereLight(0xbcd6f5, 0x7d6a4a, 1.6), weather = makeWeather(scene, low ? 400 : 1400);
 scene.add(sky, sun, sun.target, hemi);
 // ponytail: the hour of the day is one set of numbers here; change these three and the weather still lays over them
-function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun; hemi.intensity = 1.6 * weather.ambient; weather.haze(scene.fog.color.copy(HORIZON)); }
+function setWeather(kind) { weather.set(kind); sun.intensity = 3.3 * weather.sun; hemi.intensity = 1.6 * weather.ambient; weather.haze(scene.fog.color.copy(HORIZON)); fogFar = Q.view * weather.range; chunksAt = 0; world.sight = weather.range; }
 
 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let "Making the island" show first
 const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(scene);

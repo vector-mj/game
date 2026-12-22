@@ -74,8 +74,7 @@ export function building(K, r, o) {
   const top = y + floors * FLOOR;
   if (flat) for (let side = 0; side < 4; side++) { // a low wall round the roof: over it or behind it
     const len = SIDES[side][0];
-    along(side, -len / 2, len / 2, top, top + 0.95, 0, 0.25, wall, true, surf);
-    if (rich) along(side, -len / 2, len / 2, top + 0.95, top + 1.05, -0.06, 0.31, 0xcfc8b8, true, S.concrete);
+    along(side, -len / 2, len / 2, top, top + 1, 0, 0.25, wall, true, surf);
   } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); }
   if (rich) { const F = (s0, s1, y0, y1, d0, d1, color) => along(0, s0, s1, y0, y1, d0, d1, color, false, S.planks); F(-0.78, -0.65, y, y + TOPW, -0.07, 0, trim); F(0.65, 0.78, y, y + TOPW, -0.07, 0, trim); F(-1.05, 1.05, y + TOPW + 0.2, y + TOPW + 0.3, -0.7, 0, trim); }
 

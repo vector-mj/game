@@ -946,7 +946,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return best;
   }
   function perceive(a) {
-    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = GUNS[gunOf(a)].range > 300 ? 170 : 115;
+    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (world.sight ?? 1); // less in rain and fog
     if (b.target && !ALIVE.has(b.target.state)) b.target = null;
     if (b.target) { if (los(e, b.target)) { b.vis = true; b.lost = 0; b.seenAt.copy(b.target.s.pos); return; } b.vis = false; if ((b.lost += 0.4) > 6) b.target = null; }
     const cands = [];
