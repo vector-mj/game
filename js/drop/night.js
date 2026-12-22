@@ -58,9 +58,10 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
   scene.add(lamps.group);
   const EXPOSE = renderer.toneMappingExposure, DAY_FOG = scene.fog.color.clone();
   const over = typeof document === 'undefined' ? null : document.getElementById('vision');
-  let shown = null;
+  let shown = null, set = EXPOSE, bright = 1; // bright: the Brightness slider, as a share of the usual
   return {
     update(G, weather) { // after the camera: it has set how far the haze is
+      if (renderer.toneMappingExposure !== set) bright = renderer.toneMappingExposure / EXPOSE; // the lobby's slider writes it there
       const jail = !!G?.me.inJail, d = jail ? 0 : G?.dark ?? 0, v = G?.me.vision ?? null; // the jail is under a roof with its own lamps: no hour, no weather
       if (v !== shown) {
         shown = v;
@@ -80,6 +81,8 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
       hemi.intensity = HEMI * (weather?.ambient ?? 1) * lerp(1, 1.4, d);
       hemi.color.copy(SKY).lerp(NIGHT_SKY, d); hemi.groundColor.copy(GROUND).lerp(NIGHT_GROUND, d);
       if (jail) { sun.color.set(0xdfe6d8); sun.intensity = 1.1; hemi.color.set(0xc4d2c4); hemi.groundColor.set(0x4c4a40); hemi.intensity = 1.5; renderer.toneMappingExposure = 0.9; scene.fog.near = 300; scene.fog.far = 600; }
+      set = renderer.toneMappingExposure *= bright;
+      world.jail.room?.material.color.setScalar(bright); // its walls take no exposure
       if (!G) return;
       for (const a of G.agents) paint(a.s.mesh, v === 'heat' && a !== G.me ? a.state === 'dead' || a.state === 'out' ? WARM : HOT : null);
       G.horde?.heat(v === 'heat');
