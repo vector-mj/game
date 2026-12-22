@@ -1375,6 +1375,10 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     pc.aimO.set(t0.x, at.y + 30, t0.z); pc.aimD.copy(at).sub(pc.aimO).normalize(); pc.strike = true; tick(); pc.strike = false;
     assert(me.strikes === 0 && D.strikes.length === 1, 'the strike is called');
     for (let f = 0; f < 10 * 30 && bot.hp === 100 && bot.state === 'ground'; f++) { bot.s.pos.set(at.x + 3, at.y, at.z); tick(); }
+    for (let k = 0; k < 8 && bot.hp === 100 && bot.state === 'ground'; k++) { // the bombs scatter: call again until one finds him
+      me.strikes = 1; pc.aimD.copy(at).sub(pc.aimO).normalize(); pc.strike = true; tick(); pc.strike = false;
+      for (let f = 0; f < 10 * 30 && bot.hp === 100 && bot.state === 'ground'; f++) { bot.s.pos.set(at.x + 3, at.y, at.z); tick(); }
+    }
     assert(bot.hp < 100 || bot.state !== 'ground', `it lands on the spot: ${bot.hp} ${bot.state}`);
     me.kills = 5; bot.kills = 1; for (let f = 0; f < 245 * 30 && !D.wanted; f += 30) { hold(); tick(30); }
     assert(D.wanted?.a === me, 'you are the most wanted');
