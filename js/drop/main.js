@@ -283,7 +283,7 @@ function drawMap() {
   mg.fillStyle = '#2b4a58'; mg.fillRect(0, 0, W, W);
   mg.drawImage(mapImg, toMap(cx - span / 2), toMap(cz - span / 2), span / SIZE * MAPN, span / SIZE * MAPN, 0, 0, W, W);
   const f = devicePixelRatio;
-  if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(t.name ?? NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); }
+  if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(t.name ?? NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); for (const s of world.sites) mg.fillText(s.name ?? '\u25b2', X(s.x), Z(s.z) - 4 * f); }
   for (const s of world.stations) { mg.fillStyle = '#5fd38a'; mg.fillRect(X(s.x) - 3 * f, Z(s.z) - 3 * f, 6 * f, 6 * f); }
   const S = G.ship, Fd = world.field;
   if (world.harbour && bigMap) mg.fillText('Harbour', X(world.harbour.x), Z(world.harbour.z) - 6 * f);

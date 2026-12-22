@@ -728,7 +728,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 }
 // Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
 {
-  const w = makeWorld(7), up = w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5);
+  const w = makeWorld(7), up = w.spots.filter(s => !s.high && s.y > w.height(s.x, s.z) + 2.5); // tower tops are by ladder, further down
   let got = 0;
   for (const to of up) { // from the street, by the way it is told, opening what is shut
     const p = { x: to.x, y: 0, z: to.z };
@@ -752,6 +752,32 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
   assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
   console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone ladders: up a radio tower deck by deck in a real match, off at a floor, no climbing when down, a jump hurts
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), H = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui: new Proxy({}, { get: () => () => {} }) }), me = H.me;
+  const towers = w.sites.filter(s => s.kind === 'tower'), L = w.ladders.find(l => l.y1 - l.y0 > 30);
+  assert(towers.length >= 3 && w.spots.filter(s => s.high && s.gun === 'sniper').length === towers.length, 'towers: ' + towers.length);
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: Math.atan2(-L.nx, -L.nz), pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const step = (n, fwd = 0, set = {}) => { for (let f = 0; f < n; f++) { Object.assign(pc, { jump: false, usePressed: false }, set, { mx: Math.sin(pc.yaw) * fwd, mz: Math.cos(pc.yaw) * fwd }); H.tick(1 / 30, pc); } };
+  const stand = () => { me.s.pos.set(L.x + L.nx * 1.2, L.y0, L.z + L.nz * 1.2); Object.assign(me, { state: 'ground', climb: null, hp: 100, armor: 0 }); me.s.mode = 'stand'; Object.assign(me.p, { vx: 0, vz: 0, vy: 0, grounded: true }); };
+  stand(); step(60, 1);
+  assert(me.climb && me.s.climb && me.s.pos.y > L.y0 + 2, `on the ladder and going up: ${me.s.pos.y - L.y0}`);
+  const rail = new THREE.Vector3(L.x, 0, L.z), off = i => { const h = me.s.Wp[i]; return Math.hypot(h.x - rail.x, h.z - rail.z); };
+  assert(off(8) < 0.25 && off(11) < 0.25 && !me.s.gun.obj.visible, `hands on the rungs: ${off(8).toFixed(2)} ${off(11).toFixed(2)}`);
+  for (let i = 0; i < 400 && me.s.pos.y < L.stops[1].y - 0.2; i++) step(1, 1);
+  step(1, 0, { usePressed: true });
+  assert(!me.climb && Math.abs(me.s.pos.y - L.stops[1].y) < 0.01, 'off at the first deck');
+  step(30); assert(Math.abs(me.s.pos.y - L.stops[1].y) < 0.01, 'and standing on it');
+  pc.yaw += Math.PI; step(20, 0.7); assert(me.climb, 'walking out to the ladder gets on it from the top');
+  step(120, 0.7); assert(me.s.pos.y < L.stops[1].y - 3, 'and goes down');
+  pc.yaw -= Math.PI; step(2); for (let i = 0; i < 400 && me.climb; i++) step(1, -1); assert(!me.climb && Math.abs(me.s.pos.y - L.y0) < 0.5, 'to the ground: ' + (me.s.pos.y - L.y0));
+  stand(); step(700, 1); assert(!me.climb && Math.abs(me.s.pos.y - L.y1) < 0.01, `to the top: ${me.s.pos.y - L.y0} of ${L.y1 - L.y0}`);
+  stand(); step(200, 1); const high = me.s.pos.y; step(1, 0, { jump: true }); step(120);
+  assert(!me.climb && me.s.pos.y < L.y0 + 0.1 && me.hp < 100, `let go from ${(high - L.y0).toFixed(1)} m: hp ${me.hp}`);
+  stand(); me.state = 'down'; me.s.mode = 'down'; me.timer = 30; me.downHp = 100; step(60, 1);
+  assert(!me.climb && me.s.pos.y < L.y0 + 0.1, 'no climbing when down');
+  console.log(`deadzone ladders: ${towers.length} radio towers, ${w.ladders.length} ladders climbed`);
 }
 // Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
 {

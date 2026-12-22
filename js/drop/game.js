@@ -6,6 +6,7 @@ import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, sail, BURNT } from './rides.js';
 import { MODES, allowed, lootOf } from './modes.js';
+import { mount, climb } from './ladders.js';
 import { darkAt, GOGGLES, goggleMesh, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
 import { makeHorde } from './zombies.js';
@@ -73,7 +74,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, burn: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { a.s.climb = false; Object.assign(a, { climb: null, hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, burn: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   const statsOf = a => fitted(gunOf(a), a.att?.[gunOf(a)]); // the gun in hand, with what is on it
   function arm(a, guns) { a.att = {}; a.parts = {}; a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
@@ -122,7 +123,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.plane = { start: off.addScaledVector(d, -1150).setY(PLANE_Y), pos: new V(), dir: d, t: 0, len: 2300, mesh: makePlane(), speed: 70 };
     G.plane.pos.copy(G.plane.start); G.plane.mesh.rotation.y = Math.atan2(d.x, d.z); scene.add(G.plane.mesh);
     for (let k = 1; k < teams; k++) { // each team picks where to land, and when to jump
-      const sp = rnd() < 0.85 ? pick(world.spots) : { x: (rnd() - 0.5) * 1300, z: (rnd() - 0.5) * 1300 };
+      const sp = rnd() < 0.85 ? pick(world.spots.filter(s => !s.high)) : { x: (rnd() - 0.5) * 1300, z: (rnd() - 0.5) * 1300 };
       const along = clamp((sp.x - G.plane.start.x) * d.x + (sp.z - G.plane.start.z) * d.z - 100 - rnd() * 150, 40, 2250);
       for (const a of agents) if (a.team === k) { a.bot.drop.set(sp.x + (rnd() - 0.5) * 20, 0, sp.z + (rnd() - 0.5) * 20); a.bot.jumpAt = along + rnd() * 15; }
     }
@@ -217,6 +218,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (k < 0.92) addItem('nade', at.x, at.y, at.z, { nk: M.throws ? pick(['rock', 'brick', 'pan']) : rnd() < 0.5 ? 'frag' : rnd() < 0.5 ? 'smoke' : 'stun' });
     else addItem('med', at.x, at.y, at.z, { n: 1 });
   }
+  if (!M.throws) for (const sp of world.spots) if (sp.gun && allowed(M, sp.gun)) addItem('gun', sp.x, sp.y, sp.z - 0.3, { gun: sp.gun });
   const PART_IDS = Object.keys(PARTS), PART_LOOTS = PART_IDS.reduce((t, k) => t + PARTS[k].loot, 0);
   const lootPart = () => { let t = rnd() * PART_LOOTS; for (const k of PART_IDS) if ((t -= PARTS[k].loot) < 0) return k; return 'dot'; };
   for (const sp of world.spots) if (!M.throws && rnd() < 0.55) { // attachments, on top of the rest
@@ -1200,7 +1202,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return null;
   }
   function spotIn(z) {
-    for (let k = 0; k < 10; k++) { const s = pick(world.spots); if (!z || Math.hypot(s.x - z.x, s.z - z.z) < z.r * 0.9) return s; }
+    for (let k = 0; k < 10; k++) { const s = pick(world.spots); if (s.high) continue; if (!z || Math.hypot(s.x - z.x, s.z - z.z) < z.r * 0.9) return s; }
     const ang = rnd() * 6.283, r = Math.sqrt(rnd()) * (z?.r ?? 500) * 0.7;
     return { x: (z?.x ?? 0) + Math.cos(ang) * r, z: (z?.z ?? 0) + Math.sin(ang) * r };
   }
@@ -1405,7 +1407,26 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.reviving = mate;
     s.help = mate ? chestOf(mate, s.help ?? new V()) : S && S.taking === a ? (s.help ?? new V()).set(F.desk.x, F.desk.y + 0.95, F.desk.z) : null;
   }
+  // on a ladder, nothing but the ladder: false when not on one
+  function onLadder(a, dt, c) {
+    const s = a.s, p = s.pos, P = a.p, fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw);
+    if (!a.climb && a === me && a.state === 'ground' && !a.prone && !a.swim && (a.climb = mount(world.ladders, p, c.mx, c.mz, P.grounded))) { s.reload = s.act = a.slide = null; a.climb.wait = true; }
+    const on = a.climb;
+    if (!on) return false;
+    if (a.state !== 'ground' || Math.hypot(p.x - on.L.x, p.z - on.L.z) > 1.5) { a.climb = null; s.climb = false; P.grounded = false; return false; } // knocked off, or moved away
+    if (!c.jump) on.wait = false;
+    const oy = p.y, end = climb(on, p, dt, fwd, c.mx * Math.cos(a.yaw) - c.mz * Math.sin(a.yaw), c.usePressed, c.jump && !on.wait);
+    Object.assign(P, { vx: 0, vz: 0, vy: 0, grounded: true });
+    if (end) {
+      a.climb = null; p.set(end.x, end.y, end.z);
+      if (end.jump) Object.assign(P, { vx: on.L.nx * 3, vz: on.L.nz * 3, vy: 2, grounded: false }); // let go: it is as far down as it is
+    }
+    s.climb = !!a.climb; s.vel.set(0, (p.y - oy) / dt, 0); a.sprinting = a.crouch = false;
+    Object.assign(s, { vy: 0, grounded: true, aimYaw: a.climb ? Math.atan2(-on.L.nx, -on.L.nz) : a.yaw, aimPitch: 0, crouch: 0, sprint: 0, slide: 0, ads: 0, prone: 0, swim: 0 });
+    return true;
+  }
   function walk(a, dt, c) {
+    if (onLadder(a, dt, c)) return;
     const s = a.s, p = s.pos, P = a.p, ox = p.x, oy = p.y, oz = p.z, down = a.state === 'down';
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), depth = -world.height(p.x, p.z), swim = a.swim = depth > 1.25 && p.y < -1.05; // deep water, and not on something above it
     a.prone = !down && depth < 0.5 && !!c.prone && (P.grounded || a.prone); // no lying or ducking in water
@@ -1475,7 +1496,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'dead') { s.vel.set(0, 0, 0); if ((a.timer += dt) > (M.br ? 3 : 5) && !a.inJail) afterDeath(a); return; }
     if (st === 'down' && (a.timer -= dt) <= 0) return kill(a, a.downBy, null, null);
     if (a.inJail && G.duel && G.duel.t > 0) c = IDLE;
-    if (st === 'ground') { if (a.swim) s.act = s.reload = null; else actions(a, dt, c); } // both arms are busy swimming
+    if (st === 'ground') { if (a.swim || a.climb) s.act = s.reload = null; else actions(a, dt, c); } // both arms are busy swimming
     if (st === 'ride') rideTick(a, dt, c); else if (st === 'fall' || st === 'chute') air(a, dt, c); else walk(a, dt, c);
     const z = G.zone;
     a.outside = !!z && !a.inJail && Math.hypot(s.pos.x - z.x, s.pos.z - z.z) > z.r;
@@ -1505,6 +1526,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (S.team === a.team && S.wait <= 0 && S.landed && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
     }
     if (a.state !== 'ground') return null;
+    if (a.climb) return { kind: 'info', text: 'Forward and back to climb; left or right to step off; jump to let go' };
     const p = a.s.pos, door = world.door(p, a.yaw);
     if (door) return { kind: 'door', door, text: door.open ? 'Close the door' : 'Open the door' };
     let best = null, bd = 2.2 * 2.2;
