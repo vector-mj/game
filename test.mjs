@@ -1024,3 +1024,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.deepEqual(['KeyW', 'Digit3', 'ShiftLeft', 'ControlRight', 'Mouse0'].map(keyName), ['W', '3', 'Left Shift', 'Right Ctrl', 'Left mouse']);
 }
 console.log('all ok');
+{ // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out
+  const { shotRoom } = await import('./js/drop/fx.js'), v = (own, gain) => ({ own, far: false, gain, from: 0, to: 2, g: { gain: { setTargetAtTime() {} } }, src: { stop() {} } });
+  const S = { ac: { currentTime: 0.1 }, shots: [v(true, 0.8), ...Array.from({ length: 11 }, () => v(false, 0.5))] };
+  assert(!shotRoom(S, false, false, 0.1) && S.shots.length === 12, 'a faint shot is left out');
+  assert(shotRoom(S, true, false, 0.8) && S.shots.length === 11 && S.shots[0].own, 'yours takes a place from another');
+}

@@ -321,7 +321,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dist = s.pos.distanceTo(cam.position);
     if (a.vis) { fx.flash(s.muzzle, s.gq, dist < 30, g.flash); if (dist < 40) fx.gunSmoke(s.muzzle, s.gq, g.smoke); if (dist < 25 && !g.action) fx.shell(s.port, s.gq, g.eject); }
     if (!a.mag[kind] && g.how === 'enbloc' && a.near) { fx.play('ping', a === me ? null : s.muzzle, 0.6, { far: 9 }); fx.shell(s.port, s.gq, 'clip'); }
-    fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true });
+    fx.play(kind, a === me ? null : s.muzzle, a === me ? 0.8 : 1, { far: 35, echo: 1, delay: true, shot: true });
     if (a === me) ui.recoil(g.kick * (ads ? 0.7 : 1) * (a.prone ? 0.6 : a.crouch ? 0.8 : 1), (rnd() - 0.5) * 2 * g.side);
     for (const b of agents) if (b.bot && !b.bot.target && b.team !== a.team && b.inJail === a.inJail && b.s.pos.distanceToSquared(s.pos) < 3600) { b.bot.seenAt.copy(s.pos); b.bot.heard = true; }
   }
@@ -573,7 +573,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (victim) hurt(victim, a, 60, d, end, false, 'Gunship');
     if (w.what === 'tree' && t === w.t) tankHit(end, a, 120);
     if (t < 799) explode(end, { r: 4, dmg: 70, by: a, kind: 'Gunship', size: 0.45 });
-    fx.tracer(from, end); fx.play('sniper', from, 1, { far: 60, echo: 1 });
+    fx.tracer(from, end); fx.play('sniper', from, 1, { far: 60, echo: 1, shot: true });
   }
   function shipTick(dt, pc) {
     if (S.wait > 0) { if ((S.wait -= dt) <= 0) park(); return; }
