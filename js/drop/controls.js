@@ -5,7 +5,7 @@ export const ACTIONS = [ // id, name, usual keys
   ['fire', 'Fire', ['Mouse0']], ['aim', 'Aim', ['Mouse2']], ['reload', 'Reload, change bomb', ['KeyR']],
   ['swap', 'Change gun', ['KeyQ', 'WheelUp', 'WheelDown']], ['slot1', 'First gun', ['Digit1']], ['slot2', 'Second gun', ['Digit2']],
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Change grenade', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Med kit', ['Digit5', 'KeyH']],
-  ['gear', 'Place or use gear', ['KeyT']], ['gearNext', 'Change gear', ['Digit6']],
+  ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Change gear', ['Digit6']],
   ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['KeyE']], ['strike', 'Air strike', ['KeyB']],
   ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']],
 ];

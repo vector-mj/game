@@ -51,7 +51,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
     s.obj.visible = false; scene.add(s.obj);
-    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', gear: noGear(), gk: 'repair', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
+    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', kit: noGear(), kitPick: 'repair', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, att: {}, parts: {}, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
@@ -287,7 +287,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (k === 'cash') a.cash += it.n;
     else if (k === 'nade') { if (a.nades[it.nk] >= MAX.nades) return false; a.nades[it.nk]++; if (!a.nades[a.nk]) a.nk = it.nk; }
     else if (k === 'att') { if ((a.parts[it.part] ?? 0) >= PART_MAX) return false; a.parts[it.part] = (a.parts[it.part] ?? 0) + 1; if (a === me) autoFit(a); }
-    else if (k === 'gear') { if (a.gear[it.gk] >= GEAR[it.gk].max) return false; a.gear[it.gk]++; if (!a.gear[a.gk]) a.gk = it.gk; }
+    else if (k === 'gear') { if (a.kit[it.gk] >= GEAR[it.gk].max) return false; a.kit[it.gk]++; if (!a.kit[a.kitPick]) a.kitPick = it.gk; }
     else giveGun(a, it.gun, it.mag, it.rockets, it.att);
     removeItem(it);
     if (a === me) { fx.play(k === 'cash' ? 'cash' : 'pickup', null, 0.55); ui.toast(k === 'att' ? PARTS[it.part].name : k === 'cash' ? '+$' + it.n : k === 'gun' ? GUNS[it.gun].name : k === 'plate' ? 'Armor plate' : k === 'med' ? 'Med kit' : k === 'nade' ? NADES[it.nk].name + ' grenade' : k === 'gear' ? GEAR[it.gk].name : 'Ammo'); }
@@ -301,8 +301,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.guns.forEach((g, k) => { if (g && g !== 'pistol') addItem('gun', p.x + (k ? 0.7 : -0.7), p.y, p.z + 0.6, { gun: g, mag: a.mag[g], att: a.att[g] }); });
     for (const part in a.parts) for (let n = 0; n < a.parts[part]; n++) addItem('att', p.x - 0.5, p.y, p.z - 0.6, { part });
     a.parts = {};
-    for (const gk in a.gear) for (let n = 0; n < a.gear[gk]; n++) addItem('gear', p.x, p.y, p.z + 0.9, { gk });
-    a.gear = noGear();
+    for (const gk in a.kit) for (let n = 0; n < a.kit[gk]; n++) addItem('gear', p.x, p.y, p.z + 0.9, { gk });
+    a.kit = noGear();
     Object.assign(a, { cash: 0, plates: 0, meds: 0, ammo: 60, rockets: 0, nades: none() });
   }
 
@@ -350,7 +350,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a.meds > 0) own('Med kit ×' + a.meds, 'med', () => a.meds > 0 ? (a.meds--, { n: 1 }) : null, { n: a.meds, max: MAX.meds });
     for (const part in a.parts) if (a.parts[part] > 0) own(PARTS[part].name, 'att', () => a.parts[part] > 0 ? (a.parts[part]--, { part }) : null, { v: part, n: a.parts[part], fit: [0, 1].map(k => !!a.guns[k] && fits(part, a.guns[k]) && a.att[a.guns[k]]?.[PARTS[part].slot] !== part) });
     for (const nk in a.nades) if (a.nades[nk] > 0) own(`${NADES[nk].name} grenade ×${a.nades[nk]}`, 'nade', () => a.nades[nk] > 0 ? (a.nades[nk]--, { nk }) : null, { v: nk, n: a.nades[nk], max: MAX.nades });
-    for (const gk in a.gear) if (a.gear[gk] > 0) own(GEAR[gk].name + ' ×' + a.gear[gk], 'gear', () => a.gear[gk] > 0 ? (a.gear[gk]--, { gk }) : null, { v: gk, n: a.gear[gk], max: GEAR[gk].max });
+    for (const gk in a.kit) if (a.kit[gk] > 0) own(GEAR[gk].name + ' ×' + a.kit[gk], 'gear', () => a.kit[gk] > 0 ? (a.kit[gk]--, { gk }) : null, { v: gk, n: a.kit[gk], max: GEAR[gk].max });
     if (a.cash > 0) own('$' + a.cash, 'cash', () => { const n = Math.min(200, a.cash); a.cash -= n; return n ? { n } : null; }, { n: a.cash });
     return out;
   };
@@ -1315,8 +1315,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
     if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk, aim: a === me ? c.aimD.clone() : null }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
-    if (c.gearNext || (c.gear && !a.gear[a.gk])) a.gk = nextGear(a);
-    if (c.gear && !s.act && a.gear[a.gk] > 0) gear.start(a);
+    if (c.gearNext || (c.gear && !a.kit[a.kitPick])) a.kitPick = nextGear(a);
+    if (c.gear && !s.act && a.kit[a.kitPick] > 0) gear.start(a);
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
     if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
     if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
@@ -1441,7 +1441,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (id === 'uav') G.uav = 40;
     else if (id === 'strike') me.strikes = (me.strikes ?? 0) + 1;
     else if (NADES[id]) { if (me.nades[id] >= MAX.nades) return 'You carry all of these you can'; me.nades[id]++; if (!me.nades[me.nk]) me.nk = id; }
-    else if (GEAR[id]) { if (me.gear[id] >= GEAR[id].max) return 'You carry all of these you can'; me.gear[id]++; if (!me.gear[me.gk]) me.gk = id; }
+    else if (GEAR[id]) { if (me.kit[id] >= GEAR[id].max) return 'You carry all of these you can'; me.kit[id]++; if (!me.kit[me.kitPick]) me.kitPick = id; }
     else if (id === 'rejoin') { const m = agents.find(a => a.team === me.team && a.state === 'out'); if (!m) return ''; m.jailed = true; redeploy(m); }
     else giveGun(me, id);
     me.cash -= w[2];

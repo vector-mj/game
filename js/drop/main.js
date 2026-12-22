@@ -356,7 +356,7 @@ function hud(dt) {
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : ''));
-  show($('gearline'), !touch && w.gear[w.gk] ? `${GEAR[w.gk].name} ×${w.gear[w.gk]}` + (touch ? '' : ` (${K('gear')}, ${K('gearNext')} to change)`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
+  show($('gearline'), !touch && w.kit[w.kitPick] ? `${GEAR[w.kitPick].name} ×${w.kit[w.kitPick]}` + (touch ? '' : ` (${K('gear')}, ${K('gearNext')} to change)`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
   if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); show($('gearline'), ''); }
   if (touch) { // only the buttons that do something here, named for what they do
@@ -368,7 +368,7 @@ function hud(dt) {
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
-    set('gear', hands && st === 'ground' && w.gear[w.gk] > 0, `${GEAR[w.gk].name.split(' ').pop().toUpperCase()}<br>×${w.gear[w.gk]}`); set('gearNext', hands && st === 'ground' && Object.values(w.gear).filter(Boolean).length > 1);
+    set('gear', hands && st === 'ground' && w.kit[w.kitPick] > 0, `${GEAR[w.kitPick].name.split(' ').pop().toUpperCase()}<br>×${w.kit[w.kitPick]}`); set('gearNext', hands && st === 'ground' && Object.values(w.kit).filter(Boolean).length > 1);
     set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');
     set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));

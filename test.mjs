@@ -757,13 +757,13 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
   { // the repair kit makes worn armor whole; bought, carried and put down for good
     clear(); stand(me); me.armor = 20; me.cash = 9999;
-    assert.equal(T.buy('repair'), 'ok'); assert(me.gear.repair === 1 && me.gk === 'repair' && T.carried().some(e => e.kind === 'gear'));
+    assert.equal(T.buy('repair'), 'ok'); assert(me.kit.repair === 1 && me.kitPick === 'repair' && T.carried().some(e => e.kind === 'gear'));
     pc.gear = true; tick(1); pc.gear = false; assert(me.armor === 20, 'it takes a while'); tick(100);
-    assert(me.armor === 150 && me.gear.repair === 0, `repaired: ${me.armor} ${me.gear.repair}`);
+    assert(me.armor === 150 && me.kit.repair === 0, `repaired: ${me.armor} ${me.kit.repair}`);
   }
   { // the claymore: only what walks in front of it, and a bot that sees it goes round
-    const set = () => { clear(); stand(me); me.gear.mine = 1; me.gk = 'mine'; me.yaw = 0; pc.yaw = 0; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed[0]; };
-    let m = set(); assert(m && me.gear.mine === 0, 'a claymore is put down');
+    const set = () => { clear(); stand(me); me.kit.mine = 1; me.kitPick = 'mine'; me.yaw = 0; pc.yaw = 0; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed[0]; };
+    let m = set(); assert(m && me.kit.mine === 0, 'a claymore is put down');
     stand(foe, 0, -1.5); foe.bot.goal.copy(foe.s.pos); foe.bot.think = 99; tick(3); assert(T.placed.length === 1 && foe.hp === 100, 'not from behind');
     const z = m.pos.z - t0.z; stand(foe, 0, z + 3); foe.bot.goal.copy(foe.s.pos); tick(2);
     assert(!T.placed.length && (foe.state === 'dead' || foe.hp < 50), `it goes off: ${T.placed.length} ${foe.hp}`);
@@ -775,7 +775,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     T.explode(m.pos.clone(), { by: foe }); assert(!T.placed.length, 'a blast breaks it');
   }
   { // the beacon: you come back to it, twice at most, and an enemy can break it
-    const set = () => { clear(); stand(me); me.gear.beacon = 1; me.gk = 'beacon'; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed.at(-1); };
+    const set = () => { clear(); stand(me); me.kit.beacon = 1; me.kitPick = 'beacon'; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed.at(-1); };
     const die = () => { stand(foe, 0, 300); stand(me, 30, 0); T.explode(me.s.pos.clone(), { by: me, dmg: 900 }); assert.equal(me.state, 'dead'); tick(120); };
     let o = set(); assert(o?.kind === 'beacon' && o.uses === 2, 'a beacon stands');
     T.judgeT = 0; die(); assert(me.state === 'ground' && me.s.pos.distanceTo(o.pos) < 1 && !T.over, `back at the beacon: ${me.state}`);
@@ -783,7 +783,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     o = set(); stand(me, 40, 0); stand(foe, o.pos.x - t0.x, o.pos.z - t0.z); foe.bot.goal.copy(o.pos); foe.bot.think = 99; tick(60); assert(!T.placed.length, 'an enemy breaks it');
   }
   { // the ammo box feeds your side only, and runs out
-    clear(); stand(me); me.gear.ammobox = 1; me.gk = 'ammobox'; pc.gear = true; tick(1); pc.gear = false; tick(40);
+    clear(); stand(me); me.kit.ammobox = 1; me.kitPick = 'ammobox'; pc.gear = true; tick(1); pc.gear = false; tick(40);
     const o = T.placed.at(-1); assert(o?.kind === 'ammobox');
     me.ammo = 0; stand(me, o.pos.x - t0.x, o.pos.z - t0.z - 1); tick(40); assert(me.ammo >= 60 && me.ammo <= 120, `a handful a second: ${me.ammo}`);
     for (let k = 0; k < 12; k++) { me.ammo = 0; tick(35); }

@@ -11,7 +11,7 @@ export const GEAR = { // time: seconds your hands are busy; loot: how often it i
 export const noGear = () => Object.fromEntries(Object.keys(GEAR).map(k => [k, 0]));
 const KINDS = Object.keys(GEAR), LOOTS = KINDS.flatMap(k => Array(GEAR[k].loot).fill(k));
 export const lootGear = () => LOOTS[Math.floor(Math.random() * LOOTS.length)];
-export const nextGear = a => { const i = KINDS.indexOf(a.gk); for (let j = 1; j <= KINDS.length; j++) { const k = KINDS[(i + j) % KINDS.length]; if (a.gear[k] > 0) return k; } return a.gk; };
+export const nextGear = a => { const i = KINDS.indexOf(a.kitPick); for (let j = 1; j <= KINDS.length; j++) { const k = KINDS[(i + j) % KINDS.length]; if (a.kit[k] > 0) return k; } return a.kitPick; };
 
 export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode }) {
   const placed = G.placed = [], proto = {}, V = THREE.Vector3;
@@ -83,17 +83,17 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
   function used(o) { if (--o.uses <= 0) remove(o); }
   const dispose = () => { for (const o of placed.slice()) remove(o); };
   function start(a) { // hands busy; it happens when they are done
-    const k = a.gk, s = a.s;
+    const k = a.kitPick, s = a.s;
     if (k === 'repair' && a.armor >= 150) { if (a === me) ui.toast('Your armor is whole'); return; }
     s.reload = null; s.act = { kind: k === 'repair' ? 'plate' : 'heal', gear: k, t: 0, dur: GEAR[k].time };
     if (a.near) fx.play(s.act.kind, s.pos, 0.6, { far: 6 });
   }
   function finish(a, k) {
-    if (!(a.gear[k] > 0)) return;
+    if (!(a.kit[k] > 0)) return;
     if (k === 'repair') a.armor = 150;
     else if (!put(a, k)) return;
-    a.gear[k]--;
-    if (!a.gear[k]) a.gk = nextGear(a);
+    a.kit[k]--;
+    if (!a.kit[k]) a.kitPick = nextGear(a);
   }
   return { start, finish, tick, blast, avoid, beaconFor, used, dispose };
 }
