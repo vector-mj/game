@@ -4,7 +4,7 @@ import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { piercing, recoilOf, PARTS, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
-import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
+import { makeRide, reset as resetRide, point as ridePoint, drive, fly, sail, BURNT } from './rides.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
@@ -406,6 +406,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   // ---------- bullets: they take time to arrive, drop on the way, and can go through one thin wall ----------
   const bullets = G.bullets = [], FIRST = 1 / 30, _bd = new V(), _be = new V(), _bf = new V(), _bg = new V(), THICK = 0.7;
+  const wrecked = list => { for (const b of list) fx.smoke(new V(b.x, b.y, b.z), b.mat === 'glass' ? 0xdfeaf0 : 0x8d6a44, 0.7); };
+  world.reset();
   function shoot(a, o, d, g, kind) {
     const b = { a, g, kind, p: o.clone(), v: d.clone().multiplyScalar(g.speed), own: a.ride, hull: a.state !== 'ship', gone: 0, mul: 1, first: true, pierced: false, whizzed: false,
       trace: a.vis && (g.pellets ? rnd() < 0.3 : !g.auto || a.mag[kind] % 2 === 0) };
@@ -428,6 +430,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       const hull = b.hull ? hullHit(p, d, t) : null;
       if (hull !== null) { t = hull; victim = null; }
+      wrecked(world.shot(w, t, g.dmg * b.mul)); // glass and cover on the way break
       const ride = rideHit(p, d, t, b.own);
       if (ride) { t = ride.t; victim = null; }
       const end = _be.copy(p).addScaledVector(d, t), far = end.distanceTo(cam.position), met = t < len;
@@ -516,6 +519,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       hurt(v, by, dmg * k, dir, c, false, kind);
       if (v.state === 'dead') v.s.fling(new V(dir.x * 9 * k, 3 + 5 * k, dir.z * 9 * k));
     }
+    wrecked(world.blast(at, r * 0.7));
     for (const t of G.tanks) if (t.hp > 0 && Math.hypot(at.x - t.x, at.z - t.z) < r + t.r) { t.hp -= dmg * 2; if (t.hp <= 0) blowTank(t, by); }
     const S = G.ship;
     if (S && S.wait <= 0) { const d = at.distanceTo(S.pos) - 6; if (d < r) shipHurt(dmg * (1 - Math.max(0, d) / r), by); }
@@ -731,14 +735,16 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     };
     for (const [ax, az, bx, bz] of world.roads) for (const [x0, z0, x1, z1] of [[ax, az, bx, bz], [bx, bz, ax, az]]) { // a car by the road out of each town
       const l = Math.hypot(x1 - x0, z1 - z0), t = world.towns.find(t => Math.hypot(t.x - x0, t.z - z0) < 1), k = Math.min(0.4, ((t?.r ?? 25) + 12) / l), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
+      if (!t) continue; // a bend in the road, at a bridge
       spot('car', x0 + ux * l * k + uz * 2.4, z0 + uz * l * k - ux * 2.4, Math.atan2(ux, uz)); // in the lane: the trees start 6 m from the middle of the road
     }
     if (F) for (const hx of [F.x - 125, F.x - 80]) addItem('gun', hx, F.y, F.z + 48, { gun: 'launcher' }); // one in each hangar
     if (F) { spot('heli', F.park.x - 45, F.park.z, Math.PI / 2); spot('heli', F.park.x - 80, F.park.z, Math.PI / 2); spot('car', F.park.x + 30, F.park.z - 16, 0); }
     const far = F && world.towns.reduce((a, b) => Math.hypot(b.x - F.x, b.z - F.z) > Math.hypot(a.x - F.x, a.z - F.z) ? b : a);
     if (far) for (let k = 0; k < 8 && !spot('heli', far.x + Math.cos(k * 0.8) * (far.r + 18), far.z + Math.sin(k * 0.8) * (far.r + 18), k); k++);
+    for (const m of world.moorings) { const R = makeRide('boat', m.x, 0, m.z, m.yaw, G.rides.length); G.rides.push(R); scene.add(R.mesh); }
   }
-  const RIDE_KILL = { car: 'Car', heli: 'Helicopter' };
+  const RIDE_KILL = { car: 'Car', heli: 'Helicopter', boat: 'Boat' };
   function rideHit(o, d, max, own) { // the nearest body a bullet meets, below the windows
     let best = null;
     for (const R of G.rides) {
@@ -778,6 +784,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const R = a.ride, k = a.seat, s = a.s, side = R.T.seatAt[k][0] > 0 ? 1 : -1;
     R.crew[k] = null; a.ride = null; s.wheel = null; s.placed = false;
     const p = s.pos.copy(R.pos).add(_r.set(Math.cos(R.yaw) * side * 2.3, 0, -Math.sin(R.yaw) * side * 2.3));
+    if (R.kind === 'boat') { // over whichever side has something to stand on, else into the water
+      const at = k => [R.pos.x + Math.cos(R.yaw) * k, R.pos.z - Math.sin(R.yaw) * k], high = k => world.floor(...at(k), 2.2), k = high(2.3 * side) >= high(-2.3 * side) ? 2.3 * side : -2.3 * side;
+      [p.x, p.z] = at(k); p.y = Math.max(high(k), -1.3); a.state = 'ground'; s.mode = 'stand'; Object.assign(a.p, { vx: R.vel.x * 0.3, vz: R.vel.z * 0.3, vy: 0, grounded: true });
+      return;
+    }
     if (R.kind === 'heli' && R.pos.y - ground(R.pos.x, R.pos.z) > 4) { p.y = R.pos.y; Object.assign(a, { state: 'fall', cut: false }); s.mode = 'fall'; Object.assign(a.p, { vx: R.vel.x * 0.6, vz: R.vel.z * 0.6, vy: 0, grounded: false }); }
     else { place(a, p.x, p.z); a.state = 'ground'; s.mode = 'stand'; Object.assign(a.p, { vx: R.vel.x * 0.3, vz: R.vel.z * 0.3, vy: 0, grounded: true }); }
   }
@@ -815,7 +826,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       const D = R.going ? null : R.crew[0], c = D ? (D === me ? pc : D.c) : null;
       if (R.going) { R.spin = Math.min(R.spin, 0.3); R.yaw += dt * 2.6; }
-      const hit = R.kind === 'car' ? drive(R, dt, c, world) : fly(R, dt, c, D, world);
+      const hit = R.kind === 'car' ? drive(R, dt, c, world) : R.kind === 'boat' ? sail(R, dt, c, world) : fly(R, dt, c, D, world);
       if (R.going && R.landed) { wreckRide(R, R.going.by); continue; }
       if (hit) rideHurt(R, (hit - (R.kind === 'car' ? 6 : 8)) * 16, null);
       if (R.dead) continue;
@@ -1051,7 +1062,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return best;
   }
   function perceive(a) {
-    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = GUNS[gunOf(a)].range > 300 ? 170 : 115;
+    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (world.sight ?? 1); // less in rain and fog
     if (b.target && !ALIVE.has(b.target.state)) b.target = null;
     if (b.target) { if (los(e, b.target)) { b.vis = true; b.lost = 0; b.seenAt.copy(b.target.s.pos); return; } b.vis = false; if ((b.lost += 0.4) > 6) b.target = null; }
     const cands = [];
@@ -1141,7 +1152,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a.team === me.team && M.br && R0 && !R0.dead && R0.crew.indexOf(null, 1) > 0 && p.distanceTo(R0.pos) < 45) { b.join = true; return R0; }
     if (Math.hypot(b.goal.x - p.x, b.goal.z - p.z) < 220) return null;
     let best = null, bd = 35;
-    for (const R of G.rides) { const d = R.pos.distanceTo(p); if (d < bd && !R.dead && !R.going && !R.crew.some(Boolean) && world.height(R.pos.x, R.pos.z) > 0.3 && (R.kind === 'car' || b.skill > 0.6)) { bd = d; best = R; } }
+    for (const R of G.rides) { const d = R.pos.distanceTo(p); if (d < bd && !R.dead && !R.going && !R.crew.some(Boolean) && world.height(R.pos.x, R.pos.z) > 0.3 && R.kind !== 'boat' && (R.kind === 'car' || b.skill > 0.6)) { bd = d; best = R; } }
     b.join = false; return best;
   }
   function leg(b, p) { // along the road it is on, to the town that brings it nearer where it goes; null: straight there
@@ -1223,8 +1234,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
     } else {
       b.track = 0; b.burst = 0;
-      const to = b.ride?.pos ?? b.goal, gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
-      if (gd > 1.2) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
+      const to = b.ride?.pos ?? world.way(p, b.goal), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
+      if (gd > (to === b.goal || to === b.ride?.pos ? 1.2 : 0.1)) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
       a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);
       if (!t) {
@@ -1233,6 +1244,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
       c.use = b.revive;
     }
+    if (mx || mz) world.open(p);
     if (b.detour > 0) { b.detour -= dt; const k = b.side; [mx, mz] = [mx * 0.3 - mz * k, mz * 0.3 + mx * k]; }
     if ((b.stuckT += dt) > 0.6) { if ((mx || mz) && p.distanceTo(b.last) < 0.5) { b.detour = 0.7 + rnd() * 0.8; b.side = rnd() < 0.5 ? 1 : -1; c.jump = rnd() < 0.5; } b.last.copy(p); b.stuckT = 0; }
     const m = Math.hypot(mx, mz);
@@ -1368,7 +1380,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (S.team === a.team && S.wait <= 0 && S.landed && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
     }
     if (a.state !== 'ground') return null;
-    const p = a.s.pos;
+    const p = a.s.pos, door = world.door(p, a.yaw);
+    if (door) return { kind: 'door', door, text: door.open ? 'Close the door' : 'Open the door' };
     let best = null, bd = 2.2 * 2.2;
     for (const it of items) if (it.kind === 'gun') { const d2 = (it.pos.x - p.x) ** 2 + (it.pos.z - p.z) ** 2; if (d2 < bd && Math.abs(it.base - p.y) < 1.5) { bd = d2; best = it; } }
     if (best) return { kind: 'gun', item: best, text: (a.guns.includes(best.gun) ? 'Take ammo: ' : 'Pick up ') + GUNS[best.gun].name };
@@ -1462,6 +1475,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((G.promptT -= dt) <= 0) { G.promptT = 0.1; G.prompt = promptFor(me); }
     if (pc.usePressed && G.prompt?.kind === 'ship') board(me);
     if (pc.usePressed && G.prompt?.kind === 'ride') enter(me, G.prompt.R);
+    if (pc.usePressed && G.prompt?.kind === 'door') { world.swing(G.prompt.door); fx.play('bolt', null, 0.4); G.promptT = 0; }
     if (pc.usePressed && G.prompt) { if (G.prompt.kind === 'gun') { take(me, G.prompt.item); G.prompt = null; } else if (G.prompt.kind === 'buy') ui.openBuy(); }
     itemsTick(dt);
     animate(dt);

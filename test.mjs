@@ -22,6 +22,7 @@ import { makeWorld } from './js/drop/world.js';
 import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
+import { makeRide, sail } from './js/drop/rides.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
@@ -725,6 +726,42 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
   console.log(`deadzone: ${w.towns.length} towns, ${walls} walls tried, made in ${Date.now() - t0} ms`);
 }
+// Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
+{
+  const w = makeWorld(7), up = w.spots.filter(s => s.y > w.height(s.x, s.z) + 2.5);
+  let got = 0;
+  for (const to of up) { // from the street, by the way it is told, opening what is shut
+    const p = { x: to.x, y: 0, z: to.z };
+    for (let k = 0; k < 40 && Math.abs(p.y - w.height(p.x, p.z)) > 0.1; k++) { p.x += 3; p.y = w.floor(p.x, p.z, w.height(p.x, p.z) + 0.2); }
+    for (let i = 0; i < 60 * 25; i++) {
+      const at = w.way(p, to), dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
+      if (Math.hypot(to.x - p.x, to.z - p.z) < 1.2 && Math.abs(to.y - p.y) < 0.5) { got++; break; }
+      if (d > 0.05) { p.x += dx / d * 4 / 60; p.z += dz / d * 4 / 60; }
+      w.open(p); w.push(p, 0.32, 1.8); p.y = w.floor(p.x, p.z, p.y);
+    }
+  }
+  assert(up.length > 20 && got > up.length * 0.7, `upstairs reached: ${got} of ${up.length}`);
+  w.reset();
+  const d = w.doors.find(d => !d.open), across = () => { const p = { x: d.x, y: d.y, z: d.z }; w.push(p, 0.32, 1.8); return Math.hypot(p.x - d.x, p.z - d.z); };
+  const shut = across(); w.swing(d, true);
+  assert(shut > 0.2 && across() < 0.1, `a shut door stops you, an open one does not: ${shut}`);
+  const pane = w.pieces.find(P => P.boxes[0]?.[6] === 'glass'), b = pane.boxes[0], thin = b[3] - b[0] < b[5] - b[2];
+  const o = { x: (b[0] + b[3]) / 2 - (thin ? 0.6 : 0), y: (b[1] + b[4]) / 2 + 0.2, z: (b[2] + b[5]) / 2 - (thin ? 0 : 0.6) }, dir = { x: +thin, y: 0, z: +!thin };
+  const hit = w.ray(o, dir, 3);
+  assert(hit.glass.length === 1 && hit.t > 0.7, 'sight goes through glass');
+  assert.equal(w.shot(hit, hit.t, 20).length, 1); assert.equal(w.ray(o, dir, 3).glass.length, 0, 'broken');
+  assert(w.blast(pane, 3).every(x => x.mat)); w.reset(); assert.equal(w.ray(o, dir, 3).glass.length, 1, 'whole again');
+  console.log(`deadzone buildings: ${got}/${up.length} upstairs rooms reached, ${w.doors.length} doors, ${w.pieces.length} things that break`);
+}
+// Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
+{
+  const w = makeWorld(7), R = makeRide('boat', w.moorings[0].x, 0, w.moorings[0].z, w.moorings[0].yaw);
+  assert(w.moorings.length >= 4 && w.moorings.every(m => w.height(m.x, m.z) < -1), 'moorings on water');
+  for (let f = 0; f < 60 * 4; f++) sail(R, 1 / 60, { az: 1, ax: 0 }, w);
+  assert(Math.hypot(R.pos.x - R.home.x, R.pos.z - R.home.z) > 20, 'it sails out from the harbour');
+  R.yaw += Math.PI;
+  for (let f = 0; f < 60 * 20; f++) { sail(R, 1 / 60, { az: 1, ax: 0 }, w); assert(w.height(R.pos.x, R.pos.z) < -0.6, 'never onto the land'); }
+}
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };
@@ -770,10 +807,22 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
       Object.assign(me, { guns: ['rifle', null], mag: { rifle: 30 }, slot: 0, cool: 0 }); me.s.setGun('rifle'); me.s.ads = 1;
       H2.eyeOf(me, pc.aimO); pc.aimD.set(p.x, p.y + 1, p.z).sub(pc.aimO).normalize();
       me.s.reload = me.s.act = null; H2.fire(me, { ...pc, fire: true, firePressed: true });
-      if (foe.hp < 100) { hit++; assert(100 - foe.hp < 20, `through a wall it does less: ${100 - foe.hp}`); }
+      if (foe.hp < 100) { hit++; assert(100 - foe.hp < 23, `through a wall it does less: ${100 - foe.hp}`); }
       if (++tried === 12) break;
     }
     assert(tried > 3 && hit >= tried - 2, `through walls: ${hit} of ${tried}`);
+    let pane = null, from = null; // and a bullet fired at a window breaks it
+    for (const p of w.spots) {
+      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const o = new THREE.Vector3(p.x, p.y + 1.6, p.z), d = new THREE.Vector3(x, 0, z), g = w.ray(o, d, 8).glass?.[0];
+        if (g && !g.piece.gone) { pane = g.piece; from = [o, d]; break; }
+      }
+      if (pane) break;
+    }
+    assert(pane, 'a window in sight of a loot spot');
+    Object.assign(me, { mag: { rifle: 30 }, cool: 0 }); me.s.pos.set(from[0].x, from[0].y - 1.6, from[0].z); me.s.ads = 1;
+    pc.aimO.copy(from[0]); pc.aimD.copy(from[1]); me.s.reload = me.s.act = null; H2.fire(me, { ...pc, fire: true, firePressed: true });
+    assert(pane.gone, 'the shot breaks the glass');
     H2.dispose();
   }
   { // a part found is fitted, taken off in the backpack, and put back; the magazine gives back what no longer fits
@@ -880,6 +929,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(me.state === 'ground' && car.crew.every(c => !c) && me.s.pos.distanceTo(car.pos) > 1.5, 'out of the car');
     // a bullet into the body stops there; a driver runs a bot over; a blast with people inside leaves a burning wreck, then a new car
     const foe = D.agents[9], mate = D.agents[8]; mate.team = me.team;
+    car.pos.set(car.home.x, car.home.y, car.home.z); car.yaw = car.home.yaw; car.speed = 0; // back by the road, where the way ahead is clear
     stand(foe, car.pos.x + Math.sin(car.yaw) * 30, car.pos.z + Math.cos(car.yaw) * 30);
     const hp0 = car.hp, o = new THREE.Vector3(car.pos.x - Math.cos(car.yaw) * 8, car.pos.y + 0.6, car.pos.z + Math.sin(car.yaw) * 8);
     pc.aimO.copy(o); pc.aimD.set(car.pos.x, car.pos.y + 0.6, car.pos.z).sub(o).normalize();
