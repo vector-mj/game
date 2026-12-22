@@ -472,8 +472,8 @@ export class Soldier {
     }
     const swap = this.act?.kind === 'swap' ? Math.sin(Math.PI * this.act.t) ** 0.6 : 0;
     if (swap) { // changing guns: this one goes down by the hip, muzzle low, and the other comes up
-      const sq = _s.copy(Wq[3]).multiply(rot(_t, 0.25, 1.25, 0));
-      _e.set(-0.22, -0.3, 0.14).applyQuaternion(Wq[3]).add(Wp[3]);
+      const sq = this.first ? _s.copy(this.viewQ).multiply(rot(_t, 0.5, 0.75, 0.3)) : _s.copy(Wq[3]).multiply(rot(_t, 0.25, 1.25, 0));
+      if (this.first) this.seen([-0.15, -0.3, 0.4], _e); else _e.set(-0.22, -0.3, 0.14).applyQuaternion(Wq[3]).add(Wp[3]); // from the eyes it stays in sight
       gp.lerp(_g.copy(G.wrist[1]).applyQuaternion(sq).negate().add(_e), swap); gq.slerp(sq, swap);
     }
     if (flat) gp.y = Math.max(gp.y, pos.y + 0.12); // not into the ground
@@ -513,7 +513,7 @@ export class Soldier {
       if (free && !s && holding && !run && !V_) pole.set(0.5, -0.4, -0.6).applyQuaternion(Wq[3]); // the elbow out and back
       else if (s && this.act?.kind === 'throw') at.copy(this.throwHand(this.act.t, at, Wp[b], Wp[3], fwd, left));
       else if (!s && ACTS[this.act?.kind]) { this.actHand(this.act, at); free = this.act.t > 0.08 && this.act.t < 0.93; }
-      else if (!s && swap) { at.lerp(_g.set(0.2, -0.26, 0.08).applyQuaternion(Wq[3]).add(Wp[3]), swap); free = swap > 0.5; }
+      else if (!s && swap) { at.lerp(this.first ? this.seen([0.12, -0.3, 0.38], _g) : _g.set(0.2, -0.26, 0.08).applyQuaternion(Wq[3]).add(Wp[3]), swap); free = swap > 0.5; }
       else if (this.help || (!s && this.grab)) { // both hands pumping on the mate or working the desk; one down to the loot
         const w = this.help ? 1 : Math.sin(Math.PI * this.grab.t), push = this.help ? 0.05 * Math.sin(this.t * 9) : 0, k2 = s ? -1 : 1;
         _g.copy(this.help ?? this.grab.at);

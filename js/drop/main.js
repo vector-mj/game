@@ -154,6 +154,7 @@ function controls(dt) {
 }
 
 // ---------- camera: from the plane, falling, over the shoulder, through the sight ----------
+let sights = 0; // how far the camera is in to the sights
 const cf = new THREE.Vector3(), cr = new THREE.Vector3(), piv = new THREE.Vector3(), dir = new THREE.Vector3(), tp = new THREE.Vector3(), eye = new THREE.Vector3();
 const lockAt = new THREE.Vector3(), tags = [], SHOWN = new Set(['ground', 'down', 'ride', 'ship', 'fall', 'chute']);
 let warnT = 0, camY = null, air = false, fogFar = Q.view, chunksAt = 0;
@@ -189,7 +190,9 @@ function view(dt) {
       orbit += dt * 0.4;
       camera.position.set(p.x + Math.sin(orbit) * 4, p.y + 2.6, p.z + Math.cos(orbit) * 4); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else {
-      const ads = mine ? w.s.ads : 0, zoom = G.stats(w).zoom, first = mine && pov === 'first';
+      const zoom = G.stats(w).zoom, first = mine && pov === 'first';
+      // while aim is held the view stays at the sights, though the gun goes down to swap, plate, heal or throw
+      const ads = sights = mine ? (pc.aim && st !== 'down' && !w.swim ? Math.max(sights, w.s.ads) : w.s.ads) : 0;
       if (first) { // at the eyes, the steps' bounce smoothed
         const e = w.s.eye;
         camY = camY === null ? e.y : camY + (e.y - camY) * Math.min(1, dt * 18);
@@ -210,7 +213,7 @@ function view(dt) {
       }
       camera.lookAt(dir.copy(camera.position).add(cf));
       if (first) camera.rotateZ(-0.1 * w.s.peek);
-      w.s.fp = first || (mine && ads > 0.55); w.s.first = first; w.s.scoped = mine && !!zoom && ads > 0.85;
+      w.s.fp = first || (mine && ads > 0.55); w.s.first = first || (mine && ads > 0.55 && !!w.s.act); w.s.scoped = mine && !!zoom && ads > 0.85;
     }
     camera.getWorldDirection(pc.aimD);
     G.eyeOf(me, eye);
