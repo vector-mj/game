@@ -25,7 +25,7 @@ canvas { display: block; }
 #gas { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(60, 120, 255, .12) 30%, rgba(30, 70, 200, .46)); }
 #dirs { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 #dirs i { position: absolute; left: -40px; top: -125px; width: 80px; height: 26px; border-top: 5px solid rgba(255, 40, 30, .9); border-radius: 50% 50% 0 0; transform-origin: 40px 125px; opacity: 0; }
-#scope { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent 34vmin, #000 34.3vmin); }
+#scope { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent var(--r, 34vmin), #000 calc(var(--r, 34vmin) + .3vmin)); }
 #scope::before, #scope::after { content: ''; position: absolute; background: #000; }
 #scope::before { left: 50%; top: 16vh; bottom: 16vh; width: 2px; margin-left: -1px; }
 #scope::after { top: 50%; left: 30vw; right: 30vw; height: 2px; margin-top: -1px; }
@@ -48,7 +48,12 @@ canvas { display: block; }
 #gunname { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
 #ammo { display: block; font: 700 34px/1 system-ui, sans-serif; }
 #ammo small { font-size: 16px; opacity: .7; }
-#gun2, #nade { font-size: 12px; opacity: .6; }
+#gun2, #nade, #gearline { font-size: 12px; opacity: .6; }
+#vision { position: fixed; inset: 0; pointer-events: none; }
+#vision.nv { background: repeating-linear-gradient(rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .9) 100%); }
+#vision.heat { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .85) 100%); }
+#melee { right: 96px; bottom: 216px; width: 52px; height: 52px; }
+#goggles { right: 106px; top: 8px; width: 44px; height: 44px; font-size: 9px; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 24px/1.2 system-ui, sans-serif; pointer-events: none; }
 #lock { position: fixed; width: 46px; height: 46px; margin: -25px 0 0 -25px; border: 2px dashed #ffd84a; pointer-events: none; font: 700 10px system-ui; color: #ffd84a; text-align: center; line-height: 110px; } #lock.ok { border: 2px solid #ff4b3a; color: #ff4b3a; }
@@ -80,6 +85,7 @@ body.touch .pc, body:not(.touch) .phone, body:not(.touch) .pad { display: none !
 #stick { display: none; position: fixed; width: 110px; height: 110px; margin: -57px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(0, 0, 0, .15); pointer-events: none; }
 #knob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
 .btn { position: fixed; width: 56px; height: 56px; border: 2px solid rgba(255, 255, 255, .4); border-radius: 50%; background: rgba(0, 0, 0, .28); color: #fff; font-size: 11px; font-weight: 700; touch-action: none; padding: 0; }
+#gear { right: 10px; bottom: 176px; width: 50px; height: 50px; font-size: 9px; } #gearNext { right: 38px; bottom: 226px; width: 50px; height: 50px; font-size: 9px; }
 .btn.on { background: rgba(255, 255, 255, .35); }
 #fire { right: 26px; bottom: 92px; width: 78px; height: 78px; font-size: 13px; background: rgba(170, 40, 30, .45); }
 #aim { right: 116px; bottom: 150px; } #jump { right: 18px; bottom: 18px; } #crouch { right: 88px; bottom: 14px; } #reload { right: 160px; bottom: 56px; width: 50px; height: 50px; }
@@ -103,7 +109,9 @@ body.touch #ammo { font-size: 24px; }
 #bagbox button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; background: rgba(0, 0, 0, .38); }
 #bagbox button:hover, #bagbox button:active { border-color: #c9a24a; background: rgba(201, 162, 74, .2); }
 #bagbox .t1 { --c: #a9aca6; } #bagbox .t2 { --c: #63c57a; } #bagbox .t3 { --c: #58a6ff; } #bagbox .t4 { --c: #b783ff; } #bagbox .t5 { --c: #f0b43c; }
-.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; }
+.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; } .k-gear { --c: #c9a24a; } .k-wear { --c: #8d9a6a; } .k-goggle { --c: #7fe08a; } .k-att { --c: #c4cbd1; }
+#bagbox .slot.blade { min-height: 56px; } #bagbox .slot.blade img.gun { height: 30px; }
+#bagbox svg.item { width: 40px; height: 40px; flex: none; } #bagbox .part svg.item { width: 28px; height: 28px; } .k-att { --c: #c4cbd1; }
 #bagbox img.item { width: 100%; height: 46px; object-fit: contain; pointer-events: none; } #bagbox img.gun { width: 100%; height: 36px; object-fit: contain; pointer-events: none; filter: brightness(1.45) drop-shadow(0 0 2px rgba(255, 255, 255, .35)); }
 #nearby, #carried { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; align-content: start; } #carried { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #bagbox .card { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 72px; box-sizing: border-box; padding: 4px 3px 7px; border: 1px solid rgba(255, 255, 255, .14); border-bottom: 3px solid var(--c); border-radius: 6px; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%) rgba(0, 0, 0, .42); text-align: center; }
@@ -126,9 +134,21 @@ body.touch #ammo { font-size: 24px; }
   #bagbox .card span, #bagbox .card small, #bagbox .slot small { font-size: 13px; } #bagbox .card b { font-size: 16px; } #bagbox .slot i { font-size: 11px; line-height: 16px; }
   #carried .card { min-height: 128px; } #carried .k-cash { min-height: 70px; } #carried .k-cash img.item { width: 90px; height: 56px; } #bagbox .slot { margin-bottom: 12px; }
 }
-#bagbox .part { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; } #bagbox .part span { flex: 1 1 calc(100% - 40px); } #bagbox .part small { opacity: .6; } #bagbox .part button { padding: 6px 7px; font-size: 11px; } #bagbox button:disabled { opacity: .3; }
+#bagbox .part { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; } #bagbox .part span { flex: 1 1 calc(100% - 44px); } #bagbox .part svg { width: 32px; height: 32px; } #bagbox .part small { opacity: .6; } #bagbox .part button { padding: 6px 7px; font-size: 11px; } #bagbox button:disabled { opacity: .3; }
 #bagbox .fits { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: -4px 0 8px; } #bagbox .fits button { display: flex; align-items: center; gap: 3px; padding: 3px 6px; font-size: 10px; } #bagbox .fits svg { width: 22px; height: 22px; }
 #bagbox footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 8px; } #bagbox footer span { margin-right: auto; opacity: .6; } #bagbox footer button { padding: 7px 14px; }
+/* the quick loot window: see-through, and clear of the crosshair, the stick and the buttons */
+#loot { position: fixed; z-index: 4; left: calc(50% + 120px); top: 26vh; width: 250px; padding: 4px; border-radius: 8px; background: rgba(12, 16, 10, .34); border-top: 2px solid rgba(201, 162, 74, .8); }
+#loot > div { display: grid; grid-template-columns: 1fr; grid-auto-rows: 40px; max-height: 360px; overflow: auto; scrollbar-width: thin; touch-action: none; overscroll-behavior: contain; }
+#loot button { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 2px 4px; border: 0; border-bottom: 2px solid transparent; border-radius: 6px; background: rgba(0, 0, 0, .3) padding-box; color: inherit; font-size: 12px; text-align: left; text-shadow: 0 1px 2px #000; }
+#loot button::before { content: attr(data-n); flex: none; width: 17px; height: 17px; border: 1px solid rgba(255, 255, 255, .7); border-radius: 4px; font-weight: 700; line-height: 17px; text-align: center; }
+#loot button[data-n=""]::before { visibility: hidden; }
+#loot img, #loot svg { flex: none; width: 34px; height: 34px; object-fit: contain; pointer-events: none; } #loot img.gun { width: 58px; filter: brightness(1.45); }
+#loot span { overflow: hidden; line-height: 1.15; max-height: 100%; }
+body.touch #loot { left: 146px; top: 60px; width: min(460px, 100vw - 280px); padding: 2px; }
+body.touch #loot > div { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 35px; max-height: 70px; column-gap: 3px; }
+body.touch #loot img, body.touch #loot svg { width: 30px; height: 30px; } body.touch #loot img.gun { width: 46px; } body.touch #loot span { font-size: 11px; }
+@media (max-height: 700px) { body:not(.touch) #loot > div { max-height: 240px; } }
 #binds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 10px 0; text-align: left; }
 #binds button { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; background: rgba(0, 0, 0, .35); font-size: 13px; }
 #binds b { color: #ffd56a; text-align: right; }
@@ -144,23 +164,25 @@ body.editing #hud > :not(.pad) { display: none !important; }
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="vision" hidden></div>
 <div id="fps" class="shade"></div>
 <div id="turn" class="shade">Turn your phone sideways to play</div>
 <div id="hud" hidden>
   <div id="gas" hidden></div><div id="hurt"></div><div id="scope" hidden></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="marker"></div><div id="dirs"><i></i><i></i><i></i><i></i></div>
   <canvas id="map"></canvas>
-  <div id="info" class="shade"><div id="alive"></div><div id="zone"></div></div>
+  <div id="info" class="shade"><div id="alive"></div><div id="zone"></div><div id="sky"></div></div>
   <div id="flash"></div><div id="feed" class="shade"></div>
   <div id="vitals" class="shade"><div id="armor"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
-  <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div></div>
+  <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
   <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
+  <div id="loot" hidden><div></div></div>
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
-    <button class="btn" id="leanl" aria-label="Lean left" hidden>◀</button><button class="btn" id="leanr" aria-label="Lean right" hidden>▶</button><button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
-    <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="gear" hidden>GEAR</button><button class="btn" id="gearNext" hidden>GEAR TYPE</button><button class="btn" id="leanl" aria-label="Lean left" hidden>◀</button><button class="btn" id="leanr" aria-label="Lean right" hidden>▶</button><button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
+    <button class="btn" id="melee" hidden>MELEE</button><button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>
   <section><h3>Around you</h3><div id="nearby"></div></section>

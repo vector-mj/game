@@ -28,7 +28,16 @@ function cartridge(g, x, z, tip = 0) {
   put(c, lathe([[0.037, 0.46], [0.036, 0.52], [0.022, 0.6], [0, 0.645]]), COPPER);
 }
 
+const gogglesOf = lens => g => { // two tubes on a strapped body, their glass lit
+  put(g, block(0.8, 0.3, 0.26, 0.06), OLIVE, 0, 0.3, -0.12);
+  for (const x of [-0.2, 0.2]) { put(g, tube(0.17, 0.36, 24), DARK, x, 0.3, 0.14, Math.PI / 2); put(g, ring(0.14, 0.03), STEEL, x, 0.3, 0.33); put(g, tube(0.125, 0.02, 24), mat(lens, 0.3, 0.1, { emissive: lens, emissiveIntensity: 0.6 }), x, 0.3, 0.33, Math.PI / 2); }
+  put(g, new THREE.TorusGeometry(0.44, 0.035, 8, 24, Math.PI), DARK, 0, 0.34, -0.2, -Math.PI / 2);
+};
 const MAKE = {
+  nv: gogglesOf(0x4ee06a), heat: gogglesOf(0xf08a24),
+  rock(g) { const stone = mat(0x77746c, 0.95); put(g, new THREE.DodecahedronGeometry(0.4), stone, 0, 0.34, 0, 0.4, 0.3).scale.set(1.15, 0.85, 1); put(g, new THREE.DodecahedronGeometry(0.17), mat(0x5f5c55, 0.95), 0.44, 0.14, 0.22); },
+  brick(g) { const clay = mat(0x9c4a32, 0.95); put(g, block(0.96, 0.3, 0.46, 0.03), clay, 0, 0.15, 0); for (const x of [-0.26, 0, 0.26]) put(g, tube(0.075, 0.02, 14), DARK, x, 0.31, 0); put(g, box(0.5, 0.05, 0.47), mat(0xb9ab97, 1), 0.2, 0.3, 0); },
+  pan(g) { const iron = mat(0x2c2e31, 0.55, 0.5); put(g, lathe([[0, 0], [0.4, 0], [0.5, 0.15], [0.47, 0.16], [0.38, 0.04], [0, 0.04]]), iron); put(g, box(0.62, 0.07, 0.12), mat(0x6a4526, 0.8), 0.78, 0.13, 0); },
   ammo(g) { // an open can, a belt of rounds showing, three loose ones in front
     put(g, block(0.9, 0.52, 0.44, 0.035), OLIVE, 0, 0.26, -0.1);
     put(g, box(0.82, 0.03, 0.36), DARK, 0, 0.535, -0.1);
@@ -84,6 +93,55 @@ const MAKE = {
     put(g, box(0.035, 0.44, 0.09), STEEL, 0.27, 0.62, 0, 0, 0, 0.14);
     put(g, box(0.24, 0.03, 0.1), STEEL, 0.13, 0.86, 0);
     put(g, ring(0.11, 0.016), STEEL, -0.18, 0.86, 0.04, 0, 0.5);
+  },
+  flash(g) { // a slim white can, black ends and a star burst
+    put(g, tube(0.18, 0.66, 32), mat(0xd6d8d2, 0.45, 0.3), 0, 0.37, 0);
+    for (const y of [0.05, 0.69]) put(g, tube(0.21, 0.1, 8), DARK, 0, y, 0);
+    for (let k = 0; k < 4; k++) put(g, box(0.035, 0.24, 0.02), DARK, 0, 0.37, 0.185, 0, 0, k * Math.PI / 4);
+    put(g, tube(0.07, 0.13), STEEL, 0, 0.8, 0);
+    put(g, box(0.035, 0.42, 0.08), STEEL, 0.22, 0.62, 0, 0, 0, 0.14);
+    put(g, ring(0.11, 0.016), STEEL, -0.16, 0.84, 0.04, 0, 0.5);
+  },
+  fire(g) { // a squat red canister with hazard bands and a screw top
+    put(g, tube(0.26, 0.6, 32), mat(0x9a3b26, 0.55, 0.3), 0, 0.32, 0);
+    for (const y of [0.16, 0.5]) put(g, tube(0.268, 0.07, 32), YELLOW, 0, y, 0);
+    for (const y of [0.02, 0.62]) put(g, ring(0.25, 0.025), DARK, 0, y, 0, Math.PI / 2);
+    put(g, tube(0.15, 0.1), STEEL, 0, 0.67, 0); put(g, tube(0.08, 0.14), DARK, 0, 0.78, 0);
+    put(g, new THREE.ConeGeometry(0.085, 0.2, 3), YELLOW, 0, 0.33, 0.265); // a flame mark
+    put(g, box(0.035, 0.44, 0.09), STEEL, 0.29, 0.58, 0, 0, 0, 0.14);
+    put(g, ring(0.11, 0.016), STEEL, -0.18, 0.84, 0.04, 0, 0.5);
+  },
+  repair(g) { // a blue pouch with a wrench and a spare strip of plate
+    put(g, block(0.84, 0.56, 0.3, 0.08), mat(0x3f6d8f, 0.75), 0, 0.28, 0);
+    put(g, block(0.86, 0.2, 0.33, 0.05), mat(0x335a78, 0.75), 0, 0.5, 0);
+    for (const x of [-0.27, 0.27]) put(g, box(0.07, 0.6, 0.34), DARK, x, 0.3, 0);
+    put(g, box(0.09, 0.34, 0.03), STEEL, 0, 0.26, 0.19, 0, 0, 0.7);
+    put(g, new THREE.TorusGeometry(0.08, 0.03, 8, 20, 4.6), STEEL, -0.13, 0.41, 0.19, 0, 0, 1.6);
+    put(g, block(0.34, 0.14, 0.06, 0.03), mat(0x76828c, 0.6, 0.3), 0.2, 0.66, 0.05, 0, 0, -0.15);
+  },
+  mine(g) { // a curved claymore on four legs, a wire to its clicker
+    const bend = geo => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) ** 2 * 0.45); geo.computeVertexNormals(); return geo; };
+    put(g, bend(new THREE.BoxGeometry(0.9, 0.42, 0.14, 12)), OLIVE, 0, 0.43, 0);
+    put(g, bend(new THREE.BoxGeometry(0.7, 0.07, 0.02, 12).translate(0, 0, 0.08)), YELLOW, 0, 0.5, 0);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.09, 0.09]) put(g, tube(0.018, 0.3, 8), DARK, x, 0.11, z - 0.04, -z * 4);
+    for (const x of [-0.18, 0.18]) put(g, tube(0.04, 0.08, 10), DARK, x, 0.67, -0.01);
+    put(g, block(0.16, 0.1, 0.22, 0.03), DARK, 0.56, 0.05, 0.2);
+  },
+  beacon(g) { // a squat case on three feet, a mast and an amber lamp
+    put(g, tube(0.3, 0.2, 8, 0.24), OLIVE, 0, 0.14, 0);
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; put(g, box(0.36, 0.05, 0.08), DARK, Math.cos(a) * 0.34, 0.04, -Math.sin(a) * 0.34, 0, a); }
+    put(g, tube(0.035, 0.66, 10), STEEL, 0, 0.56, 0);
+    for (const y of [0.56, 0.72]) put(g, ring(0.13, 0.014), STEEL, 0, y, 0, Math.PI / 2);
+    put(g, new THREE.SphereGeometry(0.085, 16, 10), mat(0xf0b43c, 0.3, 0, { emissive: 0xb06a10 }), 0, 0.92, 0);
+    put(g, box(0.18, 0.08, 0.02), STEEL, 0, 0.16, 0.265);
+  },
+  ammobox(g) { // an open wooden chest of rounds with a white band
+    const wood = mat(0x6a5a30, 0.85);
+    put(g, block(1, 0.44, 0.56, 0.03), wood, 0, 0.22, 0);
+    put(g, box(1.02, 0.09, 0.58), WHITE, 0, 0.24, 0);
+    put(g, box(1, 0.07, 0.56), wood, 0, 0.55, -0.42, -1.1);
+    for (let k = 0; k < 9; k++) for (const z of [-0.12, 0.06]) { put(g, tube(0.04, 0.14, 10), BRASS, -0.38 + k * 0.095, 0.47, z); put(g, tube(0.026, 0.08, 10, 0.004), COPPER, -0.38 + k * 0.095, 0.58, z); }
+    for (const x of [-0.52, 0.52]) put(g, box(0.06, 0.1, 0.26), DARK, x, 0.3, 0);
   },
   cash(g) { // three banded bundles of notes
     const note = paint(256, 128, x => { x.fillStyle = '#8fb884'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#2f5a38'; x.lineWidth = 7; x.strokeRect(9, 9, 238, 110); x.lineWidth = 3; x.beginPath(); x.ellipse(128, 64, 40, 44, 0, 0, 7); x.stroke(); x.fillStyle = '#2f5a38'; x.font = 'bold 44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 66); x.font = 'bold 24px serif'; for (const [px, py] of [[38, 32], [218, 32], [38, 98], [218, 98]]) x.fillText('50', px, py); });
