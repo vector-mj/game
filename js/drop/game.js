@@ -183,6 +183,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     G.jailOpen = z.stage < 3;
     z.wall.position.set(z.x, 250, z.z); z.wall.scale.set(Math.max(0.1, z.r), 700, Math.max(0.1, z.r));
+    z.wall.visible = !me.inJail; // the zone does not reach into the jail
   }
 
   // ---------- what sounds need to know of the place ----------
@@ -1256,10 +1257,24 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       arm(a, [gun, null]);
       a.yaw = Math.atan2(J.x - at.x, J.z - at.z);
       if (a.bot) a.bot.target = me;
+      a.vision = null;
     }
     ui.face(me.yaw);
     G.duel = { foe, t: 3 };
     ui.banner('Jail: win the duel to drop back in', 3);
+  }
+  function seat() { // those waiting their turn stand in the gallery and watch
+    let k = 0;
+    for (const a of agents) {
+      const at = a.state === 'jail' && world.jail.seats[k];
+      if (!at) { a.seated = false; continue; }
+      k++;
+      if (a.seated) continue;
+      const wait = a.timer;
+      reset(a); place(a, at.x, at.z, at.y);
+      a.timer = wait; a.s.deadT = 0;
+      a.seated = true; a.yaw = 0; a.s.yaw = 0; a.s.mode = 'stand';
+    }
   }
   function duelOver(loser) {
     const D = G.duel;
@@ -1271,6 +1286,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function duelTick(dt) {
     const D = G.duel;
     if (!D) return;
+    seat();
     if (D.t > 0) { if ((D.t -= dt) <= 0 && !D.foe) duelOver(null); return; }
     if (D.done && (D.done.t -= dt) <= 0) {
       const { winner, loser } = D.done;
@@ -1288,7 +1304,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     return best;
   }
   function perceive(a) {
-    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (a.gear.nv || a.gear.heat || M.zombie ? 1 : 1 - 0.55 * G.dark) * (world.sight ?? 1); // the night, rain and fog hide you
+    const b = a.bot, p = a.s.pos, e = eyeOf(a, _e), range = (GUNS[gunOf(a)].range > 300 ? 170 : 115) * (a.gear.nv || a.gear.heat || M.zombie ? 1 : 1 - 0.55 * (a.inJail ? 0 : G.dark)) * (a.inJail ? 1 : world.sight ?? 1); // the night, rain and fog hide you, but not in the jail
     if (b.target && !ALIVE.has(b.target.state)) b.target = null;
     if (b.target) { if (los(e, b.target)) { b.vis = true; b.lost = 0; b.seenAt.copy(b.target.s.pos); return; } b.vis = false; if ((b.lost += 0.4) > 6) b.target = null; }
     const cands = [], slow = a.s.suit ? 0.8 : 1; // under their own hood a bot is slower to see you, so a suit on a bot never helps it
@@ -1469,7 +1485,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       }
     } else {
       b.track = 0; b.burst = 0;
-      const to = b.ride?.pos ?? world.way(p, b.goal), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
+      const to = b.ride?.pos ?? (a.inJail ? world.jail.way(p, b.goal) : world.way(p, b.goal)), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
       if (gd > (to === b.goal || to === b.ride?.pos ? 1.2 : 0.1)) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
       a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);
@@ -1733,7 +1749,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     frame++;
     const cp = cam.position;
     for (const a of agents) {
-      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && st !== 'jail' && st !== 'ship' && (d < Q.vis || a === me);
+      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && (st !== 'jail' || me.inJail && a.seated) && st !== 'ship' && (d < Q.vis || a === me);
       if (vis && !a.vis) s.placed = false;
       if (st === 'dead' && !s.rag?.sleep) { a.vis = s.obj.visible = vis; a.near = vis && d < Q.anim; s.update(dt, world); continue; } // bodies fall and settle even when not drawn
       a.vis = s.obj.visible = vis; a.near = vis && (d < Q.anim || a === me); // you are always drawn: the first-person camera sits at your eyes

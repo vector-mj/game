@@ -4,6 +4,7 @@ import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
 import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
 import { pickSites, onSite, buildSite } from './big.js';
+import { makeJail } from './jail.js';
 
 export const SIZE = 2048, CELL = 8, N = SIZE / CELL, CHUNK = 32, HALF = SIZE / 2, STEP = 0.45;
 // what a box is made of, by its surface: bullets and blasts care
@@ -380,12 +381,44 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
 
   // a buy station in each town, by the crossing
   const stations = towns.map(t => { const x = t.x + 5, z = t.z + 5, y = floor(x, z, t.y + 2); block(x - 0.45, y, z - 0.3, x + 0.45, y + 1.9, z + 0.3, 0x2f3a33); block(x - 0.32, y + 1.05, z + 0.3, x + 0.32, y + 1.7, z + 0.36, 0x5fd38a, false); return { x, y, z }; });
-  // the jail: a walled yard on a platform out at sea, where the fallen fight for a second chance
+  // lamps for the night: by each buy station, round the towns, and a bulb in some of the rooms (night.js lights them)
+  const lamps = [], post1 = (x, z) => {
+    const y = height(x, z);
+    if (y < 0.3 || floor(x, z, y + 30) > y + 0.1 || road(x, z) < 4.5) return; // not in the sea, in a house or on a road
+    block(x - 0.06, y, z - 0.06, x + 0.06, y + 3.2, z + 0.06, 0x3c4038, true, S.metal);
+    block(x - 0.16, y + 3.2, z - 0.16, x + 0.16, y + 3.34, z + 0.16, 0x2c302a, false, S.metal);
+    lamps.push({ x, y: y + 3.12, z, floor: y + 0.3, r: 5 });
+  };
+  for (const t of stations) post1(t.x - 2, t.z + 1);
+  for (const t of towns) for (let k = 0; k < 10; k++) { const a = k * 2.4 + 0.8, r = t.r * (0.25 + 0.07 * k); post1(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r); }
+  spots.forEach((sp, k) => {
+    if (k % 3) return;
+    const up = ray(va.set(sp.x, sp.y + 0.6, sp.z), vb.set(0, 1, 0), 5);
+    if (up.what === 'wall') lamps.push({ x: sp.x, y: sp.y + 0.6 + up.t - 0.12, z: sp.z, floor: sp.y + 0.2, r: 2.6 });
+  });
+
+  // the jail: a ruined washroom on a platform out at sea, where the fallen fight for a second chance (jail.js)
   const jail = { x: HALF - 140, y: 1.5, z: -(HALF - 140) };
   jail.a = { x: jail.x - 15, z: jail.z }; jail.b = { x: jail.x + 15, z: jail.z };
-  block(jail.x - 18, -18, jail.z - 12, jail.x + 18, jail.y, jail.z + 12, 0x8a8a84);
-  walls(jail.x - 18, jail.z - 12, jail.x + 18, jail.z + 12, jail.y, 3.2, 0.4, 0x6e6e68, [], S.concrete);
-  for (const [dx, dz, w, d, h] of [[-8, -4, 3, 1, 1.2], [8, 4, 3, 1, 1.2], [0, 0, 1.2, 4, 1.6], [-4, 6, 1, 3, 1.2], [4, -6, 1, 3, 1.2]]) block(jail.x + dx - w / 2, jail.y, jail.z + dz - d / 2, jail.x + dx + w / 2, jail.y + h, jail.z + dz + d / 2, 0x8d6a44, true, S.planks);
+  block(jail.x - 18.4, -18, jail.z - 15.1, jail.x + 18.4, jail.y, jail.z + 12.4, 0x8a8a84);
+  const room = makeJail(jail, b => { solid([...b, null]); });
+  jail.seats = room.seats;
+  const JS = 0.5, JX = 72, JZ = 48, steps = new Int16Array(JX * JZ);
+  let shut = null, goalAt = -1;
+  const jcell = q => clamp(Math.floor((q.x - jail.x + 18) / JS), 0, JX - 1) + JX * clamp(Math.floor((q.z - jail.z + 12) / JS), 0, JZ - 1);
+  const jmid = c => ({ x: jail.x - 18 + (c % JX + 0.5) * JS, z: jail.z - 12 + (Math.floor(c / JX) + 0.5) * JS });
+  const jnext = c => [c % JX ? c - 1 : -1, c % JX < JX - 1 ? c + 1 : -1, c - JX, c + JX < steps.length ? c + JX : -1].filter(n => n >= 0);
+  jail.way = (p, g) => { // for bots: the next bit of the shortest way across the room's floor, round what is in it
+    shut ??= Array.from({ length: steps.length }, (_, c) => { const m = jmid(c), q = va.set(m.x, jail.y, m.z); push(q, 0.38, 1.8); return Math.hypot(q.x - m.x, q.z - m.z) > 0.01; });
+    const to = jcell(g);
+    if (to !== goalAt) {
+      goalAt = to; steps.fill(32767); steps[to] = 0;
+      for (let q = [to], k = 0; k < q.length; k++) for (const n of jnext(q[k])) if (steps[n] === 32767 && !shut[n]) { steps[n] = steps[q[k]] + 1; q.push(n); }
+    }
+    let c = jcell(p);
+    for (let k = 0; k < 2; k++) c = jnext(c).reduce((a, n) => steps[n] < steps[a] ? n : a, c);
+    return steps[c] ? jmid(c) : g;
+  };
 
   // trees, plants and rocks, thick in the forests
   for (let ci = 0; ci < N / CHUNK; ci++) for (let cj = 0; cj < N / CHUNK; cj++) {
@@ -423,6 +456,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const M = materials({ rich, size: rich ? 512 : 256, map: lookup(splat, MAP), depth: lookup(deep, W), half: HALF });
 
   const group = new THREE.Group(), c = new THREE.Color();
+  group.add(room.mesh);
   // small numbers, to spare a phone's memory
   const small = (T, l, k) => { const a = new T(l.length); for (let i = 0; i < l.length; i++) a[i] = Math.min(1, l[i]) * k; return a; }; // a loop: map() took most of the time
   const PACK = { position: l => new THREE.Float32BufferAttribute(l, 3), color: l => new THREE.BufferAttribute(small(Uint16Array, l, 65535), 3, true), normal: l => new THREE.BufferAttribute(small(Int8Array, l, 127), 3, true), surf: l => new THREE.Uint8BufferAttribute(l, 1), uv: l => new THREE.BufferAttribute(small(Uint8Array, l, 255), 2, true) };
@@ -633,7 +667,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const home = towns.reduce((a, b) => b.r > a.r ? b : a, towns[0] ?? { x: 0, z: 0, y: height(0, 0) });
   const cell = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), grassy = (x, z) => grassAt[(cell(z) * N + cell(x)) * 4] > 0;
   return {
-    grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, field,
+    grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, lamps, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.leaves) ch.userData.leaves.visible = far < 330; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); }

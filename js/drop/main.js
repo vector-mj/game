@@ -47,7 +47,7 @@ const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(sc
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
-const night = makeNight({ scene, renderer, sun, canvas: renderer.domElement });
+const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world });
 
 let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 
@@ -214,11 +214,11 @@ function view(dt) {
         const h = st === 'down' ? 0.9 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         let side = 0.35 + 0.5 * w.s.peek;
-        if (w.s.peek) side = Math.sign(side) * Math.min(Math.abs(side), world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2); // not out through a wall
+        side = Math.sign(side) * Math.min(Math.abs(side), world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2); // not out through a wall
         piv.set(p.x, camY, p.z).addScaledVector(cr, side);
         dir.copy(cf).multiplyScalar(-2.1).addScaledVector(cr, 0.25);
         const len = dir.length(), hit = world.ray(piv, dir.normalize(), len + 0.3).t, k = clamp((ads - 0.15) / 0.7, 0, 1);
-        tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.3, len));
+        tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0.05, len)); // back against a wall, the eye stays on this side of it
         camera.position.lerpVectors(tp, w.s.eye, k * k * (3 - 2 * k));
         if (w.swim) camera.position.y = Math.max(camera.position.y, 0.35);
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
@@ -241,7 +241,7 @@ function view(dt) {
   scene.fog.far = fogFar; scene.fog.near = fogFar * 0.35;
   if ((chunksAt -= dt) <= 0) { chunksAt = 0.4; world.show(camera.position.x, camera.position.z, Math.max(fogFar, Q.view), camera.position.y); }
   sky.position.copy(camera.position);
-  weather.tick(dt, camera.position, world);
+  weather.tick(dt, camera.position, world, G?.me.inJail);
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);
   fx.ears.copy(camera.position); fx.right.set(-Math.cos(yaw), 0, Math.sin(yaw));
