@@ -162,16 +162,17 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
     z.cool -= dt;
     if (!t || z.stun > 0) { z.stun -= dt; z.s.vel.set(0, 0, 0); return; }
     const dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z, d = Math.hypot(dx, dz), reach = 0.7 + 0.55 * K.size, close = d < reach && Math.abs(t.s.pos.y - p.y) < 1.2 * K.size + 0.6;
-    z.yaw += wrap(Math.atan2(dx, dz) - z.yaw) * Math.min(1, dt * 6);
+    const to = world.way(p, t.s.pos), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz) || 1; // by the doors and stairs
+    z.yaw += wrap((close ? Math.atan2(dx, dz) : Math.atan2(gx, gz)) - z.yaw) * Math.min(1, dt * 6);
     if (z.wind > 0) { // the arm is up: it lands if you are still there
       if ((z.wind -= dt) <= 0 && close) {
-        const at = new V(t.s.pos.x, t.s.pos.y + 1.2, t.s.pos.z), from = new V(p.x, p.y + 1.2 * K.size, p.z), dir = new V().subVectors(at, from), len = dir.length();
+        const at = new V(t.s.pos.x, t.s.pos.y + 1.2, t.s.pos.z), from = new V(p.x, p.y + Math.min(1.5, 1.2 * K.size), p.z), dir = new V().subVectors(at, from), len = dir.length();
         dir.divideScalar(len || 1);
         if (world.ray(from, dir, len).t >= len - 0.3) hurt(t, null, K.dmg, dir, at, false, K.name); // not through a wall
       }
     } else if (close && z.cool <= 0) { z.wind = 0.4; z.cool = 1.2; }
     let mx = 0, mz = 0;
-    if (d > reach * 0.8) { mx = dx / d; mz = dz / d; }
+    if (!close || d > reach * 0.8) { mx = gx / gd; mz = gz / gd; }
     if (z.detour > 0) { z.detour -= dt; const k = z.side; [mx, mz] = [mx * 0.2 - mz * k, mz * 0.2 + mx * k]; }
     if ((z.stuckT += dt) > 0.7) {
       if ((mx || mz) && p.distanceTo(z.last) < 0.5) { z.detour = 0.8 + rnd() * 1.2; z.side = rnd() < 0.5 ? 1 : -1; }
@@ -182,7 +183,8 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
     }
     const speed = K.speed * (z.wind > 0 ? 0.25 : 1), ox = p.x, oz = p.z;
     p.x += mx * speed * dt; p.z += mz * speed * dt;
-    world.push(p, 0.3 * K.size * K.wide, 1.7 * K.size);
+    if (mx || mz) world.open(p);
+    world.push(p, Math.min(0.32, 0.3 * K.size * K.wide), Math.min(1.9, 1.7 * K.size)); // all as slim as a bot, or doors and stairs stop them
     const y = Math.max(world.floor(p.x, p.z, p.y + 0.6), -1.3);
     p.y = y > p.y ? y : Math.max(y, p.y - dt * 9);
     z.s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);

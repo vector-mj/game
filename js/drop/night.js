@@ -38,7 +38,7 @@ export function makeNight({ scene, renderer, sun, canvas }) {
   const over = typeof document === 'undefined' ? null : document.getElementById('vision');
   let shown = null;
   return {
-    update(G) { // after the camera: it has set how far the haze is
+    update(G, weather) { // after the camera: it has set how far the haze is
       const d = G?.dark ?? 0, v = G?.me.vision ?? null;
       if (v !== shown) {
         shown = v;
@@ -46,7 +46,9 @@ export function makeNight({ scene, renderer, sun, canvas }) {
         if (over) { over.hidden = !v; over.className = v ?? ''; }
       }
       renderer.toneMappingExposure = v === 'nv' ? lerp(2.4, 1.1, d) : v === 'heat' ? lerp(0.45, 0.6, d) : lerp(EXPOSE, 0.11, d);
-      scene.fog.color.copy(DAY_FOG).lerp(v === 'nv' ? NV_FOG : v === 'heat' ? HOT_FOG : NIGHT_FOG, v ? Math.max(d, 0.5) : d);
+      scene.fog.color.copy(DAY_FOG);
+      weather?.haze(scene.fog.color); // night is laid over whatever weather it is
+      scene.fog.color.lerp(v === 'nv' ? NV_FOG : v === 'heat' ? HOT_FOG : NIGHT_FOG, v ? Math.max(d, 0.5) : d);
       if (!v) { scene.fog.far *= lerp(1, 0.6, d); scene.fog.near *= lerp(1, 0.25, d); }
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       if (!G) return;

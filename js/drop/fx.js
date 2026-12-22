@@ -4,6 +4,19 @@ import { makeGunSounds } from './gunsound.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
+// A firefight must not pile up: only so many shots sound at once, fewer of them yours or far off. A fresh near bang outranks an old tail.
+export function shotRoom(S, own, far, gain) {
+  const now = S.ac.currentTime, rank = v => v.own ? 10 : v.gain * (now - v.from > 0.25 ? 0.4 : 1);
+  S.shots = S.shots.filter(v => v.to > now);
+  const group = S.shots.filter(v => own ? v.own : far && v.far), pool = (own || far) && group.length >= (own ? 4 : 3) ? group : S.shots.length >= 12 ? S.shots : null;
+  if (!pool) return true;
+  const low = pool.reduce((a, b) => rank(b) < rank(a) ? b : a);
+  if (!own && gain <= rank(low)) return false;
+  low.g.gain.setTargetAtTime(0, now, 0.015); low.src.stop(now + 0.08);
+  S.shots.splice(S.shots.indexOf(low), 1);
+  return true;
+}
+
 export function makeFx(scene) {
   // small flying pieces: blood drops, dust, sparks, chips and shells
   const MAX = 700, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), MAX), live = [], free = [];
@@ -22,7 +35,7 @@ export function makeFx(scene) {
   }
 
   // bullet trails: short bright streaks that fly at bullet speed
-  const TR = 48, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), TR), tr = [];
+  const TR = 96, trails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), TR), tr = [];
   trails.frustumCulled = false;
   let trNext = 0;
   for (let i = 0; i < TR; i++) { trails.setMatrixAt(i, zero); trails.setColorAt(i, c.set(0xffe0a0)); tr.push({ a: new V(), b: new V(), t: 0, len: 0, w: 0, on: false }); }
@@ -67,7 +80,7 @@ export function makeFx(scene) {
   const CASES = { short: [0xc8a24a, 0.007], long: [0xc8a24a, 0.009], big: [0xd4ac50, 0.015], hull: [0xb0291d, 0.013], clip: [0x8a8d90, 0.016] };
 
   return {
-    ears: new V(), right: new V(1, 0, 0), sound: null, blood: true,
+    ears: new V(), right: new V(1, 0, 0), sound: null, blood: true, indoor: false,
     tracer(a, b, color = 0xffe0a0, w = 0.012) { const i = trNext++ % TR, t = tr[i]; t.a.copy(a); t.b.copy(b); t.len = a.distanceTo(b); t.t = 0; t.w = w; t.on = true; trails.setColorAt(i, c.set(color)); trails.instanceColor.needsUpdate = true; },
     flash(at, quat, near, size = 1) {
       const f = flashes[fNext++ % flashes.length];
@@ -153,33 +166,57 @@ export function makeFx(scene) {
     async start() {
       if (this.sound) return this.sound.ac.resume();
       const ac = new AudioContext(), master = ac.createGain(), comp = ac.createDynamicsCompressor(), verb = ac.createConvolver(), wet = ac.createGain();
-      this.sound = { ac, master, verb, buf: {}, loops: {} };
+      this.sound = { ac, master, verb, buf: {}, loops: {}, shots: [] };
+      document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend() : ac.resume()); // no frames in a hidden tab, so nothing would turn the engines down
       const muffle = this.sound.muffle = ac.createBiquadFilter(); muffle.frequency.value = 20000;
-      master.gain.value = 0.9; master.connect(muffle).connect(comp).connect(ac.destination); wet.gain.value = 0.4; verb.connect(wet).connect(master);
+      master.gain.value = 0.9; master.connect(muffle).connect(comp);
+      const top = ac.createWaveShaper(); // a soft ceiling: whatever slips past the compressor bends instead of clipping
+      top.curve = Float32Array.from({ length: 2049 }, (_, i) => { const v = i / 1024 - 1, a = Math.abs(v); return a < 0.7 ? v : Math.sign(v) * (0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)); });
+      comp.connect(top).connect(ac.destination); wet.gain.value = 0.4; verb.connect(wet).connect(master);
       const ir = ac.createBuffer(2, ac.sampleRate * 2, ac.sampleRate); // open air: a soft wash and one late echo off the hills
       for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * (Math.exp(-t * 3.5) * Math.min(1, t / 0.05) + 0.7 * Math.exp(-((t - 0.38 - ch * 0.03) ** 2) / 0.003)); } }
       verb.buffer = ir;
+      const room = this.sound.room = ac.createConvolver(), walls = ac.createBuffer(2, ac.sampleRate * 0.5 | 0, ac.sampleRate); // indoors: quick, thick echoes off walls and ceiling
+      for (let ch = 0; ch < 2; ch++) { const d = walls.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 13) * (t < 0.006 ? 0 : 1); } }
+      room.buffer = walls; room.connect(master);
       this.sound.buf = await makeSounds(ac.sampleRate);
       await makeGunSounds((name, waves, hz) => { // one gun at a time, so the game never stalls
         this.sound.buf[name] = waves.map(w => { const b = ac.createBuffer(1, w.length, hz); b.copyToChannel(w, 0); return b; });
       });
+      await this.recorded(); // after the made sounds: they stand in if the file does not come
+    },
+    async recorded() { // real shots and footsteps, cut from one small file (see assets/drop/LICENSES.txt)
+      const S = this.sound;
+      let all;
+      try { const r = await fetch('assets/drop/sounds.mp3'); if (!r.ok) return; all = await S.ac.decodeAudioData(await r.arrayBuffer()); } catch { return; }
+      const hz = all.sampleRate, cut = (from, len) => { const b = S.ac.createBuffer(1, len * hz | 0, hz); b.copyToChannel(all.getChannelData(0).subarray(from * hz | 0, (from * hz | 0) + b.length), 0); return b; };
+      const shots = Object.fromEntries(['pistol', 'revolver', 'rifle', 'bolt', 'shotgun'].map((n, i) => [n, cut(i * 1.1, 1.1)]));
+      S.tune = {};
+      for (const [gun, [take, rate]] of Object.entries(TAKES)) { S.buf[gun] = shots[take]; S.tune[gun] = rate; }
+      ['grass', 'concrete', 'wood'].forEach((s, k) => { S.buf['step_' + s] = Array.from({ length: 5 }, (_, n) => cut(5.5 + (k * 5 + n) * 0.3, 0.3)); });
     },
     play(name, at, vol = 1, opt = {}) {
       const S = this.sound;
-      let list = S?.buf[name];
+      let list = S?.buf[name] ?? (name.startsWith('step_') ? S?.buf.step : null), tune = S?.tune?.[name] ?? 1;
       if (!list) return;
-      const d = at ? at.distanceTo(this.ears) : 0, gain = vol / (1 + d / (opt.far ?? 15));
-      if (gain < 0.004) return;
-      if (d > 70 && S.buf[name + 'Far']) list = S.buf[name + 'Far']; // far off, only the thud and the echo are left
+      const d = at ? at.distanceTo(this.ears) : 0, far = d > 70, gain = vol / (1 + d / (opt.far ?? 15)) * (opt.shot && far ? 0.6 : 1);
+      if (gain < 0.004 || (opt.shot && !shotRoom(S, !at, far, gain))) return;
+      if (d > 70 && S.buf[name + 'Far']) { list = S.buf[name + 'Far']; tune = 1; } // far off, only the thud and the echo are left
       const { ac } = S, src = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter(), pan = ac.createStereoPanner();
       src.buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list;
-      src.playbackRate.value = opt.rate ?? (0.95 + Math.random() * 0.1);
-      g.gain.value = gain;
-      lp.frequency.value = clamp(22000 / (1 + d / 40), 400, 20000);
+      src.playbackRate.value = (opt.rate ?? (0.95 + Math.random() * 0.1)) * tune;
+      // behind you it sounds duller, and so does what has a wall in the way
+      const behind = at && d > 1 ? clamp(-((at.x - this.ears.x) * this.right.z - (at.z - this.ears.z) * this.right.x) / d, 0, 1) : 0;
+      g.gain.value = gain * (1 - 0.15 * behind) * (opt.walled ? 0.6 : 1);
+      lp.frequency.value = clamp(22000 / (1 + d / 40) * (1 - 0.6 * behind) * (opt.walled ? 0.15 : 1), 400, 20000);
       pan.pan.value = at && d > 0.5 ? clamp(s.subVectors(at, this.ears).normalize().dot(this.right), -1, 1) * 0.8 : 0;
       src.connect(lp).connect(g).connect(pan).connect(S.master);
-      if (opt.echo) { const send = ac.createGain(); send.gain.value = Math.min(1.5, 0.3 + d / 120) * opt.echo; pan.connect(send).connect(S.verb); }
-      src.start(ac.currentTime + (at && opt.delay ? Math.min(2, d / 343) : 0));
+      const inside = this.indoor || opt.indoor;
+      if (opt.echo) { const send = ac.createGain(); send.gain.value = Math.min(1.5, 0.3 + d / 120) * opt.echo * (inside ? 0.3 : 1); pan.connect(send).connect(S.verb); }
+      if (inside && at !== undefined) { const send = ac.createGain(); send.gain.value = opt.echo ? 0.9 : 0.35; pan.connect(send).connect(S.room); }
+      const from = ac.currentTime + (at && opt.delay ? Math.min(2, d / 343) : 0);
+      src.start(from);
+      if (opt.shot) S.shots.push({ own: !at, far, gain, from, to: from + src.buffer.duration / src.playbackRate.value, g, src });
     },
     deafen(t) { // a blast close by: everything goes dull, and the ears ring
       const S = this.sound;
@@ -188,6 +225,7 @@ export function makeFx(scene) {
       f.cancelScheduledValues(now); f.setValueAtTime(350, now); f.exponentialRampToValueAtTime(20000, now + t);
       this.play('ring', null, 0.5, { rate: 1 });
     },
+    hush() { for (const n in this.sound?.loops) this.loop(n, 0); },
     loop(name, vol, rate = 1) { // plane, wind, engines: vol 0 quiets it
       const S = this.sound;
       if (!S?.buf[name]) return;
@@ -198,7 +236,14 @@ export function makeFx(scene) {
   };
 }
 
-// Every sound is drawn once, offline, from noise and tones.
+// which recording each gun is, and how much faster or slower it is played
+const TAKES = {
+  pistol: ['pistol', 1], smg: ['pistol', 1.14], tubesmg: ['pistol', 0.94], drumsmg: ['pistol', 1.04], oldpistol: ['revolver', 1.12], revolver: ['revolver', 0.92],
+  rifle: ['rifle', 1], bullpup: ['rifle', 1.1], heavyar: ['rifle', 0.86], lmg: ['rifle', 0.94], oldlmg: ['rifle', 0.8], carbine: ['bolt', 1.12],
+  dmr: ['bolt', 1.04], boltrifle: ['bolt', 0.96], sniper: ['bolt', 0.86], heavysniper: ['bolt', 0.68], shotgun: ['shotgun', 1], double: ['shotgun', 0.84], autoshot: ['shotgun', 1.1],
+};
+
+// Every other sound is drawn once, offline, from noise and tones.
 async function makeSounds(rate) {
   const render = (dur, build) => { const o = new OfflineAudioContext(1, Math.ceil(rate * dur), rate); build(o, o.destination); return o.startRendering(); };
   const noise = (o, dur) => { const b = o.createBuffer(1, Math.ceil(rate * dur), rate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = o.createBufferSource(); s.buffer = b; return s; };
