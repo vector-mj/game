@@ -52,7 +52,7 @@ export function makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, w
     $('fps').hidden = !gfx.fps;
   };
   // In a match, when frames stay long the picture is drawn smaller, and sharp again after a calm stretch.
-  // ponytail: by frame time alone, so a slow processor steps down too; time the GPU if that ever matters
+  // by frame time alone, so a slow processor steps down too; time the GPU if that ever matters
   const pace = dt => {
     if (!dt || !gfx.auto) { time = count = calm = 0; need = 5; if (level) { level = 0; apply(); } return; }
     time += dt; count++;
