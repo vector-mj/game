@@ -206,6 +206,8 @@ export const PARTS = {
   piercing: { name: 'Piercing rounds', slot: 'ammo', fits: ALL, does: 'half goes through armor', loot: 2 },
   burning: { name: 'Fire rounds', slot: 'ammo', fits: ALL, does: 'sets the target alight', loot: 2 },
 };
+export const pairs = kind => GUNS[kind].cls === 'pistol' || kind === 'smg' || kind === 'tubesmg'; // two can be held, one in each hand
+export const TWIN = 0.26; // how far to the left the second one is held
 const BAND = { subsonic: 0x4f8a4a, piercing: 0x3f78c8, burning: 0xd8481c };
 export const BURN = { ticks: 6, every: 0.5, dmg: 2 }; // what a fire round leaves behind; a new hit starts it again
 export function fits(part, kind) {
@@ -235,6 +237,7 @@ export function fitted(kind, att) { // the gun's numbers with what is on it
     if (att.ammo === 'subsonic') { g.sub = true; g.speed = Math.min(320, g.speed * 0.6); g.dmg *= 0.92; g.heard = (g.heard ?? 60) * 0.6; }
     if (att.ammo === 'piercing') { g.through = 0.5; g.dmg *= 0.92; g.pierce *= 1.5; }
     if (att.ammo === 'burning') { g.burns = true; g.dmg *= 0.88; }
+    if (att.dual === 'both') { g.both = true; g.mag *= 2; g.rate *= 0.55; g.reload *= 1.7; g.spread *= 1.8; g.kick *= 0.8; g.side *= 1.3; } // no aiming with both hands full
     return g;
   })();
 }
@@ -244,7 +247,7 @@ export function dress(gun, att) { // puts what is fitted onto a gun from makeGun
   if ((gun.on ?? '') === key) return gun;
   gun.on = key; gun.extra?.removeFromParent(); gun.drum?.removeFromParent(); gun.extra = gun.drum = null; gun.mag.scale.y = 1;
   const m = MODELS[gun.kind], s = m.sight, z = m.muzzle;
-  gun.sight.set(...s); gun.muzzle.set(...z);
+  gun.sight.set(...s); gun.muzzle.set(...z); gun.wrist[0].set(...m.wl);
   if (!key) return gun;
   const parts = [], dots = [], zoom = PARTS[att.sight]?.zoom;
   if (att.sight === 'dot') {
@@ -274,6 +277,11 @@ export function dress(gun, att) { // puts what is fitted onto a gun from makeGun
   if (parts.length) {
     gun.extra = new THREE.Mesh(worn[gun.kind + key] ??= geometry(parts), MATS); gun.extra.castShadow = true; gun.obj.add(gun.extra);
     for (const [y, dz] of dots) { const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 8), DOT); dot.position.set(0, y, dz); gun.extra.add(dot); }
+  }
+  if (att.dual === 'both') { // the second gun, the same as the first, and the left hand on its grip
+    const two = dress(makeGun(gun.kind), { ...att, dual: 'one' }).obj;
+    two.position.set(TWIN, 0, -0.04); (gun.extra ??= gun.obj.add(new THREE.Group()).children.at(-1)).add(two);
+    gun.wrist[0].set(TWIN - m.wr[0], m.wr[1], m.wr[2]);
   }
   return gun;
 }

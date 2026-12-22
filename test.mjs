@@ -802,6 +802,16 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(!foe.burn && foe.armor === 88 && foe.hp === 100, `burnt: ${foe.armor} ${foe.hp}`);
     H5.dispose();
   }
+  { // a second pistol goes in the other hand; it can be put away again, and bots never get the pair
+    const H6 = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = H6.me;
+    Object.assign(me, { state: 'ground', guns: ['pistol', null], mag: { pistol: 12 }, att: {}, parts: {}, slot: 0 }); me.s.setGun('pistol'); me.s.pos.set(w.field.x, w.field.y, w.field.z);
+    H6.items.push({ kind: 'gun', gun: 'pistol', pos: me.s.pos.clone(), base: me.s.pos.y + 0.12, mesh: new THREE.Group() });
+    assert(H6.nearby().find(e => e.v === 'pistol').take() && me.att.pistol.dual === 'both' && me.mag.pistol === 24 && H6.stats(me).both && !me.guns[1]);
+    for (let i = 0; i < 30; i++) H6.tick(1 / 30, { ...pc, aim: true });
+    assert(me.s.ads < 0.01 && me.s.gun.wrist[0].x > 0.2, 'no aiming, and a gun in each hand');
+    assert(!H6.unfit(0, 'dual') && H6.dual(0) && !H6.stats(me).both && me.mag.pistol === 12);
+    H6.dispose();
+  }
   H.dispose();
   { // the parachute cuts away and opens again; a bot far off can't shred you
     const C = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = C.me, foe = C.agents[9], g = () => w.height(me.s.pos.x, me.s.pos.z), tick = jump => { pc.jump = jump; C.tick(1 / 30, pc); pc.jump = false; };
