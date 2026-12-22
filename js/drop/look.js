@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.js';
 export const SUN = new THREE.Vector3(0.55, 0.62, 0.4).normalize();
 export const HORIZON = new THREE.Color(0xb9d0e0), TOP = new THREE.Color(0x3f74b8), GLOW = new THREE.Color(0xffd9a0);
 // surface numbers: the first ones are the pictures in the strip, in order
-export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, leaf: 20, glass: 21, grain: 22, cloth: 23, enamel: 24, glaze: 25 };
+export const S = { plain: 0, plaster: 1, brick: 2, tiles: 3, metal: 4, planks: 5, concrete: 6, grass: 7, earth: 8, rock: 9, sand: 10, asphalt: 11, paving: 12, bark: 13, soil: 14, stones: 15, boulder: 16, birch: 17, leaf: 20, glass: 21, grain: 22, cloth: 23, enamel: 24, glaze: 25 };
 const LAYERS = 16;
 export const time = { value: 0 }, cover = { value: 0 }, gloom = { value: 0 }; // how much of the sky is cloud, and how dark: see weather.js
 
@@ -73,7 +73,7 @@ vec3 relief(vec3 at, vec3 n, float h) { // tilts the light by how the picture br
 function patch(mat, uniforms, vertex, head, colour, after = '') {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = 'uniform float uTime;\nvarying vec3 vWP, vWN;\n' + (vertex[0] ?? '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (vertex[1] ?? '') + '\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    s.vertexShader = 'uniform float uTime;\nvarying vec3 vWP, vWN;\n' + (vertex[0] ?? '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (vertex[1] ?? '') + '\n\n#ifdef USE_INSTANCING\nmat4 own = modelMatrix * instanceMatrix;\n#else\nmat4 own = modelMatrix;\n#endif\nvWP = (own * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(own) * objectNormal);');
     s.fragmentShader = COMMON + head + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + colour).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + after);
   };
   mat.customProgramCacheKey = () => colour + after;
@@ -93,7 +93,10 @@ float bumpH = 0.0;
 vec3 an = abs(vWN);
 vec2 uv = an.y > 0.55 ? (an.x > an.z ? vWP.zx : vWP.xz) : an.x > an.z ? vWP.zy : vWP.xy;
 vec2 dx = dFdx(uv), dy = dFdy(uv);
-if (sf > 0 && sf < 20) {
+if (sf == 17) { // birch bark: white, with dark dashes
+  float mark = smoothstep(0.6, 0.72, nz(vec2(uv.x * 0.35, uv.y * 2.3))) + smoothstep(0.66, 0.76, nz(uv * 0.55 + 0.4));
+  diffuseColor.rgb *= mix(0.9 + 0.2 * nz(uv * 3.0), 0.16, min(mark, 1.0));
+} else if (sf > 0 && sf < 20) {
   vec3 t = pic(sf, uv, dx, dy);
   bumpH = t.g;
   diffuseColor.rgb *= lit(t) * (0.82 + 0.36 * nz(uv * 0.031 + 0.3));
@@ -185,30 +188,7 @@ diffuseColor.rgb *= 1.0 - fres;
 diffuseColor.a = mix(diffuseColor.a, 1.0, fres);
 totalEmissiveRadiance += skyAt(reflect(look, wn).y) * fres * (1.0 - foam);`);
 
-  if (!rich) return { prop, ground, water };
-  // ---------- leaf cards, cut out of one drawn spray of leaves ----------
-  const leaf = patch(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex(), alphaTest: 0.45, side: THREE.DoubleSide, alphaToCoverage: true }), uniforms,
-    [null, 'transformed.xz += sin(uTime * 1.7 + position.x * 0.9 + position.z * 0.6 + position.y * 1.3) * vec2(0.09, 0.06);'], '', '',
-    'normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.12; // lit as a round crown, with some light through');
-  return { prop, ground, water, leaf };
-}
-
-function leafTex() {
-  const N = 256, px = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N * N; i++) px.set([110, 110, 110, 0], i * 4);
-  let seed = 5;
-  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let k = 0; k < 230; k++) {
-    const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 0.41, cx = (0.5 + Math.cos(a) * d) * N, cy = (0.5 + Math.sin(a) * d) * N;
-    const turn = a + (rnd() - 0.5) * 2, long = 10 + rnd() * 9, wide = long * 0.45, cs = Math.cos(turn), sn = Math.sin(turn), tone = 150 + k / 230 * 80 + rnd() * 25;
-    for (let y = Math.max(0, cy - long | 0); y < Math.min(N, cy + long); y++) for (let x = Math.max(0, cx - long | 0); x < Math.min(N, cx + long); x++) {
-      const u = (x - cx) * cs + (y - cy) * sn, v = (y - cy) * cs - (x - cx) * sn;
-      if ((u / long) ** 2 + (v / wide) ** 2 > 1) continue;
-      const t = Math.min(255, tone * (Math.abs(v) < 0.9 ? 1.12 : v > 0 ? 0.88 : 1));
-      px.set([t, t, t, 255], (y * N + x) * 4);
-    }
-  }
-  return data(px, N, N, { colorSpace: THREE.SRGBColorSpace });
+  return { prop, ground, water };
 }
 
 // ---------- the sky: blue above, haze at the edge, the sun and drifting clouds ----------
