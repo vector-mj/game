@@ -10,7 +10,7 @@ const ITEMS = {
   med: svg('<rect x="3" y="8" width="26" height="20" rx="3" fill="#e9e6da"/><path fill="none" stroke="#e9e6da" stroke-width="2" d="M12 8V5h8v3"/><path fill="#c8302a" d="M13 12h6v4h4v6h-4v4h-6v-4H9v-6h4z"/>'),
   cash: svg('<rect x="2" y="9" width="28" height="15" rx="2" fill="#5f9a5a"/><circle cx="16" cy="16.5" r="5" fill="#cfe6c4"/>'),
 };
-export const itemIcon = (kind, v) => kind === 'nade' ? svg(`<rect x="12" y="3" width="8" height="6" fill="#9a9a8e"/><path fill="none" stroke="#9a9a8e" stroke-width="2" d="M20 5q7 1 5 11"/><ellipse cx="16" cy="19" rx="9" ry="11" fill="${NADE[v]}"/>`) : ITEMS[kind] ?? '';
+export const itemIcon = (kind, v) => kind === 'goggle' ? svg(`<rect x="3" y="10" width="26" height="9" rx="3" fill="#59604c"/><circle cx="10" cy="20" r="6" fill="#59604c"/><circle cx="22" cy="20" r="6" fill="#59604c"/><g fill="${v === 'nv' ? '#6dff8a' : '#ff9a30'}"><circle cx="10" cy="20" r="3.5"/><circle cx="22" cy="20" r="3.5"/></g>`) : kind === 'nade' ? svg(`<rect x="12" y="3" width="8" height="6" fill="#9a9a8e"/><path fill="none" stroke="#9a9a8e" stroke-width="2" d="M20 5q7 1 5 11"/><ellipse cx="16" cy="19" rx="9" ry="11" fill="${NADE[v]}"/>`) : ITEMS[kind] ?? '';
 
 const made = {};
 let studio = null;

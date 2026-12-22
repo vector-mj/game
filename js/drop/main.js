@@ -7,6 +7,7 @@ import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES } from './game.js';
 import { SEATS } from './ship.js';
+import { makeNight, GOGGLES } from './night.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 loadLayout();
 
@@ -36,12 +37,13 @@ const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(sc
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
+const night = makeNight({ scene, renderer, sun, canvas: renderer.domElement });
 
 let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
-const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false };
+const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, goggles: false, aim: false };
 let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
 const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
 let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
@@ -106,7 +108,7 @@ const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropag
 tap('bag', () => showBag(!looting));
 tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
-tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
+tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
@@ -140,10 +142,10 @@ function controls(dt) {
   if (!fireIn) noFire = false;
   if (!aimIn) noAim = false;
   Object.assign(pc, {
-    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, flare: on && edge.flare, strike: on && edge.strike, run: held('sprint') || stick.run || padRun, aim: on && !aiming && !noAim && (aimIn || aimTap), crouch, prone,
+    mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, flare: on && edge.flare, strike: on && edge.strike, goggles: on && edge.goggles, run: held('sprint') || stick.run || padRun, aim: on && !aiming && !noAim && (aimIn || aimTap), crouch, prone,
     fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, nade: toss, nadeNext: edge.nadeNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
   });
-  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false });
+  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, goggles: false, aim: false });
   return pc;
 }
 
@@ -355,6 +357,9 @@ function hud(dt) {
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
   const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
+  const pairs = Object.keys(me.gear), seeing = me.vision ? GOGGLES[me.vision].name + ' on' : '';
+  show($('sky'), [G.dark > 0.5 ? 'Night' : G.dark > 0 ? 'The light is going' : '', pairs.length ? `${seeing || pairs.map(k => GOGGLES[k].name).join(', ')}${touch ? '' : ` (${K('goggles')})`}` : ''].filter(Boolean).join(' · '));
+  $('goggles').hidden = !(touch && pairs.length && st !== 'dead');
   if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); }
   if (touch) { // only the buttons that do something here, named for what they do
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
@@ -487,6 +492,7 @@ function frame(dt) {
     for (let k = n; k < tags.length; k++) tags[k].hidden = true;
   }
   view(dt);
+  night.update(G);
   drawArc();
   fx.update(dt);
   world.tick(dt);

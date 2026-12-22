@@ -1024,6 +1024,25 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   G.dispose();
 }
 
+{ // Deadzone night: day turns to night and back, goggles lie indoors, are picked up, switched and left behind
+  const { darkAt, indoor } = await import('./js/drop/night.js');
+  assert.deepEqual([0, 150, 180, 210, 450, 480, 510, 600, 780].map(darkAt), [0, 0, 0.5, 1, 1, 0.5, 0, 0, 0.5]);
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = G.me, found = G.items.filter(i => i.kind === 'goggle');
+  assert(found.length >= 4 && found.every(i => indoor(w, { x: i.pos.x - 0.6, y: i.base - 0.12, z: i.pos.z - 0.6 })) && new Set(found.map(i => i.gk)).size === 2, `${found.length} goggles indoors`);
+  const press = () => { pc.goggles = true; G.tick(1 / 30, pc); pc.goggles = false; return me.vision; };
+  assert.equal(press(), null, 'nothing to switch on yet');
+  const it = found[0]; Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; me.s.pos.set(it.pos.x, it.base - 0.12, it.pos.z); me.p.grounded = true;
+  for (let f = 0; f < 10; f++) G.tick(1 / 30, pc);
+  assert(me.gear[it.gk] && !G.items.includes(it), 'walked over: taken');
+  assert.deepEqual([press(), press(), press()], [it.gk, null, it.gk]);
+  G.t = 300; G.tick(1 / 30, pc); assert.equal(G.dark, 1);
+  G.carried().find(e => e.kind === 'goggle').drop();
+  assert(!me.vision && !me.gear[it.gk] && G.items.some(i => i.kind === 'goggle' && i.gk === it.gk && i.from === me), 'put down');
+  G.dispose();
+}
+
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();
   assert.equal(new Set(codes).size, codes.length);
