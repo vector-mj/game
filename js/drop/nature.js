@@ -411,7 +411,7 @@ const pebble = (level, rich) => { const B = builder(); B.geo(rockShape(rich ? 1 
 
 // how far each kind is drawn: [near, further, furthest], metres; null: as far as anything
 const REACH = rich => ({
-  tree: rich ? [42, 135, null] : [22, 75, null], bush: rich ? [30, 90, 240] : [16, 55, 150], small: rich ? [55] : [30], fern: rich ? [26, 60] : [14, 34],
+  tree: rich ? [42, 135, null] : [22, 75, null], bush: rich ? [30, 90, null] : [16, 55, null], small: rich ? [55] : [30], fern: rich ? [26, 60] : [14, 34],
   reeds: rich ? [110] : [70], pebble: rich ? [45] : [26], stump: rich ? [30, 110] : [18, 60], log: rich ? [45, 200] : [25, 120], rock: rich ? [40, 160, null] : [22, 100, null],
 });
 const GROUPOF = kind => TREES[kind] ? 'tree' : ROCKS[kind] ? 'rock' : kind === 'bush' || kind === 'shrub' ? 'bush' : kind === 'clump' || kind === 'flowers' ? 'small' : kind;

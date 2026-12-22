@@ -1728,6 +1728,7 @@ fx.clear(); fx.scar(new THREE.Vector3(1.5, 1, 0.02), box, 1);
 const marks = scene.children.find(o => o.geometry?.attributes.cell), shown = () => { let k = 0; for (let i = 0; i < marks.count; i++) { marks.getMatrixAt(i, m); if (m.determinant()) k++; } return k; };
 assert(shown() > 0, 'soot on the wall'); box[1] = box[4] = -1e4; run(1); assert.equal(shown(), 0, 'gone with the wall');
 console.log('deadzone effects ok');
+}
 // Deadzone nature: trunks and rocks are drawn where they stop bullets
 {
   const { makeNature } = await import('./js/drop/nature.js'), ray = new THREE.Raycaster(), solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -1748,7 +1749,6 @@ console.log('deadzone effects ok');
   }
 }
 console.log('deadzone nature ok');
-}
 
 { // Deadzone bridges: a car drives the whole way over every one, engine pulling, with water underneath
   const { makeWorld } = await import('./js/drop/world.js'), { makeRide, drive } = await import('./js/drop/rides.js'), w = makeWorld(7);
