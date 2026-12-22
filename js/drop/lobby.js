@@ -35,7 +35,7 @@ export function findLoop(world) {
   return { x: world.spawn.x, z: world.spawn.z, r: 10, town: world.spawn };
 }
 
-const GFX = { res: 1, shadows: true, fov: 70, light: 1.08, fps: true }, $ = id => document.getElementById(id);
+const GFX = { res: 1, shadows: true, fov: 70, light: 1.08, fps: true, auto: true }, $ = id => document.getElementById(id);
 
 export function makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, weather, fit }) {
   // ---------- graphics that change at once ----------
@@ -43,14 +43,28 @@ export function makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, w
   try { saved = JSON.parse(localStorage.getItem('drop-gfx')) ?? {}; } catch { /* junk: the usual ones */ }
   const gfx = { ...GFX };
   for (const k in GFX) if (typeof saved[k] === typeof GFX[k]) gfx[k] = saved[k];
+  let level = 0, time = 0, count = 0, calm = 0, need = 5; // how far the picture is scaled down for speed
   const apply = () => {
-    renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, Q.ratio) * gfx.res)); fit();
+    const full = Math.max(0.5, Math.min(devicePixelRatio, Q.ratio) * gfx.res);
+    renderer.setPixelRatio(Math.max(Math.min(full, 0.8), full * [1, 0.85, 0.7][level])); fit();
     renderer.toneMappingExposure = gfx.light;
     sun.castShadow = gfx.shadows;
     $('fps').hidden = !gfx.fps;
   };
+  // In a match, when frames stay long the picture is drawn smaller, and sharp again after a calm stretch.
+  // ponytail: by frame time alone, so a slow processor steps down too; time the GPU if that ever matters
+  const pace = dt => {
+    if (!dt || !gfx.auto) { time = count = calm = 0; need = 5; if (level) { level = 0; apply(); } return; }
+    time += dt; count++;
+    if (time < 1) return;
+    const avg = time / count;
+    time = count = 0;
+    if (avg > 0.021 && level < 2) { level++; calm = 0; need = Math.min(60, need * 2); apply(); }
+    else if (avg < 0.018 && level && ++calm >= need) { level--; calm = 0; apply(); }
+    else if (avg >= 0.018) calm = 0;
+  };
   const pct = v => Math.round(v * 100) + '%';
-  const rows = [['res', 'Resolution', 0.5, 1, 0.1, pct], ['fov', 'Field of view', 60, 90, 5, v => v + '°'], ['light', 'Brightness', 0.8, 1.5, 0.07, v => pct(v / GFX.light)], ['shadows', 'Shadows'], ['fps', 'Frame rate counter']];
+  const rows = [['res', 'Resolution', 0.5, 1, 0.1, pct], ['fov', 'Field of view', 60, 90, 5, v => v + '°'], ['light', 'Brightness', 0.8, 1.5, 0.07, v => pct(v / GFX.light)], ['shadows', 'Shadows'], ['auto', 'Lower resolution when slow'], ['fps', 'Frame rate counter']];
   const drawRows = () => {
     $('gfxrows').innerHTML = rows.map(([k, name, min, max, step, text]) => text
       ? `<label><span>${name}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${gfx[k]}"><b>${text(gfx[k])}</b></label>`
@@ -122,6 +136,7 @@ export function makeLobby({ renderer, scene, camera, world, sun, fx, Q, start, w
     },
     draw(dt) { return armory.draw(dt); },
     get look() { return armory.look; }, // for tests
+    pace,
     leave() {
       if (!on) return;
       on = false; armory.shut(); panel(null);
