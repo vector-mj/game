@@ -2,31 +2,39 @@
 import { STEP } from './world.js';
 
 export const VAULT = 1.35, CLIMB = 1.7; // the highest to go over, and to get up onto
-// What is just ahead at p facing yaw: null, or how to get over it or up onto it
-export function findLedge(world, p, yaw) {
-  const dx = Math.sin(yaw), dz = Math.cos(yaw), y = p.y;
+// What is just ahead at p facing yaw, moving at speed: null, or how to get over it or up onto it
+export function findLedge(world, p, yaw, speed = 0) {
+  const dx = Math.sin(yaw), dz = Math.cos(yaw), y = p.y, reach = 1.1 + Math.max(0, speed - 2) * 0.2; // at a run you take off sooner
   const at = d => world.floor(p.x + dx * d, p.z + dz * d, y + CLIMB - STEP); // tops higher than CLIMB are walls
-  let d0 = 0.35;
-  while (d0 <= 1.1 && at(d0) - y < 0.6) d0 += 0.1;
-  if (d0 > 1.1) return null;
-  const top = at(d0 + 0.05);
-  if (top - world.height(p.x + dx * (d0 + 0.05), p.z + dz * (d0 + 0.05)) < 0.3) return null; // a slope, not a thing
+  let d0 = 0.2;
+  while (d0 <= reach && at(d0) - y < 0.6) d0 += 0.04; // fine steps: a fence rail is thin
+  if (d0 > reach) return null;
+  let top = at(d0);
+  for (let d = d0 + 0.04; d <= d0 + 0.3; d += 0.04) top = Math.max(top, at(d));
+  if (top - world.height(p.x + dx * d0, p.z + dz * d0) < 0.3) return null; // a slope, not a thing
   let past = 0;
-  for (let d = d0 + 0.1; d <= d0 + 1.2 && !past; d += 0.1) if (at(d) < top - 0.35) past = d;
+  for (let d = d0 + 0.04; d <= d0 + 1.2 && !past; d += 0.04) if (at(d) < top - 0.35) past = d;
   const over = past > 0 && top - y <= VAULT, far = over ? past + 0.4 : d0 + 0.45, x = p.x + dx * far, z = p.z + dz * far;
-  const end = Math.max(at(far), -1.3);
-  if (over ? end > top - 0.35 || y - end > 3 : Math.abs(end - top) > 0.25) return null; // nor off a roof
-  const clear = (from, to, h) => { const len = Math.hypot(to.x - from.x, to.z - from.z); return world.ray({ x: from.x, y: h, z: from.z }, { x: (to.x - from.x) / len, y: 0, z: (to.z - from.z) / len }, len).t >= len - 1e-3; };
-  const land = { x, y: end, z };
-  if (!clear(p, land, top + 0.25) || !clear(p, land, top + 0.7)) return null; // a gap too small to go through
+  let end = Math.max(at(far), -1.3);
+  if (over ? end > top - 0.35 : Math.abs(end - top) > 0.25) return null;
+  if (over && y - end > 0.6) { // lower on the far side: out into the air, and fall
+    const inFrame = world.ray({ x: p.x + dx * (d0 + 0.05), y: top + 0.1, z: p.z + dz * (d0 + 0.05) }, { x: 0, y: 1, z: 0 }, 2).t < 2;
+    if (y - end > 3 && !inFrame && world.height(x, z) > -1.25) return null; // a window or into water, yes; the open edge of a roof, no
+    end = y;
+  }
+  const land = { x, y: end, z }, dir = { x: dx, y: 0, z: dz };
+  const way = h => world.ray({ x: p.x, y: h, z: p.z }, dir, far);
+  const low = way(top + 0.25);
+  if (low.t < far - 1e-3 || way(top + 0.7).t < far - 1e-3) return null; // a gap too small to go through
   if (world.ray({ x, y: end + 0.1, z }, { x: 0, y: 1, z: 0 }, 1.1).t < 1.1) return null; // no room to crouch there
-  return { kind: over ? 'vault' : 'climb', from: { x: p.x, y, z: p.z }, to: land, top, edge: { x: p.x + dx * (d0 + 0.1), y: top, z: p.z + dz * (d0 + 0.1) }, yaw, t: 0, dur: over ? 0.6 : 0.9 };
+  return { kind: over ? 'vault' : 'climb', from: { x: p.x, y, z: p.z }, to: land, top, edge: { x: p.x + dx * (d0 + 0.05), y: top, z: p.z + dz * (d0 + 0.05) }, mid: over ? d0 / far : 0.5, way: low, len: far, yaw, speed, t: 0, u: 0, dur: over ? Math.max(0.55 - speed * 0.015, far / 6) : 0.9 };
 }
 const ease = t => t * t * (3 - 2 * t), clamp = t => Math.min(1, Math.max(0, t));
-export function ledgePos(v, p) { // where the body is at v.t
-  const t = clamp(v.t), { from: a, to: b } = v;
+export function ledgePos(v, p) { // where the body is at v.t; v.u is how far through the move, halfway being over the thing
+  const t = clamp(v.t), { from: a, to: b } = v, m = Math.min(0.75, Math.max(0.25, v.mid));
   let k, y;
-  if (v.kind === 'vault') { k = t; y = a.y + (b.y - a.y) * t; y += Math.max(0, v.top - 0.4 - y) * Math.sin(Math.PI * t); }
+  v.u = v.kind === 'vault' ? (t < m ? 0.5 * t / m : 0.5 + 0.5 * (t - m) / (1 - m)) : t;
+  if (v.kind === 'vault') { k = t; y = a.y + (b.y - a.y) * t; y += Math.max(0, v.top - 0.4 - y) * Math.sin(Math.PI * v.u); }
   else { k = ease(clamp((t - 0.4) / 0.6)); y = a.y + (b.y - a.y) * ease(clamp(t / 0.7)); }
   p.x = a.x + (b.x - a.x) * k; p.y = y; p.z = a.z + (b.z - a.z) * k;
   return p;

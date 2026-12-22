@@ -1315,12 +1315,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function climbing(a, dt) { // over or up: the body follows the path, nothing pushes it
     const s = a.s, P = a.p, v = a.vault;
     v.t = Math.min(1, v.t + dt / v.dur); ledgePos(v, s.pos);
-    P.vx = P.vz = P.vy = 0; s.vel.set(0, 0, 0); s.crouch = Math.sin(Math.PI * v.t) * 0.7;
+    P.vx = P.vz = P.vy = 0; s.vel.set(0, 0, 0); s.crouch = Math.sin(Math.PI * v.u) * 0.7;
     Object.assign(s, { vy: 0, grounded: true, sprint: 0, slide: 0, ads: 0, aimYaw: a.yaw, aimPitch: a.pitch, vault: v });
     if (v.t < 1) return;
     a.vault = s.vault = null; s.placed = false;
     P.grounded = s.pos.y - world.floor(s.pos.x, s.pos.z, s.pos.y) < 0.05;
-    if (v.kind === 'vault') { P.vx = Math.sin(v.yaw) * 2.5; P.vz = Math.cos(v.yaw) * 2.5; }
+    if (v.kind === 'vault') { const k = clamp(v.speed * 0.7, 2.5, 5); P.vx = Math.sin(v.yaw) * k; P.vz = Math.cos(v.yaw) * k; } // carry the run on
   }
   function walk(a, dt, c) {
     if (a.vault) return climbing(a, dt);
@@ -1354,9 +1354,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const g0 = world.height(ox, oz), g1 = world.height(p.x, p.z);
     if (P.grounded && g1 > -1.4 && g1 - g0 > 0.02 && g1 - g0 > Math.hypot(p.x - ox, p.z - oz) * 1.3) { p.x = ox; p.z = oz; } // too steep
     p.x = clamp(p.x, -HALF + 40, HALF - 40); p.z = clamp(p.z, -HALF + 40, HALF - 40);
-    a.ledge = a === me && P.grounded && !down && !swim && !a.prone ? findLedge(world, p, a.yaw) : null; // only you: bots do not climb
+    a.ledge = a === me && P.grounded && !down && !swim && !a.prone ? findLedge(world, p, a.yaw, Math.hypot(P.vx, P.vz)) : null; // only you: bots do not climb
     if (c.jump && a.ledge) {
       a.vault = a.ledge; a.ledge = null; a.slide = null; a.crouch = false; s.reload = s.act = null;
+      wrecked(world.shot?.(a.vault.way, a.vault.len, 0) ?? []); // through a window: the pane goes
       if (a.near) fx.play('land', a === me ? null : p, 0.45, { far: 8 });
       return climbing(a, 0);
     }

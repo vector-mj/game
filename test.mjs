@@ -1154,6 +1154,11 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.equal(solid([]), null, 'nothing there');
   assert.equal(findLedge({ ...world([[-2, 5, 0.8, 2, 6, 1], [-9, 0, -9, 9, 5, 0.9]]), height: () => 0 }, { x: 0, y: 5, z: 0 }, 0), null, 'no vault off a roof');
   assert.equal(solid([[-2, 0, 0.8, 2, 1, 1], [-2, 1.4, 0.8, 2, 2.9, 1]]), null, 'not through a slit');
+  assert.equal(solid([[-2, 0.83, 0.81, 2, 0.95, 0.87]])?.kind, 'vault', 'a thin fence rail');
+  assert(findLedge(world([[-2, 0, 0.8, 2, 1, 1]]), { x: 0, y: 0, z: -0.8 }, 0, 6.8), 'from further off at a run');
+  const up = bs => findLedge({ ...world(bs), height: () => -0.5 }, { x: 0, y: 6, z: 0 }, 0), floor = [-9, 0, -9, 9, 6, 0.9], sill = [-2, 6, 0.6, 2, 6.95, 0.9];
+  assert(up([floor, sill, [-2, 8.2, 0.6, 2, 9, 0.9]]), 'out of an upstairs window');
+  assert.equal(up([floor, sill]), null, 'but not over the open edge of a roof');
   const p = ledgePos({ ...low, t: 0.5 }, {}), q = ledgePos({ ...low, t: 1 }, {});
   assert(p.y > 0.5 && q.z === low.to.z && Math.abs(q.y) < 1e-9, 'the body passes over the top and ends on the far side');
 }

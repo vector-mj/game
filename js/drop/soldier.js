@@ -317,7 +317,7 @@ export class Soldier {
     if (!this.placed) this.legYaw = this.lastYaw = this.aimYaw;
 
     // the legs face where you go, or near where you aim; walking backwards they face the aim
-    const V_ = this.vault, up = V_ ? Math.sin(Math.PI * V_.t) : 0; // going over or up something
+    const V_ = this.vault, up = V_ ? Math.sin(Math.PI * V_.u) : 0; // going over or up something
     if (sit) this.legYaw = this.seatYaw;
     else if (V_) this.legYaw = V_.yaw;
     else if (flat) { this.legYaw += wrap(this.aimYaw - this.legYaw) * Math.min(1, dt * 6); this.turning = false; }
@@ -492,7 +492,7 @@ export class Soldier {
     for (const s of [0, 1]) {
       const b = 6 + s * 3, at = _a.copy(G.wrist[s]).applyQuaternion(gq).add(gp), pole = _p.set(s ? -0.8 : 0.3, s ? -0.6 : -1, s ? -0.1 : 0.1).applyQuaternion(Wq[3]);
       let free = false;
-      if (V_ && (V_.kind === 'climb' || !s) && V_.t > 0.05 && V_.t < 0.75) { // a hand, or both, on the top edge
+      if (V_ && (V_.kind === 'climb' || !s) && V_.u > 0.05 && V_.u < 0.75) { // a hand, or both, on the top edge
         free = true; const k2 = s ? -1 : 1;
         at.set(V_.edge.x, V_.edge.y + 0.04, V_.edge.z).addScaledVector(left, k2 * 0.22); pole.set(k2, -0.3, -0.5).applyQuaternion(Wq[3]);
       } else if (!holding) {
