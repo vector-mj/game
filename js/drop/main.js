@@ -588,6 +588,7 @@ renderer.setAnimationLoop(now => {
   if (dt <= 0) return;
   last = now;
   frame(dt);
+  lobby.pace(G && !paused && !G.over ? dt : 0);
   render(dt);
   frames++;
   if (now - fpsAt > 1000) { $('fps').textContent = Math.round(frames * 1000 / (now - fpsAt)) + ' fps'; frames = 0; fpsAt = now; }

@@ -130,6 +130,6 @@ export async function makeGunSounds(add) {
   for (const name of HAND_NAMES) add(name, [hand(name)], RATE);
   for (const name of SHOT_NAMES) {
     await rest();
-    add(name, [shot(name), shot(name)], RATE); add(name + 'Far', [shot(name, true)], FAR);
+    const one = shot(name); await rest(); add(name, [one, shot(name)], RATE); await rest(); add(name + 'Far', [shot(name, true)], FAR); // in pieces: each takes a while
   }
 }

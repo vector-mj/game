@@ -3,7 +3,7 @@
 // and the body reacts: recoil, reload, hits, falling, the parachute and death.
 import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
-import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C } from './guns.js';
+import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
 export { GUNS, makeGun, person };
@@ -41,14 +41,42 @@ export const SKINS = [0xc69c7d, 0x8d5e45, 0xe0b89a, 0x6b4532, 0xa97a5c];
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 // Shapes are made when first seen and kept: 48 different people in each uniform, three levels of detail each.
 const bodies = new Map(), PEOPLE = 48, EMPTY = new THREE.BufferGeometry();
-function body(look, seed, lod) {
+// In a match (lazy) the two finer levels are built in a worker; until one arrives this gives nothing.
+const waiting = new Set(), dressed = new Map();
+let worker = typeof Worker === 'function' ? new Worker(new URL('./shapeworker.js', import.meta.url), { type: 'module' }) : null;
+if (worker) {
+  worker.onerror = () => { worker = null; waiting.clear(); }; // then they are built here, as before
+  const unpack = ({ attributes, index }) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, array, size, normalized] of attributes) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
+    if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
+    return g;
+  };
+  worker.onmessage = ({ data }) => {
+    if (data.gun) return haveShapes(data.gun, data.sets.map(set => set?.map(unpack)));
+    (data.key[0] === '{' ? bodies : dressed).set(data.key, unpack(data)); waiting.delete(data.key);
+  };
+  worker.postMessage({ guns: true }); // every gun, ahead of the match
+}
+function ask(key, job) { if (!waiting.has(key)) { waiting.add(key); worker.postMessage({ key, ...job }); } }
+function body(look, seed, lod, lazy) {
   const key = JSON.stringify(look) + seed + ':' + lod;
   let g = bodies.get(key);
-  if (!g) bodies.set(key, g = buildBody(look, seed, lod));
+  if (g) return g;
+  if (lazy && worker && lod < 2) return ask(key, { look, seed, lod });
+  bodies.set(key, g = buildBody(look, seed, lod));
   return g;
+}
+function clothes(name, face, lod, k, lazy) {
+  const key = name + face + lod + ':' + k;
+  const g = dressed.get(key);
+  if (g) return g;
+  if (lazy && worker && lod < 2) return ask(key, { name, face, lod, k });
+  return wearParts(name, face, lod)[k][0];
 }
 export const LODS = [0, 9, 30]; // metres at which each level of detail takes over
 let finest = 0, serial = 0;
+const REACH = new THREE.Sphere(new V(0, 1, 0), 2.6); // round the soldier's feet; what the camera cannot see is not drawn
 export function setDetail(low) { finest = low ? 1 : 0; gunDetail(low); } // the low graphics setting never builds the finest
 
 const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V();
@@ -102,10 +130,10 @@ const STICKS = [...PARENT.map((q, i) => [q, i, 1]).filter(([q]) => q > 0), ...TI
   ...[[1, 3], [1, 4], [2, 4], [6, 9], [12, 15], [6, 1], [9, 1], [6, 2], [9, 2], [12, 2], [15, 2], [12, 3], [15, 3], [6, 4], [9, 4], [6, 12], [9, 15]].map(([a, b]) => [a, b, 1]), // the torso keeps its shape
   [3, 18, 0.25], [3, 5, 0.5], [13, 19, 0.5], [16, 20, 0.5], [7, 21, 0.2], [10, 22, 0.2]]; // soft: the head on the chest, feet and hands on their limbs
 const RADIUS = [0, 0.13, 0.13, 0.14, 0.07, 0.11, 0.07, 0.05, 0.05, 0.07, 0.05, 0.05, 0.08, 0.06, 0.05, 0.08, 0.06, 0.05, 0.09, 0.04, 0.04, 0.03, 0.03];
-const REST = (() => { // stick lengths, from the body standing
+(() => { // each stick's length, from the body standing, kept on the stick
   const P = OFFSET.map(() => new V()); for (let i = 1; i < OFFSET.length; i++) P[i].copy(OFFSET[i]).add(P[PARENT[i]] ?? new V());
   TIPS.forEach(([b, x, y, z]) => P.push(new V(x, y, z).add(P[b])));
-  return Object.fromEntries(STICKS.map(([a, b]) => [a + ',' + b, P[a].distanceTo(P[b])]));
+  for (const s of STICKS) s.push(P[s[0]].distanceTo(P[s[1]]));
 })();
 const UPPER_BODY = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 18, 21, 22]);
 const basis = (q, x, y) => { _x.copy(x).normalize(); _z.crossVectors(_x, y).normalize(); _y.crossVectors(_z, _x); return q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); };
@@ -118,6 +146,10 @@ const SWINGS = {
   stab: [[-0.2, -0.04, -0.04], [0, 0, 0], [-0.04, 0.04, 0.62], [0.1, 0, 0]],
 };
 
+// three.js works out every matrix each frame, seen or not: what is hidden is left out until it shows
+function whenSeen(force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); }
+export const skipHidden = o => { o.updateMatrixWorld = whenSeen; return o; };
+
 export class Soldier {
   constructor(look = {}) {
     const bones = BONES.map((b, i) => { const n = new THREE.Bone(); n.position.copy(OFFSET[i]); return n; });
@@ -128,9 +160,9 @@ export class Soldier {
     // one mesh per level of detail, on the same bones; only the one in view is drawn
     const full = { ...LOOK, ...colours };
     this.skin = skeleton;
-    const lod = this.levels(skeleton, BODYMAT, i => body(full, this.seed, i));
+    const lod = this.levels(skeleton, BODYMAT, (i, lazy) => body(full, this.seed, i, lazy));
     this.mesh = lod.levels[1].object;
-    this.obj = new THREE.Group();
+    this.obj = skipHidden(new THREE.Group());
     this.mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0).scale(1, 1.4, 1), MARK); this.mark.position.y = 2.3; this.mark.renderOrder = 10; this.mark.visible = false;
     this.obj.add(bones[0], lod, this.mark);
     Object.assign(this, { bones, Wq: bones.map(() => new Q()), Wp: bones.map(() => new V()), pos: this.obj.position, eye: new V(), muzzle: new V(), gq: new Q(), guns: {}, gun: null });
@@ -152,8 +184,8 @@ export class Soldier {
     for (const m of this.worn) this.obj.remove(m);
     this.skeleton ??= new THREE.Skeleton([...this.bones, ...this.tail], BIND);
     this.worn = [this.suit, this.mask].filter(Boolean).flatMap(name => wearParts(name, !this.mask, 2).map((_, k) => {
-      const at = i => wearParts(name, !this.mask, Math.max(i, finest))[k];
-      const lod = this.levels(this.skeleton, at(2)[1], i => at(i)[0]);
+      const face = !this.mask;
+      const lod = this.levels(this.skeleton, wearParts(name, face, 2)[k][1], (i, lazy) => clothes(name, face, i, k, lazy));
       this.obj.add(lod); return lod;
     }));
   }
@@ -162,13 +194,15 @@ export class Soldier {
     const lod = new THREE.LOD();
     LODS.forEach((far, i) => {
       const m = new THREE.SkinnedMesh(EMPTY, material);
-      m.bind(skeleton, new THREE.Matrix4()); m.castShadow = true; m.frustumCulled = false;
+      m.bind(skeleton, new THREE.Matrix4()); m.castShadow = true; m.boundingSphere = REACH; // wide enough for any pose
       lod.addLevel(m, far, 0.08);
     });
     lod.update = camera => {
       THREE.LOD.prototype.update.call(lod, camera);
       const i = lod.getCurrentLevel(), m = lod.levels[i].object;
-      if (m.geometry === EMPTY) m.geometry = shape(Math.max(i, finest));
+      if (m.geometry !== EMPTY && !m.userData.stand) return;
+      const want = Math.max(i, finest), g = shape(want, this.lazy);
+      m.userData.stand = !g; m.geometry = g ?? (m.geometry === EMPTY ? shape(2) : m.geometry);
     };
     return lod;
   }
@@ -219,7 +253,7 @@ export class Soldier {
       for (const k of [13, 16]) v[k].addScaledVector(fw, 1.3).y -= 0.6;
       if (this.headshot) for (const k of [5, 18]) v[k].addScaledVector(push, 2.5);
       if (this.pushV) { const q = this.pushV; this.pushV = null; v.forEach((u, i) => i && u.addScaledVector(q, 0.75 + Math.random() * 0.5)); }
-      this.rag = { P, v, o: P.map(w => w.clone()), still: 0, sleep: false, fl: P.map(() => 0), len: REST };
+      this.rag = { P, v, o: P.map(w => w.clone()), still: 0, sleep: false, fl: P.map(() => 0) };
     }
     const R = this.rag, { P, v, o, fl } = R;
     if (!R.sleep) {
@@ -229,8 +263,8 @@ export class Soldier {
       for (let k = 0; k < n; k++) {
         for (let i = 1; i < P.length; i++) { o[i].copy(P[i]); v[i].y -= 12 * h; v[i].multiplyScalar(1 - 0.4 * h); P[i].addScaledVector(v[i], h); }
         for (let it = 0; it < 8; it++) {
-          for (const [a, b, stiff] of STICKS) {
-            const d = _c.subVectors(P[b], P[a]), len = d.length() || 1e-6, rest = R.len?.[a + ',' + b] ?? 0, e = (len - rest) / len * 0.5 * stiff;
+          for (const [a, b, stiff, rest] of STICKS) {
+            const d = _c.subVectors(P[b], P[a]), len = d.length() || 1e-6, e = (len - rest) / len * 0.5 * stiff;
             P[a].addScaledVector(d, e); P[b].addScaledVector(d, -e);
           }
           for (let i = 1; i < P.length; i++) if (P[i].y < fl[i]) P[i].y = fl[i];
