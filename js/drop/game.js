@@ -1,5 +1,6 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
+import { findLedge, ledgePos } from './moves.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { HALF, STEP } from './world.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
@@ -65,7 +66,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- where people are ----------
   function place(a, x, z, y = ground(x, z)) { a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
+  function reset(a) { Object.assign(a, { hp: 100, armor: 0, crouch: false, prone: false, swim: false, hurtT: 9, revive: 0, timer: 0, slide: null, crouchWas: false, vault: null, ledge: null }); Object.assign(a.s, { reload: null, act: null, crouch: 0, prone: 0, swim: 0, mode: 'stand', deadT: 0 }); }
   function drop(a, x, z, y) { reset(a); a.cut = false; a.state = 'fall'; a.s.mode = 'fall'; a.s.pos.set(x, y, z); a.s.placed = false; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: false }); if (a.bot) { a.bot.drop.set(x + (rnd() - 0.5) * 150, 0, z + (rnd() - 0.5) * 150); a.bot.follow = false; } }
   function arm(a, guns) { a.guns = guns; a.slot = 0; a.mag = {}; a.rockets = guns.includes('launcher') ? 3 : 0; for (const g of guns) if (g) a.mag[g] = GUNS[g].mag; a.s.setGun(guns[0]); }
   function respawn(a) { // War: back at your side's town, ready to fight
@@ -1159,7 +1160,18 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.reviving = mate;
     s.help = mate ? chestOf(mate, s.help ?? new V()) : S && S.taking === a ? (s.help ?? new V()).set(F.desk.x, F.desk.y + 0.95, F.desk.z) : null;
   }
+  function climbing(a, dt) { // over or up: the body follows the path, nothing pushes it
+    const s = a.s, P = a.p, v = a.vault;
+    v.t = Math.min(1, v.t + dt / v.dur); ledgePos(v, s.pos);
+    P.vx = P.vz = P.vy = 0; s.vel.set(0, 0, 0); s.crouch = Math.sin(Math.PI * v.t) * 0.7;
+    Object.assign(s, { vy: 0, grounded: true, sprint: 0, slide: 0, ads: 0, aimYaw: a.yaw, aimPitch: a.pitch, vault: v });
+    if (v.t < 1) return;
+    a.vault = s.vault = null; s.placed = false;
+    P.grounded = s.pos.y - world.floor(s.pos.x, s.pos.z, s.pos.y) < 0.05;
+    if (v.kind === 'vault') { P.vx = Math.sin(v.yaw) * 2.5; P.vz = Math.cos(v.yaw) * 2.5; }
+  }
   function walk(a, dt, c) {
+    if (a.vault) return climbing(a, dt);
     const s = a.s, p = s.pos, P = a.p, ox = p.x, oy = p.y, oz = p.z, down = a.state === 'down';
     const fwd = c.mx * Math.sin(a.yaw) + c.mz * Math.cos(a.yaw), depth = -world.height(p.x, p.z), swim = a.swim = depth > 1.25 && p.y < -1.05; // deep water, and not on something above it
     a.prone = !down && depth < 0.5 && !!c.prone && (P.grounded || a.prone); // no lying or ducking in water
@@ -1183,6 +1195,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const g0 = world.height(ox, oz), g1 = world.height(p.x, p.z);
     if (P.grounded && g1 > -1.4 && g1 - g0 > 0.02 && g1 - g0 > Math.hypot(p.x - ox, p.z - oz) * 1.3) { p.x = ox; p.z = oz; } // too steep
     p.x = clamp(p.x, -HALF + 40, HALF - 40); p.z = clamp(p.z, -HALF + 40, HALF - 40);
+    a.ledge = a === me && P.grounded && !down && !swim && !a.prone ? findLedge(world, p, a.yaw) : null; // only you: bots do not climb
+    if (c.jump && a.ledge) {
+      a.vault = a.ledge; a.ledge = null; a.slide = null; a.crouch = false; s.reload = s.act = null;
+      if (a.near) fx.play('land', a === me ? null : p, 0.45, { far: 8 });
+      return climbing(a, 0);
+    }
     if (c.jump && P.grounded && !down && !swim && !a.prone) { P.vy = 5.4; P.grounded = false; }
     P.vy -= 17 * dt; p.y += P.vy * dt;
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
@@ -1214,6 +1232,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'out') return;
     if (st === 'plane') { if (c.jump && G.plane) leave(a); return; }
     a.using = c.use;
+    if (st !== 'ground') a.vault = a.ledge = s.vault = null;
+    if (a.vault) c = { ...c, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, nade: false, use: false }; // both hands busy
     if (st !== 'ground') { a.prone = false; s.prone = 0; }
     if (st !== 'ground' && st !== 'down') { a.swim = false; s.swim = 0; }
     if (st === 'ship') return crewTick(a, dt, c);

@@ -362,7 +362,7 @@ function hud(dt) {
     const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
     set('fire', !driver, aiming ? 'THROW' : 'FIRE'); set('aim', !driver, aiming ? 'CANCEL' : 'AIM'); set('reload', !driver && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
     set('plate', !driver && !ship); set('med', !driver && !ship);
-    set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : 'JUMP');
+    set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
     set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');

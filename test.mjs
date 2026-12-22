@@ -19,6 +19,7 @@ import * as Dice from './js/games/backgammon-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
+import { findLedge, ledgePos } from './js/drop/moves.js';
 import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
@@ -1020,5 +1021,22 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert.deepEqual(load(JSON.parse(JSON.stringify(b))), b);
   assert.deepEqual(load({ jump: 'x', nope: ['KeyP'], fire: [1, 'KeyP'] }), { ...usual(), fire: ['KeyP'] });
   assert.deepEqual(['KeyW', 'Digit3', 'ShiftLeft', 'ControlRight', 'Mouse0'].map(keyName), ['W', '3', 'Left Shift', 'Right Ctrl', 'Left mouse']);
+}
+{ // vault and climb: a low wall is gone over, a wide crate is got up onto, a high wall is just a wall
+  const world = boxes => ({
+    height: () => 0,
+    floor: (x, z, y) => Math.max(0, ...boxes.filter(b => x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5] && b[4] <= y + 0.45).map(b => b[4])),
+    ray: (o, d, max) => { for (let t = 0; t < max; t += 0.02) if (boxes.some(([a, b, c, e, f, g]) => o.x + d.x * t >= a && o.x + d.x * t <= e && o.y + d.y * t >= b && o.y + d.y * t <= f && o.z + d.z * t >= c && o.z + d.z * t <= g)) return { t }; return { t: max }; },
+  });
+  // boxes as the game has them: [x0, y0, z0, x1, y1, z1]
+  const solid = bs => findLedge(world(bs), { x: 0, y: 0, z: 0 }, 0);
+  const low = solid([[-2, 0, 0.8, 2, 1, 1]]), crate = solid([[-2, 0, 0.8, 2, 1.2, 4]]);
+  assert(low?.kind === 'vault' && low.to.z > 1.2 && low.to.y === 0, 'over a low wall');
+  assert(crate?.kind === 'climb' && crate.to.y === 1.2, 'up onto a crate');
+  assert.equal(solid([[-2, 0, 0.8, 2, 2.9, 1]]), null, 'not through a high wall');
+  assert.equal(solid([]), null, 'nothing there');
+  assert.equal(solid([[-2, 0, 0.8, 2, 1, 1], [-2, 1.4, 0.8, 2, 2.9, 1]]), null, 'not through a slit');
+  const p = ledgePos({ ...low, t: 0.5 }, {}), q = ledgePos({ ...low, t: 1 }, {});
+  assert(p.y > 0.5 && q.z === low.to.z && Math.abs(q.y) < 1e-9, 'the body passes over the top and ends on the far side');
 }
 console.log('all ok');

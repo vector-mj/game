@@ -1,7 +1,7 @@
 // Your own controls: keys and mouse buttons on a computer, the place and size of every button on a phone.
 export const ACTIONS = [ // id, name, usual keys
   ['forward', 'Forward', ['KeyW', 'ArrowUp']], ['back', 'Back', ['KeyS', 'ArrowDown']], ['left', 'Left', ['KeyA', 'ArrowLeft']], ['right', 'Right', ['KeyD', 'ArrowRight']],
-  ['sprint', 'Sprint, fly fast', ['ShiftLeft', 'ShiftRight']], ['jump', 'Jump, chute, brake, climb', ['Space']], ['crouch', 'Crouch, descend', ['KeyC', 'ControlLeft']], ['prone', 'Lie down, crawl', ['KeyZ']],
+  ['sprint', 'Sprint, fly fast', ['ShiftLeft', 'ShiftRight']], ['jump', 'Jump, vault, climb, chute, brake', ['Space']], ['crouch', 'Crouch, descend', ['KeyC', 'ControlLeft']], ['prone', 'Lie down, crawl', ['KeyZ']],
   ['fire', 'Fire', ['Mouse0']], ['aim', 'Aim', ['Mouse2']], ['reload', 'Reload, change bomb', ['KeyR']],
   ['swap', 'Change gun', ['KeyQ', 'WheelUp', 'WheelDown']], ['slot1', 'First gun', ['Digit1']], ['slot2', 'Second gun', ['Digit2']],
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Change grenade', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Med kit', ['Digit5', 'KeyH']],
