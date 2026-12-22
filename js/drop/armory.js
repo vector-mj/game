@@ -41,10 +41,10 @@ export function makeArmory({ renderer, close }) {
   let view = null, gun = null, kind = 'rifle', yaw, pitch, zoom, idle = true, apart = 0, size = 1;
   const studio = () => {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.02, 30), turn = new THREE.Group();
-    scene.background = new THREE.Color(0x1b211d);
-    const key = new THREE.DirectionalLight(0xfff0d8, 3.2), rim = new THREE.DirectionalLight(0x9fc4ff, 2.6);
+    scene.background = new THREE.Color(0x56615a);
+    const key = new THREE.DirectionalLight(0xfff0d8, 5.5), rim = new THREE.DirectionalLight(0x9fc4ff, 4);
     key.position.set(2, 3, 2); rim.position.set(-3, 1, -2);
-    scene.add(turn, key, rim, new THREE.HemisphereLight(0xdfe8f5, 0x4a4438, 1.5));
+    scene.add(turn, key, rim, new THREE.HemisphereLight(0xeef4ff, 0x8a8270, 3.5));
     return { scene, camera, turn };
   };
   const reset = () => { yaw = 0; pitch = 0.12; zoom = 1; idle = true; };
