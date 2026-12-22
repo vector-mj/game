@@ -158,6 +158,13 @@ const UPPER_BODY = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 18, 21, 22]);
 const basis = (q, x, y) => { _x.copy(x).normalize(); _z.crossVectors(_x, y).normalize(); _y.crossVectors(_z, _x); return q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); };
 const SLUNG = basis(new Q(), new V(0.85, -0.5, 0), new V(0, 0, -1)), HOLSTER = basis(new Q(), new V(1, 0, 0), new V(0, 0, 1)); // muzzle up and to the left, top out; muzzle down, top forward
 
+// hands and weapon at the back of a blow and at its end, from the chest
+const SWINGS = {
+  chop: [[-0.24, 0.34, 0.02], [0.2, -1.5, -0.3], [0.04, -0.14, 0.46], [0.5, 0.9, 0.3]],
+  slash: [[-0.42, 0.06, 0.08], [-1.5, -0.2, -1.2], [0.3, -0.04, 0.4], [1.3, 0.15, 1.2]],
+  stab: [[-0.2, -0.04, -0.04], [0, 0, 0], [-0.04, 0.04, 0.62], [0.1, 0, 0]],
+};
+
 export class Soldier {
   constructor(look = {}) {
     const bones = BONES.map((b, i) => { const n = new THREE.Bone(); n.position.copy(OFFSET[i]); return n; });
@@ -416,7 +423,7 @@ export class Soldier {
     const aimQ = rot(_q, this.aimYaw, -pitch), gq = rot(_r, this.aimYaw + 0.03, -pitch + 0.05), gp = _d.copy(G.butt).applyQuaternion(gq).negate().add(_c.set(-0.13, 0.17, 0.1).applyQuaternion(Wq[3]).add(Wp[3]));
     if (this.first) { rot(gq, this.aimYaw + 0.05, -pitch + 0.03, -0.07); gp.copy(G.sight).applyQuaternion(gq).negate().add(_c.set(-0.1, -0.1, 0.3).applyQuaternion(aimQ).add(this.eye)); } // seen from the eyes: low on the right, all of it in view
     gp.lerp(_e.copy(G.sight).applyQuaternion(aimQ).negate().add(_c.set(0, 0, 0.3).applyQuaternion(aimQ).add(this.eye)), this.first ? this.ads : Math.max(this.ads, prone)); gq.slerp(aimQ, this.first ? this.ads : Math.max(this.ads, prone)); // lying, the rifle stays at the shoulder
-    this.low += (((this.act && this.act.kind !== 'swap') || down || this.help || this.grab ? 0.7 : 0) - this.low) * Math.min(1, dt * 8);
+    this.low += (((this.act && this.act.kind !== 'swap' && this.act.kind !== 'swing') || down || this.help || this.grab ? 0.7 : 0) - this.low) * Math.min(1, dt * 8);
     const run = this.sprint * (1 - this.low), pump = -Math.cos(2 * Math.PI * ph); // pump: the left arm, -1 back and 1 forward
     if (run > 0.01) { // sprinting: the rifle up by the right shoulder, muzzle high, bouncing with the steps
       const sq = _s.copy(Wq[3]).multiply(rot(_t, 0.25, -1.1, -0.35));
@@ -432,6 +439,12 @@ export class Soldier {
       const sq = _s.copy(Wq[3]).multiply(rot(_t, 0.25, 1.25, 0));
       _e.set(-0.22, -0.3, 0.14).applyQuaternion(Wq[3]).add(Wp[3]);
       gp.lerp(_g.copy(G.wrist[1]).applyQuaternion(sq).negate().add(_e), swap); gq.slerp(sq, swap);
+    }
+    if (this.act?.kind === 'swing') { // a blow: back, then through. Chop from over the head, slash across, stab ahead
+      const u = this.act.t, up = u < 0.4 ? ease(u / 0.4) : u < 0.6 ? 1 - ease((u - 0.4) / 0.2) : 0, down = u < 0.4 ? 0 : u < 0.6 ? ease((u - 0.4) / 0.2) : 1 - ease((u - 0.6) / 0.4);
+      const [a, ar, b, br] = SWINGS[this.act.style] ?? SWINGS.chop;
+      gp.lerp(_e.fromArray(a).applyQuaternion(Wq[3]).add(Wp[3]), up); gq.slerp(_s.copy(Wq[3]).multiply(rot(_t, ...ar)), up);
+      gp.lerp(_e.fromArray(b).applyQuaternion(Wq[3]).add(Wp[3]), down); gq.slerp(_s.copy(Wq[3]).multiply(rot(_t, ...br)), down);
     }
     if (flat) gp.y = Math.max(gp.y, pos.y + 0.12); // not into the ground
     const r = this.reload, tilt = r === null ? 0 : Math.sin(Math.PI * clamp(r * 1.1 - 0.05, 0, 1));

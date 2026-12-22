@@ -52,6 +52,7 @@ canvas { display: block; }
 #vision { position: fixed; inset: 0; pointer-events: none; }
 #vision.nv { background: repeating-linear-gradient(rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .9) 100%); }
 #vision.heat { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .85) 100%); }
+#melee { right: 96px; bottom: 216px; width: 52px; height: 52px; }
 #goggles { right: 238px; bottom: 56px; width: 50px; height: 50px; font-size: 10px; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 24px/1.2 system-ui, sans-serif; pointer-events: none; }
@@ -150,7 +151,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
     <button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
-    <button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="melee" hidden>MELEE</button><button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>
   <section><h3>Around you</h3><div id="nearby"></div></section>
@@ -167,6 +168,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
     <button data-mode="squad"><b>Squad</b><span>Four together, 25 squads in all</span></button>
     <button data-mode="war"><b>War</b><span>50 blue against 50 red, first side to 100 kills</span></button>
     <button data-mode="sniper"><b>Sniper</b><span>Solo, and every gun is a sniper rifle</span></button>
+    <button data-mode="pan"><b>Pans</b><span>No guns: swing and throw pans, rocks and bricks</span></button>
   </div>
   <p class="keys">Bots take every place that no one else is in.</p>
   <p><button class="link" id="controls">Controls</button><button class="link" id="quality"></button><button class="link" id="blood"></button><button class="link" id="mouse"></button><a class="link" href="index.html">Back to Playfield</a></p>
