@@ -39,3 +39,17 @@ export function ledgePos(v, p) { // where the body is at v.t; v.u is how far thr
   p.x = a.x + (b.x - a.x) * k; p.y = y; p.z = a.z + (b.z - a.z) * k;
   return p;
 }
+
+// is nothing solid between the two points (glass can be seen through)
+export function clear(world, from, to) {
+  const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, len = Math.hypot(x, y, z);
+  return len < 0.01 || world.ray(from, { x: x / len, y: y / len, z: z / len }, len).t >= len - 0.01;
+}
+// pull the point `to` back toward `from` until it is gap short of anything solid: for what sticks out of a body
+export function keepIn(world, from, to, gap) {
+  const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, len = Math.hypot(x, y, z);
+  if (len < 1e-4) return to;
+  const t = world.ray(from, { x: x / len, y: y / len, z: z / len }, len + gap).t, k = Math.max(0, t - gap) / len;
+  if (t > 0 && t < len + gap) { to.x = from.x + x * k; to.y = from.y + y * k; to.z = from.z + z * k; } // from inside something (a ladder, a sill underfoot) it is left alone
+  return to;
+}

@@ -38,7 +38,7 @@ export const HEADGEAR = ['helmet', 'highcut', 'goggled', 'boonie', 'cap', 'beani
 export const BOOTS = ['combat', 'leather', 'jungle', 'mountain', 'trail'];
 export const PACKS = ['assault', 'ruck', 'slim', 'radio', 'medic', 'none'];
 export const VESTS = ['carrier', 'rig', 'armour', 'harness'];
-export const HAIRS = ['buzz', 'short', 'crop', 'curly', 'ponytail', 'bun', 'bob', 'braid', 'bald'];
+export const HAIRS = ['buzz', 'short', 'crop', 'curly', 'tail', 'bun', 'bob', 'braid', 'bald'];
 const HAIRCOL = [0x17120e, 0x2b1d12, 0x47301b, 0x6b4a26, 0x9a7440, 0x7a3a1c, 0x55524e, 0x0e0d0d];
 export function person(seed) {
   const r = random(seed), pick = a => a[r() * a.length | 0], range = (a, b) => a + (b - a) * r();
@@ -47,7 +47,7 @@ export function person(seed) {
     seed, female, build,
     headW: range(0.93, 1.07), jaw: female ? range(0.82, 0.9) : range(0.93, 1.08), chin: range(0.6, 1.35) * (female ? 0.6 : 1), noseL: range(0.8, 1.2), noseW: range(0.8, 1.3) * (female ? 0.85 : 1),
     brow: female ? range(0.3, 0.7) : range(0.7, 1.5), eyes: range(0.028, 0.033), lips: range(0.8, 1.2) * (female ? 1.25 : 0.9), cheek: range(0.5, 1.6), eyeCol: pick([0x2a1a10, 0x3a2614, 0x4a5a3a, 0x3a5570, 0x20140c]),
-    hair: female ? pick(['ponytail', 'ponytail', 'bun', 'bob', 'braid', 'crop']) : pick(['buzz', 'buzz', 'short', 'short', 'crop', 'curly', 'bald']), hairCol: pick(HAIRCOL),
+    hair: female ? pick(['tail', 'tail', 'bun', 'bob', 'braid', 'crop']) : pick(['buzz', 'buzz', 'short', 'short', 'crop', 'curly', 'bald']), hairCol: pick(HAIRCOL),
     face: female ? 'clean' : pick(['clean', 'clean', 'stubble', 'stubble', 'beard', 'beard', 'moustache', 'goatee']), scar: r() < 0.12, paint: r() < 0.14,
     head: pick(HEADGEAR), headset: r() < 0.45, glasses: r() < 0.22,
     vest: pick(['carrier', 'carrier', 'carrier', 'rig', 'armour', 'harness']), pack: pick(PACKS), boots: pick(BOOTS), gloves: pick(['black', 'tan', 'fingerless', 'leather', 'fingerless', 'none']),
@@ -215,11 +215,11 @@ function head(M, P, look, lod) {
 }
 
 function hairdo(M, P, H, lod, covered) {
-  const { grid, blob, sweep } = M, W = [5, 5, 0], paint = [P.hairCol, 6], long = ['ponytail', 'bun', 'bob', 'braid'].includes(P.hair), style = P.hair;
+  const { grid, blob, sweep } = M, W = [5, 5, 0], paint = [P.hairCol, 6], long = ['tail', 'bun', 'bob', 'braid'].includes(P.hair), style = P.hair;
   if (style === 'bald' || style === 'buzz' || (covered && !long)) return;
   const nu = [30, 18, 10][lod], nv = [14, 9, 5][lod];
   // a layer over the skull, down to a hem that depends on which way you face; under headgear only what shows below it
-  const thick = { short: 0.004, crop: 0.008, curly: 0.016, ponytail: 0.007, bun: 0.007, bob: 0.014, braid: 0.008 }[style], hem = t => {
+  const thick = { short: 0.004, crop: 0.008, curly: 0.016, tail: 0.007, bun: 0.007, bob: 0.014, braid: 0.008 }[style], hem = t => {
     const c = cos(t);
     return c > 0.55 ? (style === 'bob' ? 1.822 : 1.834) : style === 'bob' ? (c > 0.2 ? lerp(1.69, 1.822, smooth(0.2, 0.55, c)) : 1.675) : c > 0.1 ? lerp(1.775, 1.83, smooth(0.1, 0.55, c)) : c > -0.3 ? 1.775 : 1.72;
   };
@@ -232,7 +232,7 @@ function hairdo(M, P, H, lod, covered) {
     return p;
   }, W, paint);
   const n = lod ? 5 : 8;
-  if (style === 'ponytail') sweep([[0, 1.775, -0.085], [0, 1.77, -0.125], [0, 1.73, -0.138], [0, 1.68, -0.128], [0, 1.63, -0.128]], [[0.018, 0.018], [0.027, 0.024], [0.027, 0.022], [0.02, 0.016], [0.004, 0.004]], W, paint, { n });
+  if (style === 'tail') sweep([[0, 1.775, -0.085], [0, 1.77, -0.125], [0, 1.73, -0.138], [0, 1.68, -0.128], [0, 1.63, -0.128]], [[0.018, 0.018], [0.027, 0.024], [0.027, 0.022], [0.02, 0.016], [0.004, 0.004]], W, paint, { n });
   if (style === 'braid') for (let i = 0; i < (lod > 1 ? 2 : 7); i++) blob([0.004 * (i % 2 ? 1 : -1), 1.732 - i * (lod > 1 ? 0.07 : 0.022), -0.095 - min(i, 3) * 0.008], 0.022 - i * 0.0018, lod > 1 ? 0.04 : 0.018, 0.018 - i * 0.0014, i < 4 ? W : [4, 3, 0.5], paint, { nu: n + 2, nv: 6 });
   if (style === 'bun') blob([0, 1.745, -0.105], 0.038, 0.035, 0.03, W, paint, { nu: n + 4, nv: n });
   if (long && style !== 'bob' && !lod) sweep([[0, 1.772, -0.092], [0, 1.765, -0.106]], 0.02, W, [0x1c1c1c], { n: 8, round: 0.3 });

@@ -34,7 +34,7 @@ export function itemIcon(kind, v) { // seen from a little above and to one side
     const half = Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2 * 0.98, x = (seen.min.x + seen.max.x) / 2, y = (seen.min.y + seen.max.y) / 2;
     Object.assign(cam, { left: x - half, right: x + half, top: y + half, bottom: y - half }); cam.updateProjectionMatrix();
     r.setSize(160, 160, false); scene.add(obj); r.render(scene, cam); scene.remove(obj);
-    shots[what] = r.domElement.toDataURL(); r.setSize(256, 96, false);
+    shots[what] = r.domElement.toDataURL(); r.setSize(384, 144, false);
   }
   return `<img class="item" alt="" src="${shots[what]}">`;
 }
@@ -44,7 +44,7 @@ let studio = null;
 function stage() {
   if (!studio) {
     const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.5);
-    r.setSize(256, 96, false); sun.position.set(-3, 4, 2); scene.add(new THREE.HemisphereLight(0xffffff, 0x55504a, 2.6), sun);
+    r.setSize(384, 144, false); sun.position.set(-3, 4, 2); scene.add(new THREE.HemisphereLight(0xffffff, 0x55504a, 2.6), sun);
     studio = { r, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20) };
   }
   return studio;

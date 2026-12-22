@@ -1,4 +1,5 @@
 // Day turns to night in a match, and the goggles that see in it. Dimming is the exposure and the haze, so no shader changes.
+import { METAL } from './gunkit.js';
 import * as THREE from '../../vendor/three.js';
 import { gloom } from './look.js';
 
@@ -58,9 +59,10 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
   scene.add(lamps.group);
   const EXPOSE = renderer.toneMappingExposure, DAY_FOG = scene.fog.color.clone();
   const over = typeof document === 'undefined' ? null : document.getElementById('vision');
-  let shown = null;
+  let shown = null, set = EXPOSE, bright = 1; // bright: the Brightness slider, as a share of the usual
   return {
     update(G, weather) { // after the camera: it has set how far the haze is
+      if (renderer.toneMappingExposure !== set) bright = renderer.toneMappingExposure / EXPOSE; // the lobby's slider writes it there
       const jail = !!G?.me.inJail, d = jail ? 0 : G?.dark ?? 0, v = G?.me.vision ?? null; // the jail is under a roof with its own lamps: no hour, no weather
       if (v !== shown) {
         shown = v;
@@ -74,12 +76,15 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
       if (!v) { scene.fog.far *= lerp(1, 0.8, d); scene.fog.near *= lerp(1, 0.6, d); }
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       lamps.set(d);
+      METAL.envMapIntensity = lerp(1, 0.3, d); // the guns mirror less of a night sky
       gloom.value = lerp(weather?.gloom ?? 0, 0.8, d); // only the sky reads it: a night sky, not dusk
       // the moon gets through cloud enough to see by, and the sky fills the shade and the rooms
       sun.intensity = SUN * lerp(weather?.sun ?? 1, Math.max(weather?.sun ?? 1, 0.6), d);
       hemi.intensity = HEMI * (weather?.ambient ?? 1) * lerp(1, 1.4, d);
       hemi.color.copy(SKY).lerp(NIGHT_SKY, d); hemi.groundColor.copy(GROUND).lerp(NIGHT_GROUND, d);
       if (jail) { sun.color.set(0xdfe6d8); sun.intensity = 1.1; hemi.color.set(0xc4d2c4); hemi.groundColor.set(0x4c4a40); hemi.intensity = 1.5; renderer.toneMappingExposure = 0.9; scene.fog.near = 300; scene.fog.far = 600; }
+      set = renderer.toneMappingExposure *= bright;
+      world.jail.room?.material.color.setScalar(bright); // its walls take no exposure
       if (!G) return;
       for (const a of G.agents) paint(a.s.mesh, v === 'heat' && a !== G.me ? a.state === 'dead' || a.state === 'out' ? WARM : HOT : null);
       G.horde?.heat(v === 'heat');

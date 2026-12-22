@@ -1,6 +1,6 @@
 // The match: you and the bots, the plane and the drop, the zone, loot, guns and damage, the jail, and War.
 import * as THREE from '../../vendor/three.js';
-import { findLedge, ledgePos } from './moves.js';
+import { findLedge, ledgePos, clear, keepIn } from './moves.js';
 import { WEAR, conceal } from './wear.js';
 import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
@@ -654,7 +654,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (d > r || (by && v !== by && v.team === by.team)) continue; // your own side is safe, but not you
       dir.divideScalar(d || 1);
       if (face && dir.x * face.x + dir.z * face.z < 0.3) continue; // it only throws forward
-      if (d > 0.6 && world.ray(at, dir, d).t < d - 0.4) continue; // behind a wall
+      if (d > 0.6 && !clear(world, at, c)) continue; // behind a wall
       const k = 1 - d / r;
       v.armor = Math.max(0, v.armor - dmg * k); // blasts break plates
       if (v.state === 'ground') { v.p.vx += dir.x * 10 * k; v.p.vz += dir.z * 10 * k; v.p.vy = Math.max(v.p.vy, 6 * k); v.p.grounded = false; }
@@ -680,7 +680,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const o = eyeOf(a, new V()), d = new V(), p = a.bot ? a.bot.throwPitch : 0;
     if (aim) d.copy(aim).add(_u.set(0, 0.15, 0)).normalize();
     else d.set(Math.sin(a.yaw) * Math.cos(p), Math.sin(p), Math.cos(a.yaw) * Math.cos(p));
-    o.addScaledVector(d, 0.4);
+    keepIn(world, o, _u.copy(o).addScaledVector(d, 0.4), 0.07); o.copy(_u); // not started on the far side of a door or a thin wall
     return { o, vel: d.multiplyScalar(NV).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)) };
   }
   function launch(a, nk, aim) {
@@ -763,7 +763,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const e = eyeOf(v, new V()), dir = new V().subVectors(at, e), d = dir.length();
       if (d > far) continue;
       dir.divideScalar(d || 1);
-      if (d > 0.6 && world.ray(e, dir, d).t < d - 0.3) continue;
+      if (d > 0.6 && !clear(world, e, at)) continue;
       f(v, 1 - d / far, dir);
     }
   }
@@ -1093,7 +1093,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if ((L.beep -= dt) <= 0) { L.beep = L.ok ? 0.08 : 0.28; fx.play('beep', null, 0.3, { rate: L.ok ? 1.3 : 1 }); }
   }
   function fireRocket(a, c) {
-    const s = a.s, o = a.vis ? s.muzzle.clone() : eyeOf(a, new V()), T = a === me ? (G.lock.ok ? G.lock.T : null) : vehicleOf(a.bot.target), d = new V();
+    const s = a.s, o = a.vis ? keepIn(world, eyeOf(a, new V()), s.muzzle.clone(), 0.1) : eyeOf(a, new V()), T = a === me ? (G.lock.ok ? G.lock.T : null) : vehicleOf(a.bot.target), d = new V();
     if (T) aimOf(T, d).sub(o).normalize();
     else if (a === me) d.copy(c.aimO).addScaledVector(c.aimD, world.ray(c.aimO, c.aimD, 600).t).sub(o).normalize(); // straight to what the sight is on
     else d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch));
@@ -1207,7 +1207,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     ui.toast(top === me ? 'You are most wanted: everyone sees you on the map for 20 s' : `${top.name} is most wanted: on your map for 20 s`); fx.play('alarm', null, 0.3);
   }
 
-  const walled = (f, v) => { const from = new V(f.x, f.y + 0.6, f.z), d = chestOf(v, new V()).sub(from), len = d.length(); return len > 0.6 && world.ray(from, d.divideScalar(len), len).t < len - 0.4; };
+  const walled = (f, v) => { const from = new V(f.x, f.y + 0.6, f.z), at = chestOf(v, new V()); return from.distanceTo(at) > 0.6 && !clear(world, from, at); };
   function blastsTick(dt) { // bombs falling, blasts that wait, and fires burning
     for (let k = G.bombs.length - 1; k >= 0; k--) {
       const b = G.bombs[k], p = b.pos, h = ground(p.x, p.z);
@@ -1298,7 +1298,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- bots ----------
-  function los(e, t) { const c = chestOf(t, _g), dx = c.x - e.x, dy = c.y - e.y, dz = c.z - e.z, len = Math.hypot(dx, dy, dz); return world.ray(e, _h.set(dx / len, dy / len, dz / len), len).t >= len - 0.4 && !smoked(e, c); }
+  function los(e, t) { const c = chestOf(t, _g); return clear(world, e, c) && !smoked(e, c); }
+  // a bot that has its target in view looks again often, and at once when the target changes: nothing is followed through a wall
+  function watchTarget(a, dt) {
+    const b = a.bot;
+    if (b.target && b.vis && (b.at !== b.target || (b.look -= dt) <= 0)) { b.at = b.target; b.look = 0.1; b.vis = los(eyeOf(a, _e), b.target); }
+  }
   function nearestMate(a, state, range = 60) {
     let best = null, bd = range * range;
     for (const m of agents) if (m !== a && m.team === a.team && m.state === state && m.inJail === a.inJail) { const d2 = m.s.pos.distanceToSquared(a.s.pos); if (d2 < bd) { bd = d2; best = m; } }
@@ -1412,6 +1417,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function rideBrain(a, dt, c) { // drive or fly where it was going; ride along and shoot; out to fight, or when it is hurt
     const b = a.bot, R = a.ride, p = R.pos, D = R.crew[0], heli = R.kind === 'heli', still = heli ? R.landed : Math.abs(R.speed) < 1.5;
     if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); }
+    watchTarget(a, dt);
     const t = b.target && b.vis ? b.target : null, out = () => { c.usePressed = true; b.ride = null; };
     if (R.hp <= 0) return out(); // on fire: bail out
     if (a.seat) { if (t) aimFire(a, dt, c, t); if (!D && still || R.hp < R.T.hp * 0.25 && still) out(); return; }
@@ -1463,6 +1469,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (!b.join) for (const m of agents) if (m.bot && m !== a && m.team === a.team && m.state === 'ground' && !m.bot.target && (!m.bot.ride || m.bot.ride === R) && m.s.pos.distanceTo(R.pos) < 30 && !(M.br && m.team === me.team)) Object.assign(m.bot, { ride: R, join: true });
       return;
     }
+    watchTarget(a, dt);
     const t = b.target, kind = gunOf(a), g = GUNS[kind];
     let mx = 0, mz = 0;
     c.crouch = b.crouch && a.state === 'ground';
@@ -1617,6 +1624,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if (c.jump && P.grounded && !down && !swim && !a.prone) { P.vy = 5.4; P.grounded = false; }
     P.vy -= 17 * dt; p.y += P.vy * dt;
+    if (P.vy > 0) { // a ceiling stops the head
+      const up = world.ray(_ha.set(p.x, oy + 1, p.z), UP, p.y - oy + 0.85);
+      if (up.what === 'wall' && up.t > 0 && up.t < p.y - oy + 0.85) { p.y = Math.max(oy, oy + up.t - 0.85); P.vy = 0; }
+    }
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
     if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) {
       if (!P.grounded && P.vy < -9 && !swim) { hurt(a, null, (-P.vy - 9) * 6, _d.set(0, -1, 0), chestOf(a, new V()), false, 'Fall'); if (a === me || a.near) fx.play('land', a === me ? null : p, 1, { far: 10 }); } // a drop hurts from about one storey, more with height
@@ -1853,6 +1864,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.horde = makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, hurt, addItem, restock });
     me.yaw = 0;
   }
-  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
+  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.toss = toss; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
   return G;
 }
