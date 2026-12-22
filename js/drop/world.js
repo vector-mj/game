@@ -402,7 +402,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   jail.a = { x: jail.x - 15, z: jail.z }; jail.b = { x: jail.x + 15, z: jail.z };
   block(jail.x - 18.4, -18, jail.z - 15.1, jail.x + 18.4, jail.y, jail.z + 12.4, 0x8a8a84);
   const room = makeJail(jail, b => { solid([...b, null]); });
-  jail.seats = room.seats;
+  jail.seats = room.seats; jail.room = room.mesh;
   const JS = 0.5, JX = 72, JZ = 48, steps = new Int16Array(JX * JZ);
   let shut = null, goalAt = -1;
   const jcell = q => clamp(Math.floor((q.x - jail.x + 18) / JS), 0, JX - 1) + JX * clamp(Math.floor((q.z - jail.z + 12) / JS), 0, JZ - 1);
