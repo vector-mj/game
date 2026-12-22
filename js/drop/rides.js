@@ -431,7 +431,7 @@ export function drive(R, dt, c, world) {
   const p = R.pos, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), lx = fz, lz = -fx;
   const at = (f, l) => world.floor(p.x + fx * f + lx * l, p.z + fz * f + lz * l, p.y + 1.2);
   const hf = at(1.35, 0), hb = at(-1.35, 0), hl = at(0, 0.9), hr = at(0, -0.9), on = p.y - Math.max(hf, hb, world.floor(p.x, p.z, p.y + 1.2)) < 0.25;
-  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = world.height(p.x, p.z) < -1.2;
+  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = p.y < -0.2 && world.height(p.x, p.z) < -1.2; // on a bridge the water is only underneath
   let acc = 0;
   if (on && !wet) {
     if (hand) acc = -Math.sign(R.speed) * Math.min(Math.abs(R.speed) / dt, 14);

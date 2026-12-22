@@ -1565,3 +1565,15 @@ const marks = scene.children.find(o => o.geometry?.attributes.cell), shown = () 
 assert(shown() > 0, 'soot on the wall'); box[1] = box[4] = -1e4; run(1); assert.equal(shown(), 0, 'gone with the wall');
 console.log('deadzone effects ok');
 }
+
+{ // Deadzone bridges: a car drives the whole way over every one, engine pulling, with water underneath
+  const { makeWorld } = await import('./js/drop/world.js'), { makeRide, drive } = await import('./js/drop/rides.js'), w = makeWorld(7);
+  assert(w.bridges.length, 'bridges');
+  for (const b of w.bridges) for (const dir of [1, -1]) {
+    const at = a => b.alongX ? [b.x + a * dir, b.z] : [b.x, b.z + a * dir], [x, z] = at(-20);
+    const R = makeRide('car', x, w.floor(x, z, 9), z, b.alongX ? dir * Math.PI / 2 : dir > 0 ? 0 : Math.PI);
+    let a = -20;
+    for (let f = 0; f < 300 && a < 20; f++) { drive(R, 1 / 30, { az: 0.6, ax: 0 }, w); a = (b.alongX ? R.pos.x - b.x : R.pos.z - b.z) * dir; }
+    assert(a >= 20, `stuck on a bridge at ${a.toFixed(1)}`);
+  }
+}

@@ -221,14 +221,25 @@ export function bridgeRoads(g, rivers, roads) {
     const w = (1 - smooth(34, 70, a)) * (1 - smooth(10, 26, c)), k = j * W + i;
     H[k] += (DECK - H[k]) * w;
   }
+  for (const b of bridges) { // the roads up to each end stand on solid ground, even where the river bends close
+    const end = (x, z) => Math.abs(Math.abs(b.alongX ? x - b.x : z - b.z) - SPAN) < 1 && Math.abs(b.alongX ? z - b.z : x - b.x) < 1;
+    const ways = roads.flatMap(([ax, az, bx, bz]) => end(ax, az) !== end(bx, bz) ? [[[ax, az], [bx, bz]]] : []);
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const x = i * CELL - HALF, z = j * CELL - HALF, a = Math.abs(b.alongX ? x - b.x : z - b.z), k = j * W + i;
+      if (a < SPAN - 2 * CELL || a > 55 || H[k] >= DECK) continue;
+      const d = Math.min(...ways.map(l => toLine(l, x, z)));
+      if (d < 12) H[k] += (DECK - H[k]) * (1 - smooth(34, 55, a)) * (1 - smooth(6, 12, d));
+    }
+  }
   return bridges;
 }
 export function drawBridge(K, b) {
   const box = (a0, y0, c0, a1, y1, c1, color, sf) => b.alongX ? K.block(b.x + a0, y0, b.z + c0, b.x + a1, y1, b.z + c1, color, true, sf) : K.block(b.x + c0, y0, b.z + a0, b.x + c1, y1, b.z + a1, color, true, sf);
   box(-SPAN - 2, DECK - 0.45, -5, SPAN + 2, DECK + 0.02, 5, 0x8d897f, S.concrete);
+  const R = SPAN - 5; // the ends stay open, for roads that turn off right there
   for (const side of [-5, 4.75]) {
-    box(-SPAN, DECK + 0.85, side, SPAN, DECK + 1, side + 0.25, 0x9a968c, S.concrete); // the rail, low enough to get over
-    for (let a = -SPAN; a <= SPAN; a += 5.5) box(a - 0.15, DECK, side, a + 0.15, DECK + 0.85, side + 0.25, 0x77736a, S.concrete);
+    box(-R, DECK + 0.85, side, R, DECK + 1, side + 0.25, 0x9a968c, S.concrete); // the rail, low enough to get over
+    for (let a = -R; a <= R; a += R / 3) box(a - 0.15, DECK, side, a + 0.15, DECK + 0.85, side + 0.25, 0x77736a, S.concrete);
   }
   for (const a of [-11, 11]) box(a - 0.8, -4, -3.5, a + 0.8, DECK - 0.45, 3.5, 0x77736a, S.concrete);
 }
