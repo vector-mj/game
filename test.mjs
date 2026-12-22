@@ -1046,6 +1046,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(crate?.kind === 'climb' && crate.to.y === 1.2, 'up onto a crate');
   assert.equal(solid([[-2, 0, 0.8, 2, 2.9, 1]]), null, 'not through a high wall');
   assert.equal(solid([]), null, 'nothing there');
+  assert.equal(findLedge({ ...world([[-2, 5, 0.8, 2, 6, 1], [-9, 0, -9, 9, 5, 0.9]]), height: () => 0 }, { x: 0, y: 5, z: 0 }, 0), null, 'no vault off a roof');
   assert.equal(solid([[-2, 0, 0.8, 2, 1, 1], [-2, 1.4, 0.8, 2, 2.9, 1]]), null, 'not through a slit');
   const p = ledgePos({ ...low, t: 0.5 }, {}), q = ledgePos({ ...low, t: 1 }, {});
   assert(p.y > 0.5 && q.z === low.to.z && Math.abs(q.y) < 1e-9, 'the body passes over the top and ends on the far side');

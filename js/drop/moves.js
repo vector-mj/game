@@ -15,7 +15,7 @@ export function findLedge(world, p, yaw) {
   for (let d = d0 + 0.1; d <= d0 + 1.2 && !past; d += 0.1) if (at(d) < top - 0.35) past = d;
   const over = past > 0 && top - y <= VAULT, far = over ? past + 0.4 : d0 + 0.45, x = p.x + dx * far, z = p.z + dz * far;
   const end = Math.max(at(far), -1.3);
-  if (over ? end > top - 0.35 : Math.abs(end - top) > 0.25) return null;
+  if (over ? end > top - 0.35 || y - end > 3 : Math.abs(end - top) > 0.25) return null; // nor off a roof
   const clear = (from, to, h) => { const len = Math.hypot(to.x - from.x, to.z - from.z); return world.ray({ x: from.x, y: h, z: from.z }, { x: (to.x - from.x) / len, y: 0, z: (to.z - from.z) / len }, len).t >= len - 1e-3; };
   const land = { x, y: end, z };
   if (!clear(p, land, top + 0.25) || !clear(p, land, top + 0.7)) return null; // a gap too small to go through
