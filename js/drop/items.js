@@ -84,6 +84,14 @@ const MAKE = {
     put(g, box(0.24, 0.03, 0.1), STEEL, 0.13, 0.86, 0);
     put(g, ring(0.11, 0.016), STEEL, -0.18, 0.86, 0.04, 0, 0.5);
   },
+  flash(g) { // a slim white can, black ends and a star burst
+    put(g, tube(0.18, 0.66, 32), mat(0xd6d8d2, 0.45, 0.3), 0, 0.37, 0);
+    for (const y of [0.05, 0.69]) put(g, tube(0.21, 0.1, 8), DARK, 0, y, 0);
+    for (let k = 0; k < 4; k++) put(g, box(0.035, 0.24, 0.02), DARK, 0, 0.37, 0.185, 0, 0, k * Math.PI / 4);
+    put(g, tube(0.07, 0.13), STEEL, 0, 0.8, 0);
+    put(g, box(0.035, 0.42, 0.08), STEEL, 0.22, 0.62, 0, 0, 0, 0.14);
+    put(g, ring(0.11, 0.016), STEEL, -0.16, 0.84, 0.04, 0, 0.5);
+  },
   fire(g) { // a squat red canister with hazard bands and a screw top
     put(g, tube(0.26, 0.6, 32), mat(0x9a3b26, 0.55, 0.3), 0, 0.32, 0);
     for (const y of [0.16, 0.5]) put(g, tube(0.268, 0.07, 32), YELLOW, 0, y, 0);

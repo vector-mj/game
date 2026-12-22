@@ -218,11 +218,11 @@ export function makeFx(scene) {
       src.start(from);
       if (opt.shot) S.shots.push({ own: !at, far, gain, from, to: from + src.buffer.duration / src.playbackRate.value, g, src });
     },
-    deafen(t) { // a blast close by: everything goes dull, and the ears ring
+    deafen(t, hz = 350) { // a blast close by: everything goes dull, and the ears ring
       const S = this.sound;
       if (!S) return;
       const f = S.muffle.frequency, now = S.ac.currentTime;
-      f.cancelScheduledValues(now); f.setValueAtTime(350, now); f.exponentialRampToValueAtTime(20000, now + t);
+      f.cancelScheduledValues(now); f.setValueAtTime(hz, now); if (hz < 350) f.setValueAtTime(hz, now + t * 0.4); f.exponentialRampToValueAtTime(20000, now + t);
       this.play('ring', null, 0.5, { rate: 1 });
     },
     hush() { for (const n in this.sound?.loops) this.loop(n, 0); },

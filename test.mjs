@@ -743,6 +743,18 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(foe.s.pos.distanceTo(d0) > 3.5, `a bot gets out of the fire: ${foe.s.pos.distanceTo(d0).toFixed(1)}`);
     T.fires.length = 0;
   }
+  { // flashbang blinds (white screen for you, lost bot), the stun only slows
+    clear(); stand(me, 0, -60); stand(foe); foe.yaw = 0; foe.bot.stun = 0;
+    const by = foe.s.pos.clone().add(new THREE.Vector3(0, 1.4, 3));
+    pop('flash', by); tick(1); assert(foe.bot.stun > 1 && !(foe.slow > 0), `flashed: ${foe.bot.stun} ${foe.slow}`);
+    foe.bot.stun = 0; pop('stun', by); tick(1); assert(foe.slow > 1 && !foe.bot.stun, `stunned: ${foe.slow} ${foe.bot.stun}`);
+    stand(me); cam.position.copy(me.s.pos).y += 1.6; cam.lookAt(me.s.pos.x, me.s.pos.y + 1.4, me.s.pos.z + 5);
+    delete seen.flash; T.nades.push({ nk: 'flash', by: foe, pos: me.s.pos.clone().add(new THREE.Vector3(0, 1.4, 3)), vel: new THREE.Vector3(), t: 9, mesh: new THREE.Group(), rest: true });
+    T.tick(1 / 30, pc); assert(seen.flash > 1, `your screen: ${seen.flash}`);
+    const run = () => { const x = me.s.pos.x, z = me.s.pos.z; pc.mz = 1; tick(20); pc.mz = 0; return Math.hypot(me.s.pos.x - x, me.s.pos.z - z); };
+    stand(me); const free = run(); stand(me); me.slow = 5; const slowed = run();
+    assert(slowed < free * 0.7, `slowed: ${slowed.toFixed(1)} of ${free.toFixed(1)} m`);
+  }
   T.dispose();
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
@@ -844,7 +856,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const foe3 = C.agents[13]; put(foe3, s.z + 9); foe3.yaw = Math.PI;
     n = throwOne('stun', -0.3);
     for (let f = 0; f < 50 && C.nades.length; f++) tick(false);
-    assert(foe3.bot.stun > 0.5, `stunned for ${foe3.bot.stun}`);
+    assert(foe3.slow > 1, `stunned for ${foe3.slow}`);
     n = throwOne('smoke', 0);
     for (let f = 0; f < 150; f++) tick(false);
     const back = C.agents[14], front = C.agents[15]; put(back, s.z - 20); put(front, n.pos.z + 20); front.s.pos.x = back.s.pos.x = me.s.pos.x;

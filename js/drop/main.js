@@ -399,7 +399,7 @@ function showBag(on) {
 // backpack: every thing is a card with its picture; the colour says what it is, or how good a gun is
 const tier = g => { const r = GUNS[g].rank; return g === 'launcher' || r >= 4.7 ? 5 : r >= 4.2 ? 4 : r >= 3.5 ? 3 : r >= 2 ? 2 : 1; };
 const CLASS = { pistol: 'Sidearm', smg: 'Submachine gun', shotgun: 'Shotgun', rifle: 'Rifle', dmr: 'Marksman rifle', lmg: 'Machine gun', sniper: 'Sniper rifle', launcher: 'Launcher' };
-const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['nade', 'Burner', 'fire'], ['cash', 'Cash']];
+const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['nade', 'Flash', 'flash'], ['nade', 'Burner', 'fire'], ['cash', 'Cash']];
 const stat = (name, v) => `<i>${name}<u><s style="width:${Math.round(clamp(v, 0.06, 1) * 100)}%"></s></u></i>`;
 function fillBag() {
   near = G.nearby(); kept = G.carried();
