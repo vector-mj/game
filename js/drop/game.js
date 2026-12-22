@@ -977,7 +977,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if (d.y <= h) { // down: the best guns, plates, meds and cash
           d.y = h; d.landed = true; d.mesh.userData.canopy.visible = false;
           addItem('crate', d.x, h, d.z, { plain: true, cash: 500, ammo: 120, plates: 3, meds: 2, nades: { frag: 2, smoke: 1, stun: 1 } });
-          addItem('wear', d.x, h, d.z + 2.2, { wear: 'ghillie' }); addItem('wear', d.x, h, d.z - 2.2, { wear: pick(MASKS) });
+          addItem('wear', d.x, h, d.z + 2.2, { wear: pick(SUITS) }); addItem('wear', d.x, h, d.z - 2.2, { wear: pick(MASKS) });
           addItem('att', d.x, h, d.z + 1.2, { part: 'scope' }); addItem('att', d.x, h, d.z - 1.2, { part: 'silencer' });
           addItem('gun', d.x + 1.2, h, d.z, { gun: pick(['sniper', 'heavysniper', 'lmg', 'launcher']) }); addItem('gun', d.x - 1.2, h, d.z, { gun: pick(['dmr', 'heavyar', 'oldlmg']) });
           fx.play('land', new V(d.x, h, d.z), 1, { far: 40 });
