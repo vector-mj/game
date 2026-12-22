@@ -75,12 +75,12 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       lamps.set(d);
       gloom.value = lerp(weather?.gloom ?? 0, 0.8, d); // only the sky reads it: a night sky, not dusk
-      if (!G) return;
       // the moon gets through cloud enough to see by, and the sky fills the shade and the rooms
       sun.intensity = SUN * lerp(weather?.sun ?? 1, Math.max(weather?.sun ?? 1, 0.6), d);
       hemi.intensity = HEMI * (weather?.ambient ?? 1) * lerp(1, 1.4, d);
       hemi.color.copy(SKY).lerp(NIGHT_SKY, d); hemi.groundColor.copy(GROUND).lerp(NIGHT_GROUND, d);
       if (jail) { sun.color.set(0xdfe6d8); sun.intensity = 1.1; hemi.color.set(0xc4d2c4); hemi.groundColor.set(0x4c4a40); hemi.intensity = 1.5; renderer.toneMappingExposure = 0.9; scene.fog.near = 300; scene.fog.far = 600; }
+      if (!G) return;
       for (const a of G.agents) paint(a.s.mesh, v === 'heat' && a !== G.me ? a.state === 'dead' || a.state === 'out' ? WARM : HOT : null);
       G.horde?.heat(v === 'heat');
     },
