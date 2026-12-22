@@ -1298,6 +1298,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- bots ----------
   function los(e, t) { const c = chestOf(t, _g); return clear(world, e, c) && !smoked(e, c); }
+  // a bot that has its target in view looks again often, and at once when the target changes: nothing is followed through a wall
+  function watchTarget(a, dt) {
+    const b = a.bot;
+    if (b.target && b.vis && (b.at !== b.target || (b.look -= dt) <= 0)) { b.at = b.target; b.look = 0.1; b.vis = los(eyeOf(a, _e), b.target); }
+  }
   function nearestMate(a, state, range = 60) {
     let best = null, bd = range * range;
     for (const m of agents) if (m !== a && m.team === a.team && m.state === state && m.inJail === a.inJail) { const d2 = m.s.pos.distanceToSquared(a.s.pos); if (d2 < bd) { bd = d2; best = m; } }
@@ -1411,6 +1416,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function rideBrain(a, dt, c) { // drive or fly where it was going; ride along and shoot; out to fight, or when it is hurt
     const b = a.bot, R = a.ride, p = R.pos, D = R.crew[0], heli = R.kind === 'heli', still = heli ? R.landed : Math.abs(R.speed) < 1.5;
     if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); }
+    watchTarget(a, dt);
     const t = b.target && b.vis ? b.target : null, out = () => { c.usePressed = true; b.ride = null; };
     if (R.hp <= 0) return out(); // on fire: bail out
     if (a.seat) { if (t) aimFire(a, dt, c, t); if (!D && still || R.hp < R.T.hp * 0.25 && still) out(); return; }
@@ -1462,6 +1468,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (!b.join) for (const m of agents) if (m.bot && m !== a && m.team === a.team && m.state === 'ground' && !m.bot.target && (!m.bot.ride || m.bot.ride === R) && m.s.pos.distanceTo(R.pos) < 30 && !(M.br && m.team === me.team)) Object.assign(m.bot, { ride: R, join: true });
       return;
     }
+    watchTarget(a, dt);
     const t = b.target, kind = gunOf(a), g = GUNS[kind];
     let mx = 0, mz = 0;
     c.crouch = b.crouch && a.state === 'ground';
