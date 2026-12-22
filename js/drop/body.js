@@ -60,18 +60,20 @@ export function person(seed) {
 export function builder(lod) {
   // round things get fewer sides with distance, and the smallest are left out
   const few = (n, least) => max(least, Math.round(n * [0.8, 0.55, 0.45][lod])), thick = r => Array.isArray(r) ? max(...r.map(thick)) : r;
-  const pos = [], col = [], idx = [], wt = [], ind = [], cloth = [], nor = [], c = new THREE.Color();
+  const pos = [], col = [], idx = [], wt = [], ind = [], cloth = [], nor = [], c = new THREE.Color(), gone = new Set();
   // A sheet of nu round (or across) by nv down. at(u, v) gives the point; u goes like the angle from +z toward +x, v goes down.
   // w: bones [a, b, share of b] and paint: [colour, kind of cloth], each for the whole sheet or per point
   function grid(nu, nv, at, w, paint, closed = true) {
     const base = pos.length / 3, cols = closed ? nu : nu + 1, P = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i < cols; i++) {
-      const u = i / nu, v = j / nv, p = at(u, v), [hex, kind = 0, shade = 1] = typeof paint === 'function' ? paint(p, u, v) : paint, b = typeof w === 'function' ? w(p, u, v) : w;
-      P.push(p); pos.push(p[0], p[1], p[2]); c.set(hex); col.push(c.r * shade, c.g * shade, c.b * shade); cloth.push(kind, 0);
+      const u = i / nu, v = j / nv, p = at(u, v), how = typeof paint === 'function' ? paint(p, u, v) : paint; // none: a hole in the sheet
+      const [hex, kind = 0, shade = 1] = how ?? [0], b = typeof w === 'function' ? w(p, u, v) : w;
+      P.push(p); if (!how) gone.add(base + P.length - 1); pos.push(p[0], p[1], p[2]); c.set(hex); col.push(c.r * shade, c.g * shade, c.b * shade); cloth.push(kind, 0);
       ind.push(b[0], b[1], 0, 0); wt.push(1 - b[2], b[2], 0, 0);
     }
     const N = P.map(() => [0, 0, 0]), id = (i, j) => j * cols + (closed ? i % nu : i);
     const tri = (a, b, d) => {
+      if (gone.has(base + a) || gone.has(base + b) || gone.has(base + d)) return;
       const A = P[a], B = P[b], D = P[d], x1 = B[0] - A[0], y1 = B[1] - A[1], z1 = B[2] - A[2], x2 = D[0] - A[0], y2 = D[1] - A[1], z2 = D[2] - A[2];
       const n = [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2];
       if (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-18) return;
@@ -120,7 +122,7 @@ export function builder(lod) {
 }
 
 // rows of numbers looked up by height: [y, ...values], top first; smooth between rows
-function profile(rows, y) {
+export function profile(rows, y) {
   let i = 0;
   while (i < rows.length - 2 && y < rows[i + 1][0]) i++;
   const a = rows[i], b = rows[i + 1], p = rows[max(0, i - 1)], n = rows[min(rows.length - 1, i + 2)], t = clamp((a[0] - y) / (a[0] - b[0] || 1), 0, 1);
@@ -156,7 +158,7 @@ function headShape(P) {
 }
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
-function head(M, P, look, lod) {
+export function head(M, P, look, lod) {
   const { grid, blob, sweep } = M, H = headShape(P), skin = look.skin, W = [5, 5, 0], hair = P.hairCol;
   const lip = mix(skin, P.female ? 0xa03a48 : 0x8a4440, P.female ? 0.55 : 0.34), shadow = mix(skin, hair, P.face === 'stubble' || P.face === 'beard' ? 0.45 : 0);
   const scalp = mix(skin, hair, P.hair === 'bald' ? 0.08 : P.hair === 'buzz' ? 0.62 : 0.9);
@@ -321,7 +323,7 @@ export const GRIPQ = (() => {
   const point = (down, front) => { const y = down.clone().negate().normalize(), z = front.clone().addScaledVector(y, -front.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V().crossVectors(y, z), y, z)); };
   return [point(new V(-0.25, -0.25, 0.93), new V(0, 1, 0)), point(new V(0, -0.955, -0.296), new V(0, 0.3, 1))]; // how each hand turns on the gun
 })();
-function hand(M, P, look, lod, s) { // s: 0 left, 1 right
+export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
   const { sweep, blob } = M, k = s ? -1 : 1, bone = s ? 11 : 8, W = [bone, bone, 0], at = [0.2 * k, 0.945, 0], inv = GRIPQ[s].clone().invert(), q = new V();
   const thin = P.female ? 0.87 : P.build === 'muscular' || P.build === 'heavy' ? 1.08 : 1;
   const bind = ([x, y, z]) => { q.set(x, y, z).applyQuaternion(inv); return [at[0] + q.x, at[1] + q.y, at[2] + q.z]; }; // from the wrist, in the gun's frame
@@ -356,7 +358,7 @@ function hand(M, P, look, lod, s) { // s: 0 left, 1 right
 }
 
 // ---------- boots ----------
-function boots(M, P, look, lod, s) {
+export function boots(M, P, look, lod, s) {
   const { grid, sweep, blob } = M, k = s ? -1 : 1, x = 0.1 * k, foot = s ? 17 : 14, shin = foot - 1, kind = P.boots, hi = !lod, W = [foot, foot, 0];
   const [main, accent, sole] = { combat: [0x8a7250, 0x6e5a3e, 0x4a3c2a], leather: [0x1c1a18, 0x26221e, 0x0e0d0c], jungle: [0x4c5236, 0x1d1b18, 0x17140f], mountain: [0x5a3420, 0x2e2a26, 0x191613], trail: [0x55524a, 0x3a3f44, 0x4a453c] }[kind];
   const fat = kind === 'mountain' ? 1.08 : kind === 'leather' ? 0.96 : 1, size = P.female ? 0.92 : 1;

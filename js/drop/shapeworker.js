@@ -3,11 +3,13 @@ import { buildBody } from './body.js';
 import { wearParts } from './wear.js';
 import { MODELS, gunShapes } from './guns.js';
 import './melee.js'; // adds its own to the guns
+import { build } from './undead.js';
 
 // copied, not handed over: some shapes are kept here and given out again
 const pack = g => ({ attributes: Object.entries(g.attributes).map(([n, a]) => [n, a.array, a.itemSize, a.normalized]), index: g.index?.array });
 
-onmessage = async ({ data: { guns, key, look, seed, name, face, lod, k } }) => {
+onmessage = async ({ data: { guns, dead, key, look, seed, name, face, lod, k } }) => {
+  if (dead) return postMessage({ key, ...pack(build(...dead)) });
   if (guns) {
     for (const gun in MODELS) {
       await new Promise(r => setTimeout(r)); // a soldier asked for meanwhile goes first
