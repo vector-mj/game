@@ -1802,7 +1802,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     frame++;
     const cp = cam.position, f = cam.getWorldDirection(ahead), zoom = Math.tan(cam.fov * Math.PI / 360) / 0.7; // through a scope, far is near
     for (const a of agents) {
-      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && (st !== 'jail' || me.inJail && a.seated) && st !== 'ship' && (d < Q.vis || a === me);
+      const s = a.s, st = a.state, d = s.pos.distanceTo(cp), vis = st !== 'plane' && (st !== 'jail' || me.inJail && a.seated) && st !== 'ship' && (d < Q.vis * (me.vision ? 2 : 1) || a === me);
       if (vis && !a.vis) s.placed = false;
       const falling = st === 'dead' && !s.rag?.sleep; // bodies fall and settle even when not drawn
       a.vis = s.obj.visible = vis; a.near = vis && (d < Q.anim || a === me); // you are always drawn: the first-person camera sits at your eyes

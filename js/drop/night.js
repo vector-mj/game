@@ -29,7 +29,7 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('* 0.6);
 
 const NIGHT_SKY = new THREE.Color(0x9db4e8), NIGHT_GROUND = new THREE.Color(0x56607a), NIGHT_FOG = new THREE.Color(0x1d2a44), HOT_FOG = new THREE.Color(0x1c1c1c), NV_FOG = new THREE.Color(0x30343a);
 const SUNLIGHT = new THREE.Color(0xffe4bc), MOONLIGHT = new THREE.Color(0x7f9be0), lerp = (a, b, t) => a + (b - a) * t;
-export const HOT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), WARM = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, toneMapped: false, fog: false });
+export const HOT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), WARM = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, toneMapped: false });
 function paint(mesh, hot) { // swap a body's skin, and give its own back
   if (hot) { mesh.userData.cold ??= mesh.material; mesh.material = hot; }
   else if (mesh.userData.cold) mesh.material = mesh.userData.cold;
@@ -54,7 +54,7 @@ function lampLight(world) {
   return { group, set(d) { group.visible = d > 0.05; halo.material.opacity = d; pool.material.opacity = d * 0.45; } };
 }
 
-export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
+export function makeNight({ scene, renderer, sun, hemi, canvas, world, vis }) {
   const SUN = sun.intensity, HEMI = hemi.intensity, SKY = hemi.color.clone(), GROUND = hemi.groundColor.clone(), lamps = lampLight(world);
   scene.add(lamps.group);
   const EXPOSE = renderer.toneMappingExposure, DAY_FOG = scene.fog.color.clone();
@@ -74,6 +74,7 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world }) {
       weather?.haze(scene.fog.color); // night is laid over whatever weather it is
       scene.fog.color.lerp(v === 'nv' ? NV_FOG : v === 'heat' ? HOT_FOG : NIGHT_FOG, v ? Math.max(d, 0.5) : d);
       if (!v) { scene.fog.far *= lerp(1, 0.8, d); scene.fog.near *= lerp(1, 0.6, d); }
+      else { scene.fog.near = vis * 0.4; scene.fog.far = Math.max(scene.fog.far, vis * 3); } // goggles see far, fainter the farther
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       lamps.set(d);
       METAL.envMapIntensity = lerp(1, 0.3, d); // the guns mirror less of a night sky

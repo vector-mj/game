@@ -48,7 +48,7 @@ const world = makeWorld(7, { grass: low ? 32 : 55, rich: !low }), fx = makeFx(sc
 scene.add(world.group, world.water);
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
-const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world });
+const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world, vis: Q.vis });
 
 let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 

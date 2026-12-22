@@ -1437,6 +1437,8 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   const it = found[0]; Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; me.s.pos.set(it.pos.x, it.base - 0.12, it.pos.z); me.p.grounded = true;
   for (let f = 0; f < 10; f++) G.tick(1 / 30, pc);
   assert(me.gear[it.gk] && !G.items.includes(it), 'walked over: taken');
+  const far = G.agents[5], seen = () => { far.state = 'ground'; far.s.pos.copy(me.s.pos).x += Q.vis * 1.5; cam.position.copy(me.s.pos); G.tick(1 / 30, pc); return far.s.obj.visible; };
+  me.vision = null; assert(!seen(), 'too far for bare eyes'); me.vision = it.gk; assert(seen(), 'goggles reach farther'); me.vision = null;
   assert.deepEqual([press(), press(), press()], [it.gk, null, it.gk]);
   G.t = 300; G.tick(1 / 30, pc); assert.equal(G.dark, 0, 'a long match is still light'); G.t = 750; G.tick(1 / 30, pc); assert.equal(G.dark, 1);
   G.carried().find(e => e.kind === 'goggle').drop();
