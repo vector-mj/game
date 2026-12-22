@@ -162,6 +162,18 @@ export function makeFx(scene) {
       mk.forEach((k, i) => { if (!k) return; k.t += dt; const g = k.grow ? Math.min(1, k.t / (k.grow * 4)) : 1, r = k.size * (0.3 + 0.7 * g); marks.setMatrixAt(i, m.compose(k.p, k.q, sc.set(r, r, 1))); if (g >= 1) { if (k.grow) k.grow = 0; else mk[i] = null; } });
       marks.instanceMatrix.needsUpdate = true;
     },
+    // ---------- damaged vehicles ----------
+    engineSmoke(at, stage, size = 1) { // 1 light smoke, 2 heavy and dark, 3 fire, 4 a wreck smouldering; gives the wait for the next puff
+      if (stage === 3) {
+        for (let k = 0; k < 2; k++) puff(s.set(at.x + (Math.random() - 0.5) * size, at.y, at.z + (Math.random() - 0.5) * size), { size: 0.36 * size, grow: 1.6, life: 0.55, rise: 2.4, color: k ? 0xffc23a : 0xff6a14, opacity: 0.9, glow: k ? 0xff8a10 : 0xd83c08, spread: 0.5 });
+        if (Math.random() < 0.45) puff(s.copy(at).setY(at.y + size), { size: 0.6 * size, grow: 2.4, life: 3.4, rise: 2, color: 0x1c1a18, opacity: 0.75, spread: 0.8 });
+        return 0.08;
+      }
+      if (stage === 1) puff(at, { size: 0.22 * size, grow: 2.2, life: 2, rise: 1.1, color: 0xbab7b0, opacity: 0.45, spread: 0.3 });
+      else puff(at, { size: 0.45 * size, grow: 2.6, life: 3.6, rise: 1.5, color: 0x262320, opacity: 0.82, spread: 0.6 });
+      return stage === 1 ? 0.24 : stage === 2 ? 0.14 : 0.45;
+    },
+    shards(at) { burst(at, 26, 0xcfe4ee, { speed: 4, spread: 1, size: 0.035, life: 1.1, floor: at.y - 1.8, shade: 0.15 }); this.play('clink', at, 0.8, { far: 12 }); },
     // ---------- sound ----------
     async start() {
       if (this.sound) return this.sound.ac.resume();

@@ -924,7 +924,8 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     tick(150); assert(!D.bombs.length && D.fires.length === 8, `fire on the ground: ${D.fires.length}`);
     pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state === 'fall' && !S.crew.some(Boolean), 'jumped out');
     S.hp = 50; D.explode(S.pos.clone().setY(S.pos.y - 3), { by: D.agents[10] });
-    assert(S.wait > 170 && !S.mesh.visible && S.team === -1, 'shot down');
+    assert(S.hp === 0 && S.wait === 0 && S.mesh.visible, 'shot down, on fire');
+    tick(200); assert(S.wait > 165 && S.mesh.visible && S.stage === 4 && S.team === -1, `a few seconds later it blows up, and the wreck stays: ${S.wait}`);
     D.explode(new THREE.Vector3(D.tanks[0].x + 2, D.tanks[0].y + 1, D.tanks[0].z), { dmg: 400, by: me }); tick(10);
     assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
     D.dispose();
@@ -962,7 +963,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     pc.az = pc.ax = 0; pc.up = true; tick(40); pc.up = false;
     assert(hitFoe, `ran the bot over: ${foe.state} ${foe.hp}`);
     D.explode(car.pos.clone().setY(car.pos.y + 0.5), { by: foe, dmg: 400, r: 6 });
-    assert(car.dead && me.state === 'dead', `the car blows up with you in it: ${car.dead} ${me.state}`);
+    assert(!car.dead && car.burn > 0 && me.state === 'dead', 'the car is on fire');
+    for (let f = 0; f < 200 && !car.dead; f++) tick();
+    assert(car.dead, 'the car blows up');
     for (let f = 0; f < 160 * 30 && car.dead; f += 30) tick(30);
     assert(!car.dead && car.hp === car.T.hp && car.pos.distanceTo(new THREE.Vector3(car.home.x, car.home.y, car.home.z)) < 0.5, 'a new car at home');
     // the helicopter: in, the rotor comes up to speed, climb, fly, then out with a fall; shot down, it falls and burns
@@ -1009,7 +1012,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.lock.T === car && D.lock.ok, `locked on the car: ${D.lock.T?.kind} ${D.lock.t.toFixed(2)} ads ${me.s.ads.toFixed(2)}`);
     pc.fire = pc.firePressed = true; tick(); pc.fire = pc.firePressed = false;
     assert(D.rockets.length === 1 && D.rockets[0].T === car && me.mag.launcher === 0, 'a rocket follows the car');
-    for (let f = 0; f < 90 && !car.dead; f++) tick();
+    for (let f = 0; f < 300 && !car.dead; f++) tick();
     assert(car.dead, `one rocket wrecks a car: ${car.hp}`);
     pc.aim = false; pc.reload = true; tick(); pc.reload = false; tick(110);
     assert(me.mag.launcher === 1 && me.rockets === 1, `reloaded from the rockets you carry: ${me.mag.launcher} ${me.rockets}`);
@@ -1026,6 +1029,33 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     for (let f = 0; f < 120 && D.rockets.includes(fired); f++) tick();
     assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
     D.dispose();
+  }
+  { // damaged vehicles: light smoke, heavy smoke, fire with time to get out, then the blast and a wreck
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, smoke = [], was = fx.engineSmoke, tick = (s = 1 / 30) => { for (let f = 0; f < s * 30; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+    for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); }
+    fx.engineSmoke = (at, st, k) => { smoke.push(st); return was.call(fx, at, st, k); };
+    for (const R of ['car', 'heli', 'boat'].map(k => D.rides.find(R => R.kind === k && (k === 'boat' || w.height(R.pos.x, R.pos.z) > 1)))) {
+      const u = R.mesh.userData, D0 = u.dmg.skin.geometry.attributes.position.array.slice();
+      Object.assign(me, { state: 'ground', hp: 100 }); me.s.mode = 'stand'; me.s.pos.set(R.pos.x + 3, R.pos.y, R.pos.z); D.enter(me, R); cam.position.copy(R.pos);
+      const at = (part, stage) => { D.rideHurt(R, R.hp - R.T.hp * part, null); smoke.length = 0; tick(0.5); assert(R.stage === stage && !R.dead && (stage ? smoke.length && smoke.every(x => x === stage) : !smoke.length), `${R.kind} at ${part}: stage ${R.stage}, smoke ${smoke.slice(0, 3)}`); };
+      at(0.9, 0); assert(u.dmg.glass.visible && !u.dmg.cracks.visible);
+      at(0.5, 1); assert(u.dmg.cracks.visible && u.dmg.skin.geometry.attributes.position.array.some((v, i) => v !== D0[i]), `${R.kind}: cracked and dented`);
+      at(0.2, 2); assert(!u.dmg.glass.visible && !u.dmg.cracks.visible, `${R.kind}: the glass is gone`);
+      at(0, 3);
+      pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state !== 'ride', `${R.kind}: out of the burning one`);
+      me.s.pos.set(R.pos.x + 40, R.pos.y, R.pos.z); me.state = 'ground'; D.enter(me, R); assert(me.state === 'ground', 'no getting back in');
+      tick(3); assert(!R.dead, `${R.kind}: still burning`);
+      tick(3); assert(R.dead && R.stage === 4 && R.mesh.visible && me.hp === 100, `${R.kind}: blown up, the wreck stays, you got away: ${R.dead} ${me.hp}`);
+      R.wait = 0; me.s.pos.set(R.home.x + 40, R.home.y, R.home.z); tick();
+      assert(R.stage === 0 && R.hp === R.T.hp && u.dmg.glass.visible && u.dmg.skin.geometry.attributes.position.array.every((v, i) => v === D0[i]), `${R.kind}: a whole new one`);
+    }
+    const S = D.ship; cam.position.copy(S.pos); me.s.pos.set(S.pos.x + 60, S.pos.y, S.pos.z);
+    for (const [hp, st] of [[900, 1], [400, 2], [0, 3]]) { D.shipHurt(S.hp - hp, null); cam.position.copy(S.pos); me.s.pos.set(S.pos.x + 60, S.pos.y - 2.6, S.pos.z); tick(0.2); assert(S.stage === st && S.wait === 0, `gunship at ${hp}: stage ${S.stage}`); }
+    D.board(me); assert.notEqual(me.state, 'ship', 'no boarding a burning gunship');
+    tick(7); assert(S.wait > 0 && S.stage === 4, 'the gunship blows up'); tick(65); assert(!S.mesh.visible, 'the wreck goes');
+    S.wait = 0.01; tick(0.2); assert(S.stage === 0 && S.hp === 1500 && S.mesh.visible && S.mesh.userData.dmg.glass.visible, 'a new gunship');
+    fx.engineSmoke = was; D.dispose();
+    console.log('deadzone vehicles: smoke, heavy smoke, fire, blast and wreck for car, helicopter, boat and gunship');
   }
   { // the bag: a box is looked through, what you drop stays for others, the last gun stays with you
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };

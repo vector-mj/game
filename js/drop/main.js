@@ -412,8 +412,8 @@ function hud(dt) {
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
   const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
-  const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
-  const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
+  const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
+  const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
   show($('prompt'), wet && !pr ? 'Swimming: guns come out again on land' : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
@@ -562,7 +562,7 @@ function frame(dt) {
       if (R.dead) continue;
       const mine = G.me.ride === R, k = mine ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
       const e = mine ? k : k * far(R.pos, 120) * (0.4 + 0.6 * Math.min(1, Math.abs(R.speed) / 10)); // idling is quiet
-      if (R.kind !== 'heli' && R.crew[0] && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind !== 'heli' && R.crew[0] && R.hp > 0 && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 28; }
       if (R.kind === 'heli') rotor = Math.max(rotor, (mine ? k : k * far(R.pos, 350)) * 1.3 * R.spin);
     }
     fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));
