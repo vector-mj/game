@@ -4,14 +4,14 @@ import { makeUndead, VARIANTS, HEAD, LARM, LFORE, RARM, RFORE, LTHIGH, LSHIN, RT
 import { loadHorror } from './horror.js';
 
 export const KINDS = {
-  walker: { name: 'Shambler', hp: 80, speed: 2.2, dmg: 13, size: 1, wide: 1, pay: 60, moves: ['swipe', 'grab'], voice: 'groan' },
-  runner: { name: 'Sprinter', hp: 55, speed: 5.1, dmg: 9, size: 0.96, wide: 0.85, pay: 80, moves: ['swipe', 'grab'], voice: 'shriek' },
-  crawler: { name: 'Crawler', hp: 60, speed: 3.2, dmg: 11, size: 1, wide: 1, pay: 80, moves: ['swipe'], voice: 'snarl', low: true },
-  half: { name: 'Half-body', hp: 50, speed: 1.6, dmg: 12, size: 1, wide: 1, pay: 60, moves: ['swipe'], voice: 'gurgle', low: true },
-  wielder: { name: 'Butcher', hp: 140, speed: 3.4, dmg: 22, size: 1.06, wide: 1.1, pay: 140, moves: ['overhead', 'overhead', 'swipe'], voice: 'growl' },
-  spitter: { name: 'Spitter', hp: 110, speed: 1.9, dmg: 10, size: 1.03, wide: 1.1, pay: 160, moves: ['swipe'], voice: 'gurgle' },
-  brute: { name: 'Brute', hp: 480, speed: 2.7, dmg: 30, size: 1.45, wide: 1.4, pay: 250, moves: ['overhead', 'swipe'], voice: 'growl' },
-  giant: { name: 'Colossus', hp: 2200, speed: 3.1, dmg: 45, size: 2.4, wide: 1.3, pay: 1500, moves: ['overhead', 'swipe'], voice: 'roar' },
+  walker: { name: 'Shambler', hp: 80, speed: 2.2, dmg: 13, size: 1, wide: 1, pay: 60, moves: ['swipe', 'grab'], voice: 'groan', turn: 3.5, accel: 4, lurch: 0.45 },
+  runner: { name: 'Sprinter', hp: 55, speed: 5.1, dmg: 9, size: 0.96, wide: 0.85, pay: 80, moves: ['swipe', 'grab'], voice: 'shriek', turn: 5, accel: 9, lurch: 0 },
+  crawler: { name: 'Crawler', hp: 60, speed: 3.2, dmg: 11, size: 1, wide: 1, pay: 80, moves: ['swipe'], voice: 'snarl', low: true, turn: 3.5, accel: 8, lurch: 0.35 },
+  half: { name: 'Half-body', hp: 50, speed: 1.6, dmg: 12, size: 1, wide: 1, pay: 60, moves: ['swipe'], voice: 'gurgle', low: true, turn: 2.6, accel: 4, lurch: 0.6 },
+  wielder: { name: 'Butcher', hp: 140, speed: 3.4, dmg: 22, size: 1.06, wide: 1.1, pay: 140, moves: ['overhead', 'overhead', 'swipe'], voice: 'growl', turn: 3.5, accel: 6, lurch: 0.15 },
+  spitter: { name: 'Spitter', hp: 110, speed: 1.9, dmg: 10, size: 1.03, wide: 1.1, pay: 160, moves: ['swipe'], voice: 'gurgle', turn: 2.8, accel: 4, lurch: 0.25 },
+  brute: { name: 'Brute', hp: 480, speed: 2.7, dmg: 30, size: 1.45, wide: 1.4, pay: 250, moves: ['overhead', 'swipe'], voice: 'growl', turn: 2.2, accel: 3.5, lurch: 0.3 },
+  giant: { name: 'Colossus', hp: 2200, speed: 3.1, dmg: 45, size: 2.4, wide: 1.3, pay: 1500, moves: ['overhead', 'swipe'], voice: 'roar', turn: 1.6, accel: 2.5, lurch: 0.25 },
 };
 export const LAST = 10, BREAK = 25;
 export function roundOf(n) { // who comes in round n
@@ -66,7 +66,7 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
   function add(kind, pos) {
     const K = KINDS[kind], hp = K.hp * (1 + 0.08 * Math.max(0, H.round - 1));
     const z = { kind, K, hp, max: hp, v0: Math.floor(rnd() * VARIANTS[kind]), s: { pos: pos.clone(), vel: new V(), crouch: 0 }, state: 'ground', team: -1, inJail: false, swim: false, prone: !!K.low, seed: Math.floor(rnd() * 97),
-      yaw: rnd() * 6.28, target: null, think: 0, cool: 1, wind: 0, windT: 1, style: '', phase: rnd() * 6, v: 0, reach: 0, flinch: 0, dead: 0, fall: 0, flash: 0, stun: 0, lost: 0, crawl: false, limbs: {}, last: pos.clone(), stuckT: 0, near: Infinity, since: 0, detour: 0, side: 1, voice: 1 + rnd() * 7, part: 0 };
+      yaw: rnd() * 6.28, target: null, think: 0, cool: 1, wind: 0, windT: 1, style: '', phase: rnd() * 6, v: 0, reach: 0, flinch: 0, hit: 0, trip: 0, go: 0, mx: 0, mz: 0, pace: 0.9 + rnd() * 0.2, dead: 0, fall: 0, flash: 0, stun: 0, lost: 0, crawl: false, limbs: {}, last: pos.clone(), stuckT: 0, near: Infinity, since: 0, detour: 0, side: 1, voice: 1 + rnd() * 7, part: 0 };
     list.push(z);
     U.pose(z);
     return z;
@@ -96,6 +96,7 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
     const bone = head ? HEAD : z.part, limb = bone >= LARM && !head;
     z.hp -= (by?.bot ? n * 0.6 : n) * (limb ? 0.65 : 1); z.flash = 0.1; // your squad does the lighter work
     z.flinch = Math.min(0.22, 0.06 + n / z.max * 0.5) * (z.K.size > 1.2 ? 0.35 : 1);
+    if (dir) z.hit = wrap(z.yaw - Math.atan2(-dir.x, -dir.z)); // 0 from the front
     if (head && z.K.size < 1.2) z.stun = Math.max(z.stun, 0.25);
     if (at && at.distanceTo(cam.position) < 100) { fx.hurt(at, dir ?? _w.set(0, 1, 0), z.s.pos.y, head); fx.play('hit', at, 0.5, { far: 8 }); }
     if (limb) { z.limbs[bone] = (z.limbs[bone] ?? 0) + n; if (z.limbs[bone] > z.K.hp * 0.28) sever(z, bone, dir); }
@@ -223,12 +224,13 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
     }
     const t = z.target;
     z.cool -= dt;
-    if (!t || z.stun > 0) { z.stun -= dt; z.s.vel.set(0, 0, 0); z.v = 0; z.wind = 0; return; }
+    if (!t || z.stun > 0) { z.stun -= dt; z.s.vel.set(0, 0, 0); z.v = 0; z.go = 0; z.wind = 0; return; }
     const dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z, d = Math.hypot(dx, dz), reach = 0.7 + 0.55 * K.size, level = Math.abs(t.s.pos.y - p.y) < 1.2 * K.size + 0.6, close = d < reach && level;
     const to = world.way(p, t.s.pos), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz) || 1; // by the doors and stairs
     let see = false;
     if (z.kind === 'spitter' && d < 17 && d > 3) see = clear(z.joints.head, _w.set(t.s.pos.x, t.s.pos.y + 1, t.s.pos.z).clone());
-    z.yaw += wrap((close || see ? Math.atan2(dx, dz) : Math.atan2(gx, gz)) - z.yaw) * Math.min(1, dt * 6);
+    const rate = K.turn * (z.wind > 0 && z.wind < 0.4 ? 0.3 : 1) * dt; // heavy things come round slowly, and a blow once thrown does not follow you
+    z.yaw += Math.max(-rate, Math.min(rate, wrap((close || see ? Math.atan2(dx, dz) : Math.atan2(gx, gz)) - z.yaw) * Math.min(1, dt * 6)));
     z.reach += ((d < 4.5 && level ? 1 : 0) - z.reach) * Math.min(1, dt * 4);
     if (z.wind > 0) { // drawing back, then the blow: it lands if you are still there
       const before = z.wind;
@@ -262,9 +264,13 @@ export function makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, h
       // lost or caught behind something: it turns up elsewhere, where you are not looking
       if ((z.since > 15 || d > 90) && unseen(z) && findSpot(p, t.s.pos)) { z.since = 0; z.near = Infinity; z.last.copy(p); }
     }
-    const speed = K.speed * (z.crawl ? 0.45 : 1) * (z.wind > 0 ? 0.25 : 1) * (z.flinch > 0 ? 0.3 : 1), ox = p.x, oz = p.z;
-    p.x += mx * speed * dt; p.z += mz * speed * dt;
-    if (mx || mz) world.open(p);
+    if ((z.trip -= dt) < -4 && rnd() < dt * 0.12 && z.kind !== 'runner' && !flat) z.trip = 0.45; // a stumble
+    let want = mx || mz ? K.speed * z.pace * (z.crawl ? 0.45 : 1) * (z.wind > 0 ? 0.25 : 1) * (z.flinch > 0 ? 0.3 : 1) * (z.trip > 0 ? 0.4 : 1) : 0;
+    z.go += Math.max(-K.accel * 2 * dt, Math.min(K.accel * dt, want - z.go)); // gets going, and pulls up
+    if (mx || mz) { z.mx = mx; z.mz = mz; }
+    const lurch = z.g && K.lurch ? 1 + K.lurch * Math.sin(z.g.u * Math.PI * 4) : 1, speed = z.go * lurch, ox = p.x, oz = p.z; // surges with each step
+    p.x += z.mx * speed * dt; p.z += z.mz * speed * dt;
+    if (speed > 0.05) world.open(p);
     world.push(p, Math.min(0.32, 0.3 * K.size * K.wide), flat ? 0.7 : Math.min(1.9, 1.7 * K.size)); // all as slim as a bot, or doors and stairs stop them
     const y = Math.max(world.floor(p.x, p.z, p.y + 0.6), -1.3);
     p.y = y > p.y ? y : Math.max(y, p.y - dt * 9);
