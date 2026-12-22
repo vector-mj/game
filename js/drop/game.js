@@ -3,6 +3,8 @@ import * as THREE from '../../vendor/three.js';
 import { Soldier, GUNS, LOOKS, SKINS, makeGun } from './soldier.js';
 import { piercing, recoilOf, PARTS, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
+import { GEAR, noGear, lootGear, nextGear, makeGear } from './gear.js';
+import { makeItem } from './items.js';
 import { makeShip, SEATS, SEAT_AT, GUN_AT, HULL, BOMB } from './ship.js';
 import { makeRide, reset as resetRide, point as ridePoint, drive, fly, BURNT } from './rides.js';
 
@@ -33,7 +35,9 @@ const STAGES = [[80, 80, 0.55, 2], [50, 60, 0.55, 4], [45, 55, 0.5, 6], [40, 48,
 const PREF = { pistol: 14, smg: 15, shotgun: 7, rifle: 32, lmg: 32, dmr: 55, sniper: 80 }; // the range a bot likes, by kind of gun
 const LOOT = Object.keys(GUNS).filter(k => GUNS[k].loot), LOOTS = LOOT.reduce((t, k) => t + GUNS[k].loot, 0);
 export const WARES = [['plates', 'Armor plates ×3', 800], ['med', 'Med kit', 500], ['ammo', 'Ammo', 300], ['uav', 'UAV: enemies on your map for 40 s', 3000], ['rifle', 'Kestrel Rifle', 1200], ['sniper', 'Farsight Sniper', 1500], ['shotgun', 'Mauler Pump shotgun', 700], ['carbine', 'Homestead Eight, an old clip rifle', 900], ['lmg', 'Anvil LMG', 1800], ['frag', 'Frag grenade', 400], ['fire', 'Incendiary grenade', 500], ['flash', 'Flashbang', 400], ['smoke', 'Smoke grenade', 250], ['stun', 'Stun grenade', 300], ['rejoin', 'Bring back a teammate', 4000], ['launcher', 'Launcher: locks on to vehicles', 2500], ['strike', 'Air strike: cluster bombs where you aim (B)', 3500]];
-const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
+WARES.push(...Object.entries(GEAR).map(([k, g]) => [k, g.name, g.price]));
+const gearProto = {};
+const IDLE = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, gear: false, gearNext: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, ax: 0, az: 0, up: false, down: false };
 
 export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   const M = MODES[mode], agents = [], items = [], UP = new V(0, 1, 0);
@@ -47,7 +51,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function makeAgent(i, team, look) {
     const s = new Soldier(look);
     s.obj.visible = false; scene.add(s.obj);
-    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
+    const a = { i, team, s, name: pick(CALLS) + '_' + (10 + Math.floor(rnd() * 90)), state: 'plane', hp: 100, armor: 0, plates: 0, meds: 0, cash: 0, ammo: 60, rockets: 0, strikes: 0, nades: none(), nk: 'frag', gear: noGear(), gk: 'repair', guns: ['pistol', null], slot: 0, mag: { pistol: 12 },
       p: { vx: 0, vz: 0, vy: 0, grounded: false }, c: { ...IDLE }, crouch: false, yaw: rnd() * 6.28, pitch: 0, cool: 0, kills: 0, hurtT: 9, att: {}, parts: {}, jailed: false, inJail: false, timer: 0, downHp: 0, revive: 0, vis: false, near: false,
       bot: { skill: 0.3 + rnd() * 0.55, goal: new V(), dest: new V(), goalT: 0, ride: null, join: false, wait: 0, rev: 0, slowT: 0, stuckN: 0, target: null, vis: false, lost: 0, seenAt: new V(), track: 0, think: rnd() * 0.4, react: 0, ex: 0, ey: 0, jit: 0, burst: 0, rest: 0, strafe: 1, strafeT: 0, crouch: false,
         stuckT: 0, last: new V(), detour: 0, side: 1, drop: new V(), jumpAt: Infinity, follow: false, offset: new V((rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10), cover: null, want: null, revive: false, heard: false, chase: null, chaseT: 0, bad: new Set(), nadeT: 3 + rnd() * 5, stun: 0, throwPitch: 0.3 } };
@@ -61,6 +65,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let j = 0; j < M.size; j++) agents.push(makeAgent(agents.length, k, { ...look, skin: SKINS[(agents.length * 7) % SKINS.length] }));
   }
   const me = G.me = agents[0];
+  const gear = makeGear({ me, ui, fx });
   me.name = 'You'; me.bot = null;
   for (const a of agents) a.s.mark.visible = a.team === me.team && a !== me;
 
@@ -179,7 +184,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- loot ----------
-  const IGEO = { ammo: [new THREE.BoxGeometry(0.3, 0.18, 0.2), 0x5a6440], plate: [new THREE.BoxGeometry(0.3, 0.38, 0.05).rotateX(-1.2), 0x6a7074], cash: [new THREE.BoxGeometry(0.22, 0.09, 0.11), 0x4f9a4a], att: [new THREE.BoxGeometry(0.26, 0.1, 0.12), 0x2b2f33], med: [new THREE.BoxGeometry(0.32, 0.17, 0.24), 0xe8e4da], crate: [new THREE.BoxGeometry(0.75, 0.42, 0.5), 0x3b4035] };
+  const IGEO = { gear: [new THREE.BoxGeometry(0.34, 0.03, 0.34).translate(0, -0.1, 0), 0x3a4048], ammo: [new THREE.BoxGeometry(0.3, 0.18, 0.2), 0x5a6440], plate: [new THREE.BoxGeometry(0.3, 0.38, 0.05).rotateX(-1.2), 0x6a7074], cash: [new THREE.BoxGeometry(0.22, 0.09, 0.11), 0x4f9a4a], att: [new THREE.BoxGeometry(0.26, 0.1, 0.12), 0x2b2f33], med: [new THREE.BoxGeometry(0.32, 0.17, 0.24), 0xe8e4da], crate: [new THREE.BoxGeometry(0.75, 0.42, 0.5), 0x3b4035] };
   const IMAT = {}, CROSS = new THREE.BoxGeometry(0.2, 0.02, 0.06), RED = new THREE.MeshLambertMaterial({ color: 0xc8302a }), STRIPE = [new THREE.BoxGeometry(0.77, 0.06, 0.52), new THREE.MeshLambertMaterial({ color: 0xd8b040 })];
   function addItem(kind, x, y, z, more = {}) {
     const mesh = new THREE.Group();
@@ -191,6 +196,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (kind === 'crate') { const s = new THREE.Mesh(...STRIPE); s.position.y = 0.1; mesh.add(s); }
     }
     if (kind === 'nade') mesh.add(nadeMesh(more.nk));
+    if (kind === 'gear') { const m = (gearProto[more.gk] ??= makeItem(more.gk)).clone(); m.scale.setScalar(0.4); m.position.y = -0.1; mesh.add(m); }
     const base = y + (kind === 'crate' ? 0.21 : 0.12);
     mesh.position.set(x, base, z); mesh.rotation.y = rnd() * 6.28; mesh.visible = false; scene.add(mesh);
     const it = { kind, pos: mesh.position, base, mesh, ...more };
@@ -215,7 +221,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     world.push(at, 0.3, 1);
     addItem('att', at.x, at.y, at.z, { part: pick(PART_IDS) });
   }
-  const useful = (a, it, rank) => it.kind === 'att' ? false : it.kind === 'gun' ? GUNS[it.gun].rank > rank || (!a.guns[1] && !a.guns.includes(it.gun))
+  for (const sp of world.spots) if (rnd() < 0.08) addItem('gear', sp.x + (rnd() - 0.5) * 2.5, sp.y, sp.z + (rnd() - 0.5) * 2.5, { gk: lootGear() });
+  const useful = (a, it, rank) => it.kind === 'att' || it.kind === 'gear' ? false : it.kind === 'gun' ? GUNS[it.gun].rank > rank || (!a.guns[1] && !a.guns.includes(it.gun))
     : it.kind === 'cash' ? true : it.kind === 'ammo' ? a.ammo < 200 : it.kind === 'plate' ? a.plates < MAX.plates : it.kind === 'med' ? a.meds < MAX.meds : it.kind === 'nade' ? a.nades[it.nk] < MAX.nades
     : it.cash > 0 || (it.nades && Object.keys(it.nades).some(k => it.nades[k] > 0 && a.nades[k] < MAX.nades)) || (it.ammo > 0 && a.ammo < MAX.ammo) || (it.plates > 0 && a.plates < MAX.plates) || (it.meds > 0 && a.meds < MAX.meds);
   const PART_MAX = 3;
@@ -273,9 +280,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (k === 'cash') a.cash += it.n;
     else if (k === 'nade') { if (a.nades[it.nk] >= MAX.nades) return false; a.nades[it.nk]++; if (!a.nades[a.nk]) a.nk = it.nk; }
     else if (k === 'att') { if ((a.parts[it.part] ?? 0) >= PART_MAX) return false; a.parts[it.part] = (a.parts[it.part] ?? 0) + 1; if (a === me) autoFit(a); }
+    else if (k === 'gear') { if (a.gear[it.gk] >= GEAR[it.gk].max) return false; a.gear[it.gk]++; if (!a.gear[a.gk]) a.gk = it.gk; }
     else giveGun(a, it.gun, it.mag, it.rockets, it.att);
     removeItem(it);
-    if (a === me) { fx.play(k === 'cash' ? 'cash' : 'pickup', null, 0.55); ui.toast(k === 'att' ? PARTS[it.part].name : k === 'cash' ? '+$' + it.n : k === 'gun' ? GUNS[it.gun].name : k === 'plate' ? 'Armor plate' : k === 'med' ? 'Med kit' : k === 'nade' ? NADES[it.nk].name + ' grenade' : 'Ammo'); }
+    if (a === me) { fx.play(k === 'cash' ? 'cash' : 'pickup', null, 0.55); ui.toast(k === 'att' ? PARTS[it.part].name : k === 'cash' ? '+$' + it.n : k === 'gun' ? GUNS[it.gun].name : k === 'plate' ? 'Armor plate' : k === 'med' ? 'Med kit' : k === 'nade' ? NADES[it.nk].name + ' grenade' : k === 'gear' ? GEAR[it.gk].name : 'Ammo'); }
     else if (a.near) fx.play('pickup', a.s.pos, 0.4, { far: 5 });
     return true;
   }
@@ -286,13 +294,15 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     a.guns.forEach((g, k) => { if (g && g !== 'pistol') addItem('gun', p.x + (k ? 0.7 : -0.7), p.y, p.z + 0.6, { gun: g, mag: a.mag[g], att: a.att[g] }); });
     for (const part in a.parts) for (let n = 0; n < a.parts[part]; n++) addItem('att', p.x - 0.5, p.y, p.z - 0.6, { part });
     a.parts = {};
+    for (const gk in a.gear) for (let n = 0; n < a.gear[gk]; n++) addItem('gear', p.x, p.y, p.z + 0.9, { gk });
+    a.gear = noGear();
     Object.assign(a, { cash: 0, plates: 0, meds: 0, ammo: 60, rockets: 0, nades: none() });
   }
 
   // ---------- the bag: what is in reach, and what you carry ----------
   const reach = a => a.state !== 'ground' ? [] : items.filter(it => Math.hypot(it.pos.x - a.s.pos.x, it.pos.z - a.s.pos.z) < 2.2 && Math.abs(it.base - a.s.pos.y - 0.12) < 1.5);
   const PART = { ammo: 'ammo', plates: 'plate', meds: 'med' };
-  const itemName = (kind, v) => kind === 'att' ? PARTS[v].name : kind === 'gun' ? GUNS[v].name : kind === 'cash' ? '$' + v : kind === 'nade' ? NADES[v].name + ' grenade' : kind === 'ammo' ? 'Ammo ×' + v : (kind === 'plate' ? 'Armor plate' : 'Med kit') + (v > 1 ? ' ×' + v : '');
+  const itemName = (kind, v) => kind === 'gear' ? GEAR[v].name : kind === 'att' ? PARTS[v].name : kind === 'gun' ? GUNS[v].name : kind === 'cash' ? '$' + v : kind === 'nade' ? NADES[v].name + ' grenade' : kind === 'ammo' ? 'Ammo ×' + v : (kind === 'plate' ? 'Armor plate' : 'Med kit') + (v > 1 ? ' ×' + v : '');
   function takeFrom(a, box, f, nk) { // one kind of thing out of a box
     let n;
     if (f === 'cash') { n = box.cash; a.cash += n; box.cash = 0; }
@@ -304,7 +314,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   G.nearby = () => reach(me).flatMap(it => {
     const here = f => () => items.includes(it) && reach(me).includes(it) && f();
-    const v = it.kind === 'gun' ? it.gun : it.kind === 'att' ? it.part : it.kind === 'nade' ? it.nk : it.kind === 'med' ? 1 : it.n;
+    const v = it.kind === 'gun' ? it.gun : it.kind === 'att' ? it.part : it.kind === 'nade' ? it.nk : it.kind === 'gear' ? it.gk : it.kind === 'med' ? 1 : it.n;
     if (it.kind !== 'crate') return [{ kind: it.kind, v, name: itemName(it.kind, v), take: here(() => take(me, it)) }];
     const box = (name, f, nk) => ({ box: true, kind: nk ? 'nade' : PART[f] ?? f, v: nk ?? it[f], name: 'Box: ' + name, take: here(() => takeFrom(me, it, f, nk)) });
     return [...it.cash ? [box('$' + it.cash, 'cash')] : [], ...Object.keys(PART).filter(f => it[f] > 0).map(f => box(itemName(PART[f], it[f]), f)), ...Object.keys(it.nades ?? {}).filter(k => it.nades[k] > 0).map(k => box(`${itemName('nade', k)} ×${it.nades[k]}`, 'nades', k))];
@@ -333,6 +343,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (a.meds > 0) own('Med kit ×' + a.meds, 'med', () => a.meds > 0 ? (a.meds--, { n: 1 }) : null, { n: a.meds, max: MAX.meds });
     for (const part in a.parts) if (a.parts[part] > 0) own(PARTS[part].name, 'att', () => a.parts[part] > 0 ? (a.parts[part]--, { part }) : null, { v: part, n: a.parts[part], fit: [0, 1].map(k => !!a.guns[k] && fits(part, a.guns[k]) && a.att[a.guns[k]]?.[PARTS[part].slot] !== part) });
     for (const nk in a.nades) if (a.nades[nk] > 0) own(`${NADES[nk].name} grenade ×${a.nades[nk]}`, 'nade', () => a.nades[nk] > 0 ? (a.nades[nk]--, { nk }) : null, { v: nk, n: a.nades[nk], max: MAX.nades });
+    for (const gk in a.gear) if (a.gear[gk] > 0) own(GEAR[gk].name + ' ×' + a.gear[gk], 'gear', () => a.gear[gk] > 0 ? (a.gear[gk]--, { gk }) : null, { v: gk, n: a.gear[gk], max: GEAR[gk].max });
     if (a.cash > 0) own('$' + a.cash, 'cash', () => { const n = Math.min(200, a.cash); a.cash -= n; return n ? { n } : null; }, { n: a.cash });
     return out;
   };
@@ -1288,10 +1299,12 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       s.act.t += dt / s.act.dur;
       if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, s.act.aim); }
       if (s.act.kind === 'swap' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; a.slot = s.act.slot; s.setGun(a.guns[a.slot]); if (a.near) fx.play('bolt', s.pos, 0.3, { far: 5 }); }
-      if (s.act.t >= 1) { if (s.act.kind === 'plate') { a.armor = Math.min(150, a.armor + 50); a.plates--; } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
+      if (s.act.t >= 1) { if (s.act.gear) gear.finish(a, s.act.gear); else if (s.act.kind === 'plate') { a.armor = Math.min(150, a.armor + 50); a.plates--; } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
     }
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
     if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk, aim: a === me ? c.aimD.clone() : null }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
+    if (c.gearNext || (c.gear && !a.gear[a.gk])) a.gk = nextGear(a);
+    if (c.gear && !s.act && a.gear[a.gk] > 0) gear.start(a);
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
     if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
     if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
@@ -1416,6 +1429,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     else if (id === 'uav') G.uav = 40;
     else if (id === 'strike') me.strikes = (me.strikes ?? 0) + 1;
     else if (NADES[id]) { if (me.nades[id] >= MAX.nades) return 'You carry all of these you can'; me.nades[id]++; if (!me.nades[me.nk]) me.nk = id; }
+    else if (GEAR[id]) { if (me.gear[id] >= GEAR[id].max) return 'You carry all of these you can'; me.gear[id]++; if (!me.gear[me.gk]) me.gk = id; }
     else if (id === 'rejoin') { const m = agents.find(a => a.team === me.team && a.state === 'out'); if (!m) return ''; m.jailed = true; redeploy(m); }
     else giveGun(me, id);
     me.cash -= w[2];
@@ -1470,7 +1484,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         const it = items[k];
         if (!it || Math.abs(it.pos.x - p.x) > 1.4 || Math.abs(it.pos.z - p.z) > 1.4 || Math.abs(it.base - p.y - 0.12) > 1.2) continue;
         if (it.from === a || (a === me && (!G.auto || it.kind === 'crate'))) continue; // what you dropped stays; you look through boxes yourself
-        if ((it.kind !== 'gun' && !(a.bot && it.kind === 'att')) || (a.bot && useful(a, it, rank))) take(a, it);
+        if ((it.kind !== 'gun' && !(a.bot && (it.kind === 'att' || it.kind === 'gear'))) || (a.bot && useful(a, it, rank))) take(a, it);
       }
     }
   }

@@ -48,7 +48,7 @@ canvas { display: block; }
 #gunname { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
 #ammo { display: block; font: 700 34px/1 system-ui, sans-serif; }
 #ammo small { font-size: 16px; opacity: .7; }
-#gun2, #nade { font-size: 12px; opacity: .6; }
+#gun2, #nade, #gearline { font-size: 12px; opacity: .6; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 24px/1.2 system-ui, sans-serif; pointer-events: none; }
 #lock { position: fixed; width: 46px; height: 46px; margin: -25px 0 0 -25px; border: 2px dashed #ffd84a; pointer-events: none; font: 700 10px system-ui; color: #ffd84a; text-align: center; line-height: 110px; } #lock.ok { border: 2px solid #ff4b3a; color: #ff4b3a; }
@@ -85,6 +85,7 @@ body.touch .pc, body:not(.touch) .phone, body:not(.touch) .pad { display: none !
 #stick { display: none; position: fixed; width: 110px; height: 110px; margin: -57px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(0, 0, 0, .15); pointer-events: none; }
 #knob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
 .btn { position: fixed; width: 56px; height: 56px; border: 2px solid rgba(255, 255, 255, .4); border-radius: 50%; background: rgba(0, 0, 0, .28); color: #fff; font-size: 11px; font-weight: 700; touch-action: none; padding: 0; }
+#gear { right: 236px; bottom: 62px; width: 50px; height: 50px; font-size: 9px; } #gearNext { right: 236px; bottom: 6px; width: 50px; height: 50px; font-size: 9px; }
 .btn.on { background: rgba(255, 255, 255, .35); }
 #fire { right: 26px; bottom: 92px; width: 78px; height: 78px; font-size: 13px; background: rgba(170, 40, 30, .45); }
 #aim { right: 116px; bottom: 150px; } #jump { right: 18px; bottom: 18px; } #crouch { right: 88px; bottom: 14px; } #reload { right: 160px; bottom: 56px; width: 50px; height: 50px; }
@@ -157,12 +158,12 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <div id="flash"></div><div id="feed" class="shade"></div>
   <div id="vitals" class="shade"><div id="armor"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
-  <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div></div>
+  <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
   <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
-    <button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
+    <button class="btn" id="gear" hidden>GEAR</button><button class="btn" id="gearNext" hidden>GEAR TYPE</button><button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
     <button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>

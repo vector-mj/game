@@ -755,6 +755,12 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     stand(me); const free = run(); stand(me); me.slow = 5; const slowed = run();
     assert(slowed < free * 0.7, `slowed: ${slowed.toFixed(1)} of ${free.toFixed(1)} m`);
   }
+  { // the repair kit makes worn armor whole; bought, carried and put down for good
+    clear(); stand(me); me.armor = 20; me.cash = 9999;
+    assert.equal(T.buy('repair'), 'ok'); assert(me.gear.repair === 1 && me.gk === 'repair' && T.carried().some(e => e.kind === 'gear'));
+    pc.gear = true; tick(1); pc.gear = false; assert(me.armor === 20, 'it takes a while'); tick(100);
+    assert(me.armor === 150 && me.gear.repair === 0, `repaired: ${me.armor} ${me.gear.repair}`);
+  }
   T.dispose();
 }
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on

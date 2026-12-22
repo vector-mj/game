@@ -8,6 +8,7 @@ import { itemIcon, gunIcon } from './icons.js';
 import { makeFx } from './fx.js';
 import { makeGame, MODES, NADES, MAX } from './game.js';
 import { SEATS } from './ship.js';
+import { GEAR } from './gear.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 loadLayout();
 
@@ -42,7 +43,7 @@ let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false,
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
-const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false };
+const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, gear: false, gearNext: false, seat: false, flare: false, strike: false, aim: false };
 let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
 const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
 let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0;
@@ -106,14 +107,14 @@ for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, e 
 const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropagation(); f(); });
 tap('bag', () => showBag(!looting));
 tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
-tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
+tap('gear', () => { edge.gear = true; }); tap('gearNext', () => { edge.gearNext = true; }); tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
 tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
 $('pause').onclick = () => pause();
 
-const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, nade: false, nadeNext: false, prone: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, gear: false, gearNext: false, nade: false, nadeNext: false, prone: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
   if (G?.me.state === 'ship' || G?.me.state === 'ride') crouch = false;
   if (G?.me.state !== 'ground') prone = false;
@@ -136,15 +137,15 @@ function controls(dt) {
   let toss = false;
   if (!able) aiming = false;
   else if (!aiming) { if (edge.nade) { aiming = true; if (!me.nades[me.nk]) edge.nadeNext = true; } }
-  else if (edge.aim || edge.swap || edge.slot >= 0 || edge.reload || edge.plate || edge.med) { aiming = false; noAim = noFire = true; }
+  else if (edge.aim || edge.swap || edge.slot >= 0 || edge.reload || edge.plate || edge.med || edge.gear) { aiming = false; noAim = noFire = true; }
   else if ((edge.nade || edge.fire) && !me.s.act) { aiming = false; toss = noFire = true; }
   if (!fireIn) noFire = false;
   if (!aimIn) noAim = false;
   Object.assign(pc, {
     mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, flare: on && edge.flare, strike: on && edge.strike, run: held('sprint') || stick.run || padRun, aim: on && !aiming && !noAim && (aimIn || aimTap), crouch, prone,
-    fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, nade: toss, nadeNext: edge.nadeNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
+    fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, nade: toss, nadeNext: edge.nadeNext, gear: on && edge.gear, gearNext: on && edge.gearNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
   });
-  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, seat: false, flare: false, strike: false, aim: false });
+  Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, gear: false, gearNext: false, seat: false, flare: false, strike: false, aim: false });
   return pc;
 }
 
@@ -354,9 +355,10 @@ function hud(dt) {
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name); show($('ammo'), `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), other ? GUNS[other].name + (touch ? '' : ` (${K('swap')})`) : '');
-  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
+  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${NADES[w.nk].name} grenade ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : ''));
+  show($('gearline'), w.gear[w.gk] ? `${GEAR[w.gk].name} ×${w.gear[w.gk]}` + (touch ? '' : ` (${K('gear')}, ${K('gearNext')} to change)`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
-  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); }
+  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); show($('gearline'), ''); }
   if (touch) { // only the buttons that do something here, named for what they do
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
     const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
@@ -366,11 +368,12 @@ function hud(dt) {
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
+    set('gear', hands && st === 'ground' && w.gear[w.gk] > 0, GEAR[w.gk].name.split(' ').pop().toUpperCase()); set('gearNext', hands && st === 'ground' && Object.values(w.gear).filter(Boolean).length > 1);
     set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');
     set('prone', mine && st === 'ground', prone ? 'STAND' : 'PRONE');
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
     set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1);
-    if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'swap', 'prone', 'crouch', 'jump']) $(id).hidden = true;
+    if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'gear', 'gearNext', 'swap', 'prone', 'crouch', 'jump']) $(id).hidden = true;
     if (driver || w.swim) fireHeld = false;
   }
   const M = G.M, z = G.zone;
@@ -399,7 +402,7 @@ function showBag(on) {
 // backpack: every thing is a card with its picture; the colour says what it is, or how good a gun is
 const tier = g => { const r = GUNS[g].rank; return g === 'launcher' || r >= 4.7 ? 5 : r >= 4.2 ? 4 : r >= 3.5 ? 3 : r >= 2 ? 2 : 1; };
 const CLASS = { pistol: 'Sidearm', smg: 'Submachine gun', shotgun: 'Shotgun', rifle: 'Rifle', dmr: 'Marksman rifle', lmg: 'Machine gun', sniper: 'Sniper rifle', launcher: 'Launcher' };
-const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['nade', 'Flash', 'flash'], ['nade', 'Burner', 'fire'], ['cash', 'Cash']];
+const POCKETS = [['ammo', 'Ammo'], ['plate', 'Plates'], ['med', 'Med kits'], ['nade', 'Frag', 'frag'], ['nade', 'Smoke', 'smoke'], ['nade', 'Stun', 'stun'], ['nade', 'Flash', 'flash'], ['nade', 'Burner', 'fire'], ...Object.keys(GEAR).map(k => ['gear', GEAR[k].name, k]), ['cash', 'Cash']];
 const stat = (name, v) => `<i>${name}<u><s style="width:${Math.round(clamp(v, 0.06, 1) * 100)}%"></s></u></i>`;
 function fillBag() {
   near = G.nearby(); kept = G.carried();
@@ -410,7 +413,7 @@ function fillBag() {
   show($('nearby'), loose + (boxed ? `<h4>${itemIcon('crate')}In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
   const parts = kept.map((e, i) => e.kind !== 'att' ? '' : `<div class="part">${icon(e)}<span>${e.name}${e.n > 1 ? ' ×' + e.n : ''}<br><small>${PARTS[e.v].does}</small></span>${[0, 1].map(k => `<button data-fit="${e.v}:${k}"${e.fit[k] ? '' : ' disabled'} aria-label="Fit to gun ${k + 1}">Gun ${k + 1}</button>`).join('')}<button data-drop="${i}" aria-label="Drop">✕</button></div>`).join('');
   show($('carried'), POCKETS.map(([kind, label, nk]) => {
-    const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (nk ? MAX.nades : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
+    const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (kind === 'gear' ? GEAR[nk].max : nk ? MAX.nades : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
     const inside = `${itemIcon(kind, nk)}<b>${kind === 'cash' ? '$' + n : max ? `${n}<small>/${max}</small>` : n}</b><span>${label}</span>${max ? `<em><u style="width:${Math.min(1, n / max) * 100}%"></u></em>` : ''}`;
     return e ? `<button class="card k-${kind}" data-drop="${i}">${inside}</button>` : `<div class="card k-${kind} empty">${inside}</div>`;
   }).join('') + parts);
