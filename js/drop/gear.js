@@ -1,12 +1,12 @@
 // Gear you use or put down. Bots never carry any of it: they only react to it.
 import * as THREE from '../../vendor/three.js';
-import { makeItem } from './items.js';
+import { makeObject } from './objects.js';
 
 export const GEAR = { // time: seconds your hands are busy; loot: how often it is found
   repair: { name: 'Repair kit', price: 900, max: 2, time: 3, loot: 3, col: 0x3f6d8f },
-  mine: { name: 'Claymore', price: 700, max: 2, time: 1.2, loot: 3, col: 0x56603a, size: 0.5, down: true },
-  beacon: { name: 'Respawn beacon', price: 4000, max: 1, time: 2.5, loot: 1, col: 0xc9a24a, size: 0.7, down: true, uses: 2 },
-  ammobox: { name: 'Ammo box', price: 800, max: 1, time: 1, loot: 2, col: 0x6a5a30, size: 0.55, down: true, uses: 480 },
+  mine: { name: 'Claymore', price: 700, max: 2, time: 1.2, loot: 3, col: 0x56603a, down: true },
+  beacon: { name: 'Respawn beacon', price: 4000, max: 1, time: 2.5, loot: 1, col: 0xc9a24a, down: true, uses: 2 },
+  ammobox: { name: 'Ammo box', price: 800, max: 1, time: 1, loot: 2, col: 0x6a5a30, down: true, uses: 480 },
 };
 export const noGear = () => Object.fromEntries(Object.keys(GEAR).map(k => [k, 0]));
 const KINDS = Object.keys(GEAR), LOOTS = KINDS.flatMap(k => Array(GEAR[k].loot).fill(k));
@@ -14,7 +14,7 @@ export const lootGear = () => LOOTS[Math.floor(Math.random() * LOOTS.length)];
 export const nextGear = a => { const i = KINDS.indexOf(a.kitPick); for (let j = 1; j <= KINDS.length; j++) { const k = KINDS[(i + j) % KINDS.length]; if (a.kit[k] > 0) return k; } return a.kitPick; };
 
 export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode }) {
-  const placed = G.placed = [], proto = {}, V = THREE.Vector3;
+  const placed = G.placed = [], V = THREE.Vector3;
   const ahead = o => ({ x: Math.sin(o.yaw), z: Math.cos(o.yaw) });
   const seesTo = (o, p, h) => { const from = new V(o.pos.x, o.pos.y + 0.3, o.pos.z), d = new V(p.x, p.y + h, p.z).sub(from), len = d.length(); return len < 0.5 || world.ray(from, d.divideScalar(len), len).t > len - 0.4; };
   function remove(o) { scene.remove(o.mesh); const k = placed.indexOf(o); if (k >= 0) placed.splice(k, 1); }
@@ -25,8 +25,8 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
     if (a.state !== 'ground' || a.swim || at.y < -0.5) return false;
     const mine = placed.filter(o => o.kind === k && (o.by === a || (k === 'beacon' && (M.br || M.zombie) && o.by.team === a.team))); // one beacon to a squad
     if (mine.length >= GEAR[k].max) remove(mine[0]); // the oldest one goes
-    const mesh = (proto[k] ??= makeItem(k)).clone();
-    mesh.scale.setScalar(GEAR[k].size); mesh.position.copy(at); mesh.rotation.y = a.yaw; scene.add(mesh);
+    const mesh = makeObject(k);
+    mesh.position.copy(at); mesh.rotation.y = a.yaw; scene.add(mesh);
     placed.push({ kind: k, by: a, pos: mesh.position, yaw: a.yaw, mesh, t: 0, seen: new Map(), uses: GEAR[k].uses, hit: 0 });
     fx.play('pickup', at, 0.6, { far: 6 });
     return true;
