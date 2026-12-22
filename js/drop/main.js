@@ -221,7 +221,7 @@ function view(dt) {
 
 // ---------- the grenade's way through the air: dots, and a big one where it ends ----------
 const dots = (n, size) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe14a, size: size * devicePixelRatio, sizeAttenuation: false, depthTest: false, transparent: true, fog: false })); p.frustumCulled = false; p.visible = false; p.renderOrder = 9; scene.add(p); return p; };
-const arcLine = dots(80, 3), arcEnd = dots(1, 10);
+const arcLine = dots(80, 4), arcEnd = dots(1, 10);
 function drawArc() {
   arcLine.visible = arcEnd.visible = !!(G && aiming);
   if (!arcLine.visible) return;
@@ -369,7 +369,7 @@ function hud(dt) {
   show($('zone'), z ? (w.outside ? '<b style="color:#ffb080">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
-  const tossLine = aiming ? (touch ? 'Drag to aim. THROW sends it, CANCEL keeps it' : `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels`) : '';
+  const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   show($('prompt'), tossLine ? tossLine : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
