@@ -12,6 +12,7 @@ import { makeShip, spinProps, SEATS, SEAT_AT, GUN_AT, HULL, BOMB, ENGINE } from 
 import { makeRide, reset as resetRide, point as ridePoint, place as placeRide, drive, fly, sail, stage, wear, burnOut, FUSE, BURNT } from './rides.js';
 import { MODES, allowed, lootOf } from './modes.js';
 import { mount, climb } from './ladders.js';
+import { fuelTank } from './streets.js';
 import { darkAt, GOGGLES, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
 import { makeHorde } from './zombies.js';
@@ -815,10 +816,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
 
   // ---------- the airfield: fuel tanks, the tower and the gunship ----------
-  const F = world.field, TANKMAT = [new THREE.MeshLambertMaterial({ color: 0xd6d6d0 }), new THREE.MeshLambertMaterial({ color: 0xb03a2e }), new THREE.MeshLambertMaterial({ color: 0x2a2622 })];
+  const F = world.field, TRIMMAT = new THREE.MeshLambertMaterial({ color: 0x6c7072 }), TANKMAT = [new THREE.MeshLambertMaterial({ color: 0xd6d6d0 }), new THREE.MeshLambertMaterial({ color: 0xb03a2e }), new THREE.MeshLambertMaterial({ color: 0x2a2622 })];
   G.tanks = (F?.tanks ?? []).map(t => {
     const mesh = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r, t.h, 16).translate(0, t.h / 2, 0), TANKMAT[0]), band = new THREE.Mesh(new THREE.CylinderGeometry(t.r + 0.03, t.r + 0.03, 0.8, 16).translate(0, t.h * 0.6, 0), TANKMAT[1]);
-    body.castShadow = true; mesh.add(body, band); mesh.position.set(t.x, t.y, t.z); scene.add(mesh);
+    body.castShadow = true; mesh.add(body, band, new THREE.Mesh(fuelTank(t.r, t.h), TRIMMAT)); mesh.position.set(t.x, t.y, t.z); scene.add(mesh);
     return { ...t, hp: 250, mesh };
   });
   function tankHit(end, by, n) {

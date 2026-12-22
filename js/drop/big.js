@@ -1,4 +1,5 @@
 // The landmarks away from the towns: a school, a prison and radio towers, and where each one stands.
+import * as ST from './streets.js';
 import { S } from './look.js';
 import { out, into, span, FLOOR, SILL, TOPW } from './places.js';
 import * as A from './furnish.js';
@@ -472,6 +473,7 @@ function prison(K, s, r) {
   const Y = 30, Z = 24, tall = 5, run = (u0, v0, u1, v1) => {
     box(u0, -1, v0, u1, tall, v1, CON);
     box(u0 - 0.08, tall, v0 - 0.08, u1 + 0.08, tall + 0.18, v1 + 0.08, 0x77746e, false);
+    { const [x0, z0, x1, z1] = span(s, u0, v0, u1, v1); ST.wallPiers(K, x0, z0, x1, z1, s.y, tall); }
     const flat = u1 - u0 > v1 - v0, long = flat ? u1 - u0 : v1 - v0, n = Math.round(long / (F.rich ? 0.7 : 1.4));
     for (let k = 0; k < n; k++) { // the coil of wire
       const at = (j, up) => flat ? [u0 + long * j / n, tall + up, (v0 + v1) / 2 + (up > 0.4 ? 0.15 : -0.15)] : [(u0 + u1) / 2 + (up > 0.4 ? 0.15 : -0.15), tall + up, v0 + long * j / n];
@@ -559,6 +561,7 @@ function radioTower(K, s) {
   }
   // the shed for the works, at the foot
   box(1.9, 0, 1.6, 3.1, 1.3, 3, 0x56625a, true, S.metal); box(1.85, 1.3, 1.55, 3.15, 1.38, 3.05, 0x3a3f3c, true, S.metal);
+  ST.mastTrim(K, box, (u, v) => out(s, u, v), s.y, top, s.turn);
   F.spot(0, top, 0.6, { gun: 'sniper', high: true });
   F.spot(0, SECTION * 2, 0.6, { high: true });
 }

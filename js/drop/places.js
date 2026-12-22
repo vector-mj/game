@@ -1,4 +1,5 @@
 // Buildings you can fight through, and the way in and up for those who do not know it.
+import * as ST from './streets.js';
 import { S } from './look.js';
 import * as A from './furnish.js';
 
@@ -88,7 +89,14 @@ export function building(K, r, o) {
   if (flat) for (let side = 0; side < 4; side++) { // a low wall round the roof: over it or behind it
     const len = SIDES[side][0];
     along(side, -len / 2, len / 2, top, top + 1, 0, 0.25, wall, true, surf);
-  } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); }
+  } else { const [x0, z0, x1, z1] = span(b, -hw - 0.4, -hd - 0.4, hw + 0.4, hd + 0.4); K.roof(x0, z0, x1, z1, top, 1.6, b.roofColor, wall, surf); ST.gableTrim(K, x0, z0, x1, z1, top, 1.6, y, b.roofColor); }
+  if (flat) {
+    const [x0, z0, x1, z1] = span(b, -hw, -hd, hw, hd);
+    ST.coping(K, x0, z0, x1, z1, top + 1);
+    // a front corner, away from the top of the last flight
+    if (w > 7) { const [x, z] = out(b, -Math.sign(stairSide(b, b.flights - 1)) * (hw - 1.4), -hd + 0.9); ST.roofUnits(K, x, z, top); }
+  }
+  if (b.furnish) ST.frontage((s0, s1, y0, y1, d0, d1, color, surf) => { const [u0, v0, u1, v1] = SIDES[0][1](s0, s1, -d1, -d0), [x0, z0, x1, z1] = span(b, u0, v0, u1, v1); K.soft(x0, y0, z0, x1, y1, z1, color, surf); }, y, w);
   if (rich) { const F = (s0, s1, y0, y1, d0, d1, color) => along(0, s0, s1, y0, y1, d0, d1, color, false, S.planks); F(-0.78, -0.65, y, y + TOPW, -0.07, 0, trim); F(0.65, 0.78, y, y + TOPW, -0.07, 0, trim); F(-1.05, 1.05, y + TOPW + 0.2, y + TOPW + 0.3, -0.7, 0, trim); }
 
   if (b.furnish) for (let f = 0; f < floors; f++) furnish(K, b, f, r(), holes[f]);
@@ -353,11 +361,8 @@ function fence(K, x0, z0, x1, z1, y) { // posts and two rails: you see and shoot
   const X = x1 - x0 > z1 - z0, len = X ? x1 - x0 : z1 - z0, n = Math.ceil(len / 2.4);
   for (let k = 0; k < n; k++) {
     const a = k * len / n, e = (k + 1) * len / n, box = (s0, s1, y0, y1, t) => X ? K.block(x0 + s0, y0, z0 - t, x0 + s1, y1, z0 + t, 0x8a6a48, true, S.planks) : K.block(x0 - t, y0, z0 + s0, x0 + t, y1, z0 + s1, 0x8a6a48, true, S.planks);
-    K.piece(X ? x0 + a : x0, X ? z0 : z0 + a, y, 60, () => { box(a, a + 0.14, y, y + 1.05, 0.07); box(a, e, y + 0.45, y + 0.57, 0.03); box(a, e, y + 0.83, y + 0.95, 0.03); });
+    K.piece(X ? x0 + a : x0, X ? z0 : z0 + a, y, 60, () => { box(a, a + 0.14, y, y + 1.05, 0.07); box(a, e, y + 0.45, y + 0.57, 0.03); box(a, e, y + 0.83, y + 0.95, 0.03); ST.fencePost(K, X ? x0 + a + 0.07 : x0, X ? z0 : z0 + a + 0.07, y); });
   }
-}
-function sandbags(K, x, z, y, alongX) {
-  for (let k = 0; k < 4; k++) { const h = 1.45 - k * 0.1, t = 0.42 - k * 0.04; K.block(x - (alongX ? h : t), y + k * 0.26, z - (alongX ? t : h), x + (alongX ? h : t), y + (k + 1) * 0.26, z + (alongX ? t : h), k % 2 ? SAND : 0x8a7b58, true, S.plaster, undefined, 'sand'); }
 }
 export const LOTS = {
   village(K, r, x, z, y, turn) {
@@ -367,7 +372,7 @@ export const LOTS = {
       const g = y - 0.3;
       for (const [a, b, c, e] of [[-10, -10, -2.5, -10], [2.5, -10, 10, -10], [-10, 10, 10, 10], [-10, -10, -10, 10], [10, -10, 10, 10]]) if (r() < 0.6) fence(K, x + a, z + b, x + c, z + e, g);
     } else if (k < 0.84) K.shed(r, x, z, 11 + r() * 3, 13 + r() * 3, y);
-    else for (let n = 0; n < 5; n++) { const a = x + (r() - 0.5) * 16, c = z + (r() - 0.5) * 16; K.piece(a, c, y - 0.3, 90, () => K.block(a - 0.8, y - 0.3, c - 0.55, a + 0.8, y + 0.7, c + 0.55, 0xc2a64e, true, S.planks)); }
+    else for (let n = 0; n < 5; n++) { const a = x + (r() - 0.5) * 16, c = z + (r() - 0.5) * 16; K.piece(a, c, y - 0.3, 90, () => ST.bale(K, a, c, y - 0.3)); }
   },
   factory(K, r, x, z, y, turn) {
     const k = r();
@@ -376,6 +381,8 @@ export const LOTS = {
     else if (k < 0.82) { // tanks, a pipe between them and a chimney
       for (const a of [-6, 2]) { K.block(x + a, y - 0.5, z - 3, x + a + 5, y + 5, z + 2, 0x7d868a, true, S.metal); K.block(x + a - 0.1, y + 5, z - 3.1, x + a + 5.1, y + 5.25, z + 2.1, 0x54585a, true, S.metal); }
       K.block(x - 1, y + 3.2, z - 0.8, x + 2, y + 3.6, z - 0.4, 0x9a5844, true, S.metal);
+      for (const a of [-6, 2]) ST.tankTrim(K, x + a, y - 0.3, z - 3, x + a + 5, y + 5, z + 2);
+      ST.chimneyTrim(K, x, y - 0.3, z + 6.1, 1.1, 19.3);
       K.block(x - 1.1, y - 0.5, z + 5, x + 1.1, y + 19, z + 7.2, 0x9a5844, true, S.brick); K.block(x - 1.25, y + 19, z + 4.85, x + 1.25, y + 19.4, z + 7.35, 0x4a4038, false, S.concrete);
     } else K.containers(r, x, z, y - 0.3);
   },
@@ -384,7 +391,7 @@ export const LOTS = {
     if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true, use: 'barracks' });
     else if (k < 0.58) building(K, r, { x, z, y, turn, floors: 2, w: 6, d: 7, wall: 0x6f7560, surf: S.metal, trim: 0x3a3c3e, roof: 'flat', furnish: false }); // a watch tower
     else if (k < 0.85) {
-      for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) sandbags(K, x + a, z + b, g, c);
+      for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) ST.sandbags(K, x + a, z + b, g, c);
       for (let n = 0; n < 3; n++) K.box1(x + (r() - 0.5) * 8, g, z + (r() - 0.5) * 8, 0.6, 1.1);
       K.spots.push({ x, y: g, z });
     } else K.containers(r, x, z, g);
@@ -395,9 +402,10 @@ export function harbour(K, r, site) {
   const at = (u, v) => out(site, u, v);
   box(-56, y - 0.06, 0, 56, y + 0.015, 66, 0x8d897f, false);
   box(-58, -5, -1, 58, y, 1.5, 0x6e6a62); // the quay wall
+  ST.quayside(K, box, at, y, site.turn, [-30, 30]);
   for (const u of [-30, 30]) {
     box(u - 3, -5, -34, u + 3, y, 0, 0x7d786e); // a jetty
-    for (let v = -32; v < 0; v += 8) for (const e of [-2.7, 2.45]) box(u + e, y, v, u + e + 0.25, y + 0.5, v + 0.25, 0x2f3a33, true, S.metal);
+    for (let v = -32; v < 0; v += 8) for (const e of [-2.7, 2.45]) { const [x, z] = at(u + e + 0.125, v + 0.125); ST.bollard(K, x, y, z); }
     for (const e of [-4.6, 4.6]) { const [x, z] = at(u + e, -18); K.moorings.push({ x, z, yaw: Math.PI - site.turn * Math.PI / 2 }); }
   }
   for (const u of [-10, 12]) { // cranes, their arms out over the water
@@ -405,6 +413,7 @@ export function harbour(K, r, site) {
     box(u - 2.2, y + 12, 3.8, u + 2.2, y + 13.4, 9.6, 0xc99a2e, true, S.metal);
     box(u - 0.35, y + 12.6, -18, u + 0.35, y + 13.2, 3.8, 0xc99a2e, true, S.metal);
     box(u - 0.04, y + 6, -17, u + 0.04, y + 12.6, -16.9, 0x2a2a2a, false, S.metal);
+    ST.craneTrim(K, box, at, y, u);
   }
   { const [x, z] = at(-34, 44); K.shed(r, x, z, 18, 18, y); }
   { const [x, z] = at(32, 42); building(K, r, { x, z, y: y + 0.3, turn: site.turn, floors: 3, w: 10, d: 10, wall: 0xaab4ae, surf: S.plaster, roof: 'flat', back: true, use: 'office' }); }

@@ -971,6 +971,22 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
   console.log(`deadzone landmarks: ${w.sites.map(s => s.kind).join(', ')}; ${got}/${all} trips to their loot, ${w.ladders.length} ladders`);
 }
+// Deadzone streets: nothing put beside the roads between places stands in them
+{
+  const w = makeWorld(7);
+  let tried = 0, hit = [];
+  for (const [ax, az, bx, bz] of w.roads) {
+    const long = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / long, dz = (bz - az) / long;
+    for (let d = 0; d < long; d += 1) for (const e of [-3, 0, 3]) {
+      const x = ax + dx * d - dz * e, z = az + dz * d + dx * e;
+      if (w.towns.some(t => Math.hypot(t.x - x, t.z - z) < t.r + 4) || w.bridges.some(b => Math.hypot(b.x - x, b.z - z) < 30) || w.sites.some(a => Math.hypot(a.x - x, a.z - z) < a.r + 10) || w.harbour && Math.hypot(w.harbour.x - x, w.harbour.z - z) < 100 || w.field && Math.abs(w.field.x - x) < 240 && Math.abs(w.field.z - z) < 80) continue;
+      const p = { x, y: w.height(x, z), z };
+      w.push(p, 0.6, 1.8); tried++;
+      if (Math.hypot(p.x - x, p.z - z) > 0.01) hit.push([Math.round(x), Math.round(z)]);
+    }
+  }
+  assert(tried > 500 && !hit.length, `in the road: ${hit.length} of ${tried}, ${JSON.stringify(hit.slice(0, 5))}`);
+}
 // Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
 {
   const w = makeWorld(7), R = makeRide('boat', w.moorings[0].x, 0, w.moorings[0].z, w.moorings[0].yaw);
