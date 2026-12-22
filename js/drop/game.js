@@ -1623,6 +1623,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     if (c.jump && P.grounded && !down && !swim && !a.prone) { P.vy = 5.4; P.grounded = false; }
     P.vy -= 17 * dt; p.y += P.vy * dt;
+    if (P.vy > 0) { // a ceiling stops the head
+      const up = world.ray(_ha.set(p.x, oy + 1, p.z), UP, p.y - oy + 0.85);
+      if (up.what === 'wall' && up.t > 0 && up.t < p.y - oy + 0.85) { p.y = Math.max(oy, oy + up.t - 0.85); P.vy = 0; }
+    }
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
     if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) {
       if (!P.grounded && P.vy < -9 && !swim) { hurt(a, null, (-P.vy - 9) * 6, _d.set(0, -1, 0), chestOf(a, new V()), false, 'Fall'); if (a === me || a.near) fx.play('land', a === me ? null : p, 1, { far: 10 }); } // a drop hurts from about one storey, more with height
