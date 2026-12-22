@@ -110,6 +110,7 @@ export function router() {
     way(p, goal) {
       const here = at(p), there = at(goal);
       if (!here && !there) return goal;
+      if ((here ?? there).route) return (here ?? there).route(p, goal);
       const b = here ?? there, [u, v] = into(b, p.x, p.z), hd = b.d / 2;
       if (here) {
         if (Math.abs(u) < 0.66 && v < -hd + 0.6 && (there === here ? true : Math.abs(u) < 0.3)) return go(here, 0, there === here ? -hd + 1.1 : -hd - 1.2); // in the doorway: straight through, clear of the frame

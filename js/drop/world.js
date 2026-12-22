@@ -343,7 +343,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     if (spot) moorings.push({ x: spot[0][0], z: spot[0][1], yaw: Math.atan2(spot[0][0] - spot[1][0], spot[0][1] - spot[1][1]) });
   }
   if (site) harbour(K, random(seed + 557), site);
-  for (const s of sites) buildSite(K, s);
+  for (const s of sites) buildSite(K, s, random(seed + 911 + Math.round(s.x)));
 
   // on the airfield: hangars, a control tower with the desk that calls the gunship, parked planes, fuel tanks
   if (field) {

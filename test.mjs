@@ -23,6 +23,8 @@ import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { makeRide, sail } from './js/drop/rides.js';
+import { into, out } from './js/drop/places.js';
+import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 
@@ -728,7 +730,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 }
 // Deadzone buildings: in by the door and up the stairs to the loot there; doors, glass and what breaks
 {
-  const w = makeWorld(7), up = w.spots.filter(s => !s.high && s.y > w.height(s.x, s.z) + 2.5); // tower tops are by ladder, further down
+  const w = makeWorld(7), up = w.spots.filter(s => !s.high && !w.sites.some(a => Math.hypot(a.x - s.x, a.z - s.z) < a.r) && s.y > w.height(s.x, s.z) + 2.5); // the landmarks have their own walk, further down
   let got = 0;
   for (const to of up) { // from the street, by the way it is told, opening what is shut
     const p = { x: to.x, y: 0, z: to.z };
@@ -778,6 +780,47 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   stand(); me.state = 'down'; me.s.mode = 'down'; me.timer = 30; me.downHp = 100; step(60, 1);
   assert(!me.climb && me.s.pos.y < L.y0 + 0.1, 'no climbing when down');
   console.log(`deadzone ladders: ${towers.length} radio towers, ${w.ladders.length} ladders climbed`);
+}
+// Deadzone landmarks: from every side, in and up to each loot spot by the way told; every ladder to its top; the same from one seed
+{
+  const w = makeWorld(7), low = makeWorld(7, { grass: 32, rich: false }), where = w => JSON.stringify([w.sites, w.ladders, w.spots]);
+  assert.equal(where(w), where(low));
+  const big = w.sites.filter(s => s.kind !== 'tower');
+  assert(big.length && w.sites.length > big.length, 'landmarks: ' + w.sites.map(s => s.kind));
+  let got = 0, all = 0;
+  for (const s of big) {
+    const mine = w.spots.filter(q => { const [u, v] = into(s, q.x, q.z); return !q.high && Math.abs(u) < s.w / 2 && Math.abs(v) < s.d / 2; });
+    assert(mine.length > 10 && mine.some(q => q.y > s.y + 5), s.kind + ' loot ' + mine.length);
+    for (const [u, v] of [[0, -s.d / 2 - 8], [0, s.d / 2 + 8], [-s.w / 2 - 8, 0], [s.w / 2 + 8, 0]]) for (const to of mine) {
+      const [x, z] = out(s, u, v), p = { x, y: w.height(x, z), z };
+      let last = { x, z }, detour = 0, turn = 1;
+      w.reset(); all++;
+      for (let i = 0; i < 60 * 90; i++) {
+        if (Math.hypot(to.x - p.x, to.z - p.z) < 1.3 && Math.abs(to.y - p.y) < 0.6) { got++; break; }
+        const at = w.way(p, to), d = Math.hypot(at.x - p.x, at.z - p.z);
+        if (d > 0.05) {
+          let dx = (at.x - p.x) / d, dz = (at.z - p.z) / d;
+          if (detour > 0) { detour -= 1 / 60; [dx, dz] = [dx * 0.3 - dz * turn, dz * 0.3 + dx * turn]; }
+          p.x += dx * 4 / 60; p.z += dz * 4 / 60;
+        }
+        if (i % 36 === 35) { if (Math.hypot(p.x - last.x, p.z - last.z) < 0.5) { detour = 0.8; turn = Math.floor(i / 36) % 3 ? 1 : -1; } last = { x: p.x, z: p.z }; }
+        w.open(p); w.push(p, 0.32, 1.8); p.y = w.floor(p.x, p.z, p.y);
+      }
+    }
+  }
+  assert(got >= all * 0.97, `rooms reached: ${got} of ${all}`);
+  w.reset();
+  for (const L of w.ladders) {
+    const p = { x: L.x + L.nx * 0.45, y: L.y0, z: L.z + L.nz * 0.45 };
+    p.y = w.floor(p.x, p.z, L.y0 + 0.3);
+    const on = mount(w.ladders, p, -L.nx, -L.nz, true);
+    let end = null;
+    for (let i = 0; on && !end && i < 3000; i++) end = climb(on, p, 1 / 60, 1, 0, false, false);
+    assert(end && Math.abs(end.y - L.y1) < 0.01 && Math.abs(w.floor(end.x, end.z, end.y) - end.y) < 0.02, `ladder at ${L.x}, ${L.z}: its top is stood on`);
+    const q = { x: end.x, y: end.y, z: end.z }; w.push(q, 0.32, 1.8);
+    assert(Math.hypot(q.x - end.x, q.z - end.z) < 0.01, 'and there is room there');
+  }
+  console.log(`deadzone landmarks: ${w.sites.map(s => s.kind).join(', ')}; ${got}/${all} trips to their loot, ${w.ladders.length} ladders`);
 }
 // Deadzone boats: tied up on water, they sail, stop at the shore, and you step off onto the jetty
 {
