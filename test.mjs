@@ -19,7 +19,9 @@ import * as Dice from './js/games/backgammon-bot.js';
 import * as Lessons from './js/lessons.js';
 import { Board, think, estimate } from './js/games/go-bot.js';
 import { makeWorld } from './js/drop/world.js';
-import { Soldier, twoBone, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
+import { findLedge, ledgePos } from './js/drop/moves.js';
+import { conceal } from './js/drop/wear.js';
+import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { makeRide, sail } from './js/drop/rides.js';
@@ -721,6 +723,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     go(150, speed, 0, () => { const f = me.feet[0], down = f.at.y - ground(f) < 0.002; if (down && was) slide = Math.max(slide, Math.hypot(f.at.x - was.x, f.at.z - was.z)); was = down ? f.at.clone() : null; });
     assert(slide < 0.005 && steps > 3, `${speed} m/s: slide ${slide}, steps ${steps}`);
   }
+  go(60, 0, 0); me.peek = 0; go(30, 0, 0); const upright = me.Wp[5].clone(); // a lean moves the head as far as its hit box
+  for (const k of [-1, 1]) { me.peek = k; go(30, 0, 0); const moved = me.Wp[5].clone().sub(upright), right = -moved.x * Math.cos(me.aimYaw) + moved.z * Math.sin(me.aimYaw); assert(Math.abs(right - k * PEEK.head) < 0.06, `lean ${k}: head moved ${right}`); }
+  me.peek = 0; go(30, 0, 0);
+  const ahead = () => { const d = me.Wp[5].clone().sub(me.pos); return Math.sin(me.aimYaw) * d.x + Math.cos(me.aimYaw) * d.z; }, stood = ahead();
+  me.sprint = 1; go(90, Math.sin(me.aimYaw) * 6.8, Math.cos(me.aimYaw) * 6.8); // a sprinter's head, over a stride, is where its hit box is
+  let out = 0, hand = 9, free = 0; go(60, Math.sin(me.aimYaw) * 6.8, Math.cos(me.aimYaw) * 6.8, () => { out += (ahead() - stood) / 60; hand = Math.min(hand, me.Wp[11].y - me.Wp[3].y); free = Math.max(free, me.Wp[8].y - me.Wp[3].y); });
+  assert(Math.abs(out - SPRINT_HEAD) < 0.08, `sprint head ${out}`); assert(hand > 0 && free > 0, `gun hand ${hand}, free arm ${free}`);
+  me.sprint = 0; go(30, 0, 0);
   const a = me.pos.clone().set(0, 1, 0), t = a.clone().set(0.3, 0.4, 0.2), j = a.clone();
   twoBone(a, t, THIGH, SHIN, a.clone().set(0, 0, 1), j);
   assert(Math.abs(j.distanceTo(a) - THIGH) < 1e-6 && Math.abs(j.distanceTo(t) - SHIN) < 1e-6 && j.z > 0.1);
@@ -1011,6 +1021,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
     D.dispose();
   }
+  { // you lean out, and lying down at a run is a dive that lands you flat and unhurt
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, c = { ...pc }, tick = n => { for (let f = 0; f < n; f++) D.tick(1 / 30, c); };
+    const x = w.towns[0].x, z = w.towns[0].z - 25; me.s.pos.set(x, w.floor(x, z, w.height(x, z) + 0.2), z); Object.assign(me, { state: 'ground' }); me.s.mode = 'stand'; me.p.grounded = true; tick(10);
+    c.lean = 1; tick(15); assert(me.s.peek > 0.9, 'leaning'); c.lean = 0; c.mz = 1; c.run = true; tick(30); assert(me.s.peek < 0.05 && me.sprinting, 'running upright');
+    const from = me.s.pos.z; c.prone = true; tick(2); assert(me.dive && me.prone, 'dives'); tick(40);
+    assert(!me.dive && me.p.grounded && me.hp === 100 && me.s.pos.z - from > 2.5, 'lands ' + (me.s.pos.z - from));
+    D.dispose();
+  }
   { // cars and helicopters: get in, drive, steer, shoot them, run people over, blow them up; fly, land, jump out, shot down
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), HALF = 1024;
@@ -1195,6 +1213,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     { const ft = w.towns.reduce((x, y) => Math.hypot(y.x - t0.x, y.z - t0.z) > Math.hypot(x.x - t0.x, x.z - t0.z) ? y : x); for (const a of [D.agents[5], D.agents[6]]) { a.s.pos.set(ft.x, w.floor(ft.x, ft.z, w.height(ft.x, ft.z) + 1.5), ft.z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; } } // two far off, so the match goes on
     tick(40); assert(me.hp < 85 && me.hp > 30 && me.state === 'ground', `a 12 m drop hurts: ${me.hp}`);
     me.hp = 100; me.p.vy = 5.4; me.p.grounded = false; tick(30); assert.equal(me.hp, 100, 'a jump does not');
+    me.s.pos.y += 3.4; me.p.grounded = false; me.p.vy = 0; tick(30); assert(me.hp < 97 && me.hp > 85, `out of an upstairs window stings: ${me.hp}`);
     const hold = () => { Object.assign(D.zone, { x: 0, z: 0, r: 1250, t: 0, stage: -1 }); me.hp = 100; }; // the circle stays open
     for (let f = 0; f < 170 * 30 && !D.drops.length; f += 30) { hold(); tick(30); }
     assert(D.drops.length === 1, 'a supply drop comes');
@@ -1381,8 +1400,43 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   bind(b, 'jump', 'KeyF');
   assert.deepEqual([b.jump, b.use], [['KeyF'], []]);
   assert.deepEqual(load(JSON.parse(JSON.stringify(b))), b);
+  assert.deepEqual(load({ swap: ['KeyQ'] }).leanl, [], 'a saved key is not also the new usual one');
   assert.deepEqual(load({ jump: 'x', nope: ['KeyP'], fire: [1, 'KeyP'] }), { ...usual(), fire: ['KeyP'] });
   assert.deepEqual(['KeyW', 'Digit3', 'ShiftLeft', 'ControlRight', 'Mouse0'].map(keyName), ['W', '3', 'Left Shift', 'Right Ctrl', 'Left mouse']);
+}
+{ // vault and climb: a low wall is gone over, a wide crate is got up onto, a high wall is just a wall
+  const world = boxes => ({
+    height: () => 0,
+    floor: (x, z, y) => Math.max(0, ...boxes.filter(b => x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5] && b[4] <= y + 0.45).map(b => b[4])),
+    ray: (o, d, max) => { for (let t = 0; t < max; t += 0.02) if (boxes.some(([a, b, c, e, f, g]) => o.x + d.x * t >= a && o.x + d.x * t <= e && o.y + d.y * t >= b && o.y + d.y * t <= f && o.z + d.z * t >= c && o.z + d.z * t <= g)) return { t }; return { t: max }; },
+  });
+  // boxes as the game has them: [x0, y0, z0, x1, y1, z1]
+  const solid = bs => findLedge(world(bs), { x: 0, y: 0, z: 0 }, 0);
+  const low = solid([[-2, 0, 0.8, 2, 1, 1]]), crate = solid([[-2, 0, 0.8, 2, 1.2, 4]]);
+  assert(low?.kind === 'vault' && low.to.z > 1.2 && low.to.y === 0, 'over a low wall');
+  assert(crate?.kind === 'climb' && crate.to.y === 1.2, 'up onto a crate');
+  assert.equal(solid([[-2, 0, 0.8, 2, 2.9, 1]]), null, 'not through a high wall');
+  assert.equal(solid([]), null, 'nothing there');
+  assert.equal(findLedge({ ...world([[-2, 5, 0.8, 2, 6, 1], [-9, 0, -9, 9, 5, 0.9]]), height: () => 0 }, { x: 0, y: 5, z: 0 }, 0), null, 'no vault off a roof');
+  assert.equal(solid([[-2, 0, 0.8, 2, 1, 1], [-2, 1.4, 0.8, 2, 2.9, 1]]), null, 'not through a slit');
+  assert.equal(solid([[-2, 0.83, 0.81, 2, 0.95, 0.87]])?.kind, 'vault', 'a thin fence rail');
+  assert(findLedge(world([[-2, 0, 0.8, 2, 1, 1]]), { x: 0, y: 0, z: -0.8 }, 0, 6.8), 'from further off at a run');
+  const up = bs => findLedge({ ...world(bs), height: () => -0.5 }, { x: 0, y: 6, z: 0 }, 0), floor = [-9, 0, -9, 9, 6, 0.9], sill = [-2, 6, 0.6, 2, 6.95, 0.9];
+  assert(up([floor, sill, [-2, 8.2, 0.6, 2, 9, 0.9]]), 'out of an upstairs window');
+  assert.equal(up([floor, sill]), null, 'but not over the open edge of a roof');
+  const p = ledgePos({ ...low, t: 0.5 }, {}), q = ledgePos({ ...low, t: 1 }, {});
+  assert(p.y > 0.5 && q.z === low.to.z && Math.abs(q.y) < 1e-9, 'the body passes over the top and ends on the far side');
+}
+{ // things to wear: hidden more when still and low in grass, not at all after firing; on the body and off again
+  const a = { state: 'ground', s: new Soldier(), crouch: false, prone: false }, f = grass => conceal(a, 100, grass);
+  assert.equal(f(true), 1);
+  a.s.setSuit('veil'); const veil = f(false); a.s.setSuit('ghillie');
+  assert(f(false) < veil && veil < 1, 'ghillie hides more than the veil');
+  a.prone = true; assert(f(true) < f(false), 'better lying in grass'); a.s.vel.set(3, 0, 0); assert(f(true) > 0.7, 'moving shows');
+  a.shotT = 99; assert.equal(f(true), 1, 'firing gives you away'); a.shotT = 0;
+  a.s.setMask('ghost'); assert.equal(a.s.worn.length, 2);
+  a.s.setMask('shade'); a.s.setSuit(null); assert.equal(a.s.worn.length, 2); assert.equal(a.s.mask, 'shade');
+  a.s.setMask('nothing'); assert(a.s.mask === null && a.s.worn.length === 0);
 }
 console.log('all ok');
 { // Deadzone sound: shots share a few voices; yours always sounds, a faint one is left out

@@ -23,7 +23,7 @@ const PART_ART = {
 const shots = {};
 export function itemIcon(kind, v) { // seen from a little above and to one side
   if (kind === 'att') return `<svg class="item" viewBox="0 0 32 32" aria-hidden="true">${PART_ART[v]}</svg>`;
-  const what = kind === 'nade' || kind === 'goggle' || kind === 'gear' ? v : kind;
+  const what = kind === 'nade' || kind === 'wear' || kind === 'goggle' || kind === 'gear' ? v : kind;
   if (!(what in shots)) {
     const obj = makeItem(what);
     if (!obj) return '';
