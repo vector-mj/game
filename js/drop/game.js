@@ -1365,7 +1365,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     P.vy -= 17 * dt; p.y += P.vy * dt;
     const f = Math.max(world.floor(p.x, p.z, Math.max(p.y, oy)), -1.3);
     if (P.vy <= 0 && p.y <= f + (P.grounded ? STEP : 0)) {
-      if (!P.grounded && P.vy < -13 && !swim) { hurt(a, null, (-P.vy - 13) * 9, _d.set(0, -1, 0), chestOf(a, new V()), false, 'Fall'); if (a === me || a.near) fx.play('land', a === me ? null : p, 1, { far: 10 }); } // a long drop hurts: about 6 m and up
+      if (!P.grounded && P.vy < -9 && !swim) { hurt(a, null, (-P.vy - 9) * 6, _d.set(0, -1, 0), chestOf(a, new V()), false, 'Fall'); if (a === me || a.near) fx.play('land', a === me ? null : p, 1, { far: 10 }); } // a drop hurts from about one storey, more with height
       p.y = f; P.vy = 0; P.grounded = true;
     } else P.grounded = false;
     s.vel.set((p.x - ox) / dt, 0, (p.z - oz) / dt);

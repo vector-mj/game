@@ -1082,6 +1082,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     { const ft = w.towns.reduce((x, y) => Math.hypot(y.x - t0.x, y.z - t0.z) > Math.hypot(x.x - t0.x, x.z - t0.z) ? y : x); for (const a of [D.agents[5], D.agents[6]]) { a.s.pos.set(ft.x, w.floor(ft.x, ft.z, w.height(ft.x, ft.z) + 1.5), ft.z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; } } // two far off, so the match goes on
     tick(40); assert(me.hp < 85 && me.hp > 30 && me.state === 'ground', `a 12 m drop hurts: ${me.hp}`);
     me.hp = 100; me.p.vy = 5.4; me.p.grounded = false; tick(30); assert.equal(me.hp, 100, 'a jump does not');
+    me.s.pos.y += 3.4; me.p.grounded = false; me.p.vy = 0; tick(30); assert(me.hp < 97 && me.hp > 85, `out of an upstairs window stings: ${me.hp}`);
     const hold = () => { Object.assign(D.zone, { x: 0, z: 0, r: 1250, t: 0, stage: -1 }); me.hp = 100; }; // the circle stays open
     for (let f = 0; f < 170 * 30 && !D.drops.length; f += 30) { hold(); tick(30); }
     assert(D.drops.length === 1, 'a supply drop comes');
