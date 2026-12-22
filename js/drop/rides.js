@@ -39,7 +39,7 @@ export const stage = (hp, max) => hp <= 0 ? 3 : hp < max * 0.35 ? 2 : hp < max *
 // ---------- shapes ----------
 const PHONG = (o = {}) => new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 70, specular: 0x3c3c3c, ...o });
 const LAMBERT = (o = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o });
-export const BURNT = new THREE.MeshLambertMaterial({ color: 0x23201d, side: THREE.DoubleSide });
+export const BURNT = new THREE.MeshLambertMaterial({ color: 0x453c34, side: THREE.DoubleSide });
 const see = { transparent: true, depthWrite: false };
 const SKIN = [LAMBERT(), PHONG()], GLASS = [LAMBERT({ ...see, opacity: 0.2 }), PHONG({ ...see, opacity: 0.24, shininess: 140, specular: 0xffffff })];
 const LAMP = new THREE.MeshBasicMaterial({ vertexColors: true }), SHINE = PHONG({ shininess: 150, specular: 0xaaaaaa });
@@ -284,7 +284,7 @@ function makeHeli(paint, low) { // a light helicopter, its doors slid back
     add.box(0.04, 0.04, 0.14, STEEL, x * 1.16, 1.02, -1.05);
   }
   // inside
-  add.box(1.9, 0.1, 2.6, DARK, 0, 0.5, 0.1);
+  add(plan([[-0.55, -1.25], [0.55, -1.25], [0.93, -0.7], [0.93, 0.95], [0.62, 1.55], [-0.62, 1.55], [-0.93, 0.95], [-0.93, -0.7]], 0.1), DARK, 0, 0.5, 0);
   for (const x of [0.42, -0.42]) seat(add, x, 0.9, 1.02, 0.46);
   for (const x of [0.62, -0.62]) seat(add, x * 0.8, 0.9, -0.45, 0.44, Math.sign(x) * Math.PI / 2);
   add.box(0.12, 0.75, 0.62, DARK, 0, 1.25, -0.45);
@@ -349,7 +349,7 @@ function makeBoat(paint, low) { // an open launch with a pointed bow and an outb
   for (const o of [1, -1]) {
     add.path(secs.map(([z, w]) => [o * w, TOP, z]), 0.06, wood); // the gunwale
     add.path(secs.slice(0, -2).map(([z, w]) => [o * (w + 0.04), TOP - 0.17, z]), 0.035, BLACK); // the rubbing strake
-    for (const z of [-1.5, 0.2, 1.4]) add.cyl(0.09, 0.09, 0.38, 0xe6e2d8, o * 1.13, 0.52, z); // fenders
+    for (const z of [-1.5, 0.2, 1.4]) add.cyl(0.085, 0.085, 0.36, 0xe6e2d8, o * 1.07, 0.55, z); // fenders
     for (const z of [-1.75, 0.95]) add.box(0.05, 0.05, 0.2, STEEL, o * 0.96, TOP + 0.08, z); // cleats
     add.path([[o * 0.92, TOP, 1.3], [o * 0.78, TOP + 0.28, 1.75], [o * 0.4, TOP + 0.3, 2.45], [0, TOP + 0.3, 2.85]], 0.02, STEEL); // the bow rail
     add.tube([o * 0.78, TOP + 0.28, 1.75], [o * 0.74, TOP, 1.82], 0.016, STEEL);

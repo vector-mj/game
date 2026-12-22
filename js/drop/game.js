@@ -954,7 +954,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if ((R.wait -= dt) <= 0) { if (agents.some(a => ALIVE.has(a.state) && a.s.pos.distanceTo(R.home) < 8)) R.wait = 5; else resetRide(R); }
         else if (R.wait < 90) R.mesh.visible = false;
         else {
-          if (R.kind === 'boat') { R.pos.y -= dt * 0.05; placeRide(R); } // it settles into the water
+          if (R.kind === 'boat') { R.pos.y -= dt * 0.022; placeRide(R); } // it settles into the water
           if (R.wait > 115 && (R.smoke -= dt) <= 0 && R.pos.distanceTo(cam.position) < 400) R.smoke = fx.engineSmoke(ridePoint(R, R.T.engine, _r), 4);
         }
         continue;

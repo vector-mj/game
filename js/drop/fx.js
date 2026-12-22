@@ -77,6 +77,7 @@ export function makeFx(scene) {
   // a thin wisp at the muzzle, apart from the big smoke so that shooting never uses it up
   const wisps = pool(28, puffGeo, () => new THREE.MeshBasicMaterial({ color: 0xb9b6ae, transparent: true, depthWrite: false }));
   let wNext = 0;
+  for (const b of [...puffs, ...balls]) b.renderOrder = 3; // or the sea is painted over smoke and fire seen against it
   const CASES = { short: [0xc8a24a, 0.007], long: [0xc8a24a, 0.009], big: [0xd4ac50, 0.015], hull: [0xb0291d, 0.013], clip: [0x8a8d90, 0.016] };
 
   return {
