@@ -486,6 +486,19 @@ export function makeFx(scene, { low = false } = {}) {
         marks.instanceMatrix.needsUpdate = true;
       }
     },
+    // ---------- damaged vehicles ----------
+    engineSmoke(at, stage, size = 1) { // 1 light smoke, 2 heavy and dark, 3 fire, 4 a wreck smouldering; gives the wait for the next puff
+      const drift = k => rand(size * k);
+      if (stage === 3) {
+        for (let k = 0; k < 2; k++) puff(at.x + drift(0.8), at.y, at.z + drift(0.8), 0xffffff, 0.36 * size, 1, 0.55, 0.9, { vy: 2.4, vx: rand(0.5), vz: rand(0.5), add: 0.85, fire: true });
+        if (Math.random() < 0.45) puff(at.x + drift(0.6), at.y + size, at.z + drift(0.6), 0x1c1a18, 0.6 * size, 2.4, 3.4, 0.75, { vy: 2, vx: rand(0.8), vz: rand(0.8), drag: 0.5 });
+        return 0.08;
+      }
+      const light = stage === 1;
+      puff(at.x + drift(0.3), at.y, at.z + drift(0.3), light ? 0xbab7b0 : 0x262320, (light ? 0.22 : 0.45) * size, light ? 2.2 : 2.6, light ? 2 : 3.6, light ? 0.45 : 0.82, { vy: light ? 1.1 : 1.5, vx: rand(0.5), vz: rand(0.5), drag: 0.5 });
+      return light ? 0.24 : stage === 2 ? 0.14 : 0.45;
+    },
+    shards(at) { burst(at, 26, 0xcfe4ee, { speed: 4, spread: 1, size: 0.035, life: 1.1, floor: at.y - 1.8, shade: 0.15 }); this.play('clink', at, 0.8, { far: 12 }); },
     // ---------- sound ----------
     async start() {
       if (this.sound) return this.sound.ac.resume();
