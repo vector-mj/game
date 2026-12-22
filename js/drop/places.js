@@ -1,4 +1,5 @@
 // Buildings you can fight through, and the way in and up for those who do not know it.
+import * as ST from './streets.js';
 import { S } from './look.js';
 import * as A from './furnish.js';
 
@@ -353,11 +354,8 @@ function fence(K, x0, z0, x1, z1, y) { // posts and two rails: you see and shoot
   const X = x1 - x0 > z1 - z0, len = X ? x1 - x0 : z1 - z0, n = Math.ceil(len / 2.4);
   for (let k = 0; k < n; k++) {
     const a = k * len / n, e = (k + 1) * len / n, box = (s0, s1, y0, y1, t) => X ? K.block(x0 + s0, y0, z0 - t, x0 + s1, y1, z0 + t, 0x8a6a48, true, S.planks) : K.block(x0 - t, y0, z0 + s0, x0 + t, y1, z0 + s1, 0x8a6a48, true, S.planks);
-    K.piece(X ? x0 + a : x0, X ? z0 : z0 + a, y, 60, () => { box(a, a + 0.14, y, y + 1.05, 0.07); box(a, e, y + 0.45, y + 0.57, 0.03); box(a, e, y + 0.83, y + 0.95, 0.03); });
+    K.piece(X ? x0 + a : x0, X ? z0 : z0 + a, y, 60, () => { box(a, a + 0.14, y, y + 1.05, 0.07); box(a, e, y + 0.45, y + 0.57, 0.03); box(a, e, y + 0.83, y + 0.95, 0.03); ST.fencePost(K, X ? x0 + a + 0.07 : x0, X ? z0 : z0 + a + 0.07, y); });
   }
-}
-function sandbags(K, x, z, y, alongX) {
-  for (let k = 0; k < 4; k++) { const h = 1.45 - k * 0.1, t = 0.42 - k * 0.04; K.block(x - (alongX ? h : t), y + k * 0.26, z - (alongX ? t : h), x + (alongX ? h : t), y + (k + 1) * 0.26, z + (alongX ? t : h), k % 2 ? SAND : 0x8a7b58, true, S.plaster, undefined, 'sand'); }
 }
 export const LOTS = {
   village(K, r, x, z, y, turn) {
@@ -367,7 +365,7 @@ export const LOTS = {
       const g = y - 0.3;
       for (const [a, b, c, e] of [[-10, -10, -2.5, -10], [2.5, -10, 10, -10], [-10, 10, 10, 10], [-10, -10, -10, 10], [10, -10, 10, 10]]) if (r() < 0.6) fence(K, x + a, z + b, x + c, z + e, g);
     } else if (k < 0.84) K.shed(r, x, z, 11 + r() * 3, 13 + r() * 3, y);
-    else for (let n = 0; n < 5; n++) { const a = x + (r() - 0.5) * 16, c = z + (r() - 0.5) * 16; K.piece(a, c, y - 0.3, 90, () => K.block(a - 0.8, y - 0.3, c - 0.55, a + 0.8, y + 0.7, c + 0.55, 0xc2a64e, true, S.planks)); }
+    else for (let n = 0; n < 5; n++) { const a = x + (r() - 0.5) * 16, c = z + (r() - 0.5) * 16; K.piece(a, c, y - 0.3, 90, () => ST.bale(K, a, c, y - 0.3)); }
   },
   factory(K, r, x, z, y, turn) {
     const k = r();
@@ -384,7 +382,7 @@ export const LOTS = {
     if (k < 0.4) building(K, r, { x, z, y, turn, floors: 2, w: 8.5, d: 14, wall: 0x8a8a6a, surf: S.concrete, trim: 0x54524c, roofColor: 0x4f5548, back: true, use: 'barracks' });
     else if (k < 0.58) building(K, r, { x, z, y, turn, floors: 2, w: 6, d: 7, wall: 0x6f7560, surf: S.metal, trim: 0x3a3c3e, roof: 'flat', furnish: false }); // a watch tower
     else if (k < 0.85) {
-      for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) sandbags(K, x + a, z + b, g, c);
+      for (const [a, b, c] of [[0, -5, true], [-6, 0, false], [6, 1, false], [1, 6, true]]) ST.sandbags(K, x + a, z + b, g, c);
       for (let n = 0; n < 3; n++) K.box1(x + (r() - 0.5) * 8, g, z + (r() - 0.5) * 8, 0.6, 1.1);
       K.spots.push({ x, y: g, z });
     } else K.containers(r, x, z, g);

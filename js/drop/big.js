@@ -1,4 +1,5 @@
 // The landmarks away from the towns: a school, a prison and radio towers, and where each one stands.
+import * as ST from './streets.js';
 import { S } from './look.js';
 import { out, into, span, FLOOR, SILL, TOPW } from './places.js';
 import * as A from './furnish.js';

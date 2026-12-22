@@ -1,5 +1,6 @@
 // The island, made from one seed: ground, water, trees, rocks, plants and towns.
 // Also where you can stand and what stops you or a bullet.
+import * as ST from './streets.js';
 import * as THREE from '../../vendor/three.js';
 import { S, materials, time } from './look.js';
 import { building, router, carveRivers, bridgeRoads, drawBridge, harbourSite, harbour, LOTS } from './places.js';
@@ -211,6 +212,16 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   };
   const soft = (x0, y0, z0, x1, y1, z1, color, surf = S.plain) => fine((x0 + x1) / 2, (z0 + z1) / 2, { b: [x0, y0, z0, x1, y1, z1], color, surf });
   const turn = (x, y, z, rings, color, surf = S.glaze, sides = 12) => fine(x, z, { at: [x, y, z], rings, color, surf, sides });
+  const n3 = new THREE.Matrix3(), mould = (list, geo, m, color, surf) => {
+    const P = geo.attributes.position, Nm = geo.attributes.normal; tmp.set(color); n3.getNormalMatrix(m);
+    for (let i = 0; i < P.count; i++) {
+      va.fromBufferAttribute(P, i).applyMatrix4(m); list.p.push(va.x, va.y, va.z); va.fromBufferAttribute(Nm, i).applyMatrix3(n3).normalize(); list.n.push(va.x, va.y, va.z);
+      list.c.push(tmp.r, tmp.g, tmp.b); list.s.push(surf);
+    }
+  };
+  // a placed shape, looks only: fine as a rule, or in the chunk when far
+  const shape = (geo, m, color, surf, far) => { const x = m.elements[12], z = m.elements[14]; if (far) mould(cur?.m ?? chunkOf(x, z), geo, m, color, surf); else fine(x, z, { geo, m, color, surf }); };
+  const stop = (x0, y0, z0, x1, y1, z1, mat) => { solid([x0, y0, z0, x1, y1, z1, mat, cur]); cur?.boxes.push(boxes.last); }; // solid, and drawn by what is put round it
   const piece = (x, z, y, hp, fn) => {
     const m = chunkOf(x, z), P = cur = { m, x, y: y + 0.5, z, hp, max: hp, boxes: [], p: [m.p.length], g: [m.g.length], q: [m.q.p.length], gone: false };
     fn(); cur = null; P.p.push(m.p.length); P.g.push(m.g.length); P.q.push(m.q.p.length); pieces.push(P);
@@ -306,9 +317,10 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   function crate(x0, y0, z0, x1, y1, z1) { // the battens on a crate
     for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) block(a - 0.03, y0, b - 0.03, a + 0.03, y1, b + 0.03, 0x5a4230, false, S.planks);
     ring(x0, z0, x1, z1, y1 - 0.09, y1 + 0.01, 0.025, 0x5a4230, S.planks);
+    ST.crate(K, x0, y0, z0, x1, y1, z1);
   }
   const box1 = (x, y, z, h, tall) => piece(x, z, y, 90, () => { block(x - h, y, z - h, x + h, y + tall, z + h, 0x8d6a44, true, S.planks); crate(x - h, y, z - h, x + h, y + tall, z + h); });
-  const ladders = [], moorings = [], K = { rich, soft, turn, hard, strut, ladder: L => ladders.push(L), block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
+  const ladders = [], moorings = [], K = { rich, shape, stop, soft, turn, hard, strut, ladder: L => ladders.push(L), block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
     block(x0 - 0.2, y - 0.8, z0 - 0.2, x1 + 0.2, y, z1 + 0.2, 0x7d786e);
@@ -340,6 +352,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       const F = facade(x - hx, z - hz, x + hx, z + hz, along ? 3 : 1), m = along ? z : x; // the doors at one end
       for (const u of [-0.55, -0.12, 0.12, 0.55]) F(m + u - 0.025, m + u + 0.025, y0 + 0.16, y0 + 2.45, 0, 0.05, 0xb8b6ae, S.metal);
     }
+      ST.container(K, x, y0, z, along, color);
     spots.push({ x: cx + 7, y: height(cx + 7, cz), z: cz });
   }
   const house = (r, x, z, y, turn) => {
@@ -547,7 +560,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
       const P = c.parts[i].P, from = m.p.length;
       for (; i < c.parts.length && c.parts[i].P === P; i++) {
         const q = c.parts[i];
-        if (q.b) cube(m, ...q.b, q.color, q.surf); else lathe(m, q.at, q.rings, q.color, q.surf, q.sides);
+        if (q.b) cube(m, ...q.b, q.color, q.surf); else if (q.geo) mould(m, q.geo, q.m, q.color, q.surf); else lathe(m, q.at, q.rings, q.color, q.surf, q.sides);
       }
       if (P) seen.set(P, [from, m.p.length]); // a piece is built in one go, so its parts lie together
     }
