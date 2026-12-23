@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three.js';
 import { builder, hand, person, BODYMAT } from './body.js';
 import { GUNS } from './guns.js';
+import { handKeys, handAt, magState } from './reload.js';
 
 const open = { fingers: [[0.2, 0.15, 0.15], [0.15, 0.1, 0.1], [0.2, 0.15, 0.15], [0.3, 0.2, 0.2]], thumb: 'open' };
 const pinch = { fingers: [[0.8, 0.9, 0.8], [0.6, 0.65, 0.6], [0.7, 0.8, 0.8], [0.8, 0.85, 0.85]], thumb: 'pinch' };
@@ -15,8 +16,12 @@ export function setHand(soldier, s, name, amount = 1) { (soldier.asked ??= [])[s
 
 // what the hands do on their own: [progress, pose, amount], held until the next one
 const step = (keys, t) => keys.findLast(k => k[0] <= t) ?? keys[0];
-const MAG = [[0, 'grip'], [0.06, 'open'], [0.14, 'grip'], [0.38, 'open'], [0.46, 'pinch'], [0.76, 'grip'], [0.83, 'open', 0.8], [0.93, 'grip']];
-const CLIP = [[0, 'grip'], [0.08, 'open'], [0.2, 'pinch'], [0.66, 'open', 0.7], [0.94, 'grip']];
+// the left hand in a reload, from the same path that moves it: on the gun, holding the magazine, or reaching
+function reloading(u, g, r) {
+  const how = g.how ?? (g.feed === 'top' ? 'clip' : 'mag'), [from, to, k] = handAt(handKeys(how, u.dry, u.gun), r);
+  if (from === 'guard' && k < 0.3 || to === 'guard' && k > 0.8) return [0, 'grip'];
+  return [0, magState(how, r, u.dry)?.[0] === 'hand' ? 'pinch' : 'open'];
+}
 const PLATE = [[0, 'grip'], [0.04, 'open'], [0.14, 'grip'], [0.8, 'open'], [0.95, 'grip']];
 const HEAL = [[0, 'grip'], [0.03, 'open'], [0.09, 'pinch'], [0.86, 'open'], [0.96, 'grip']];
 const BOLT = [[0, 'grip'], [0.06, 'open', 0.6], [0.2, 'pinch'], [0.74, 'open', 0.6], [0.9, 'grip']];
@@ -26,7 +31,7 @@ function wanted(u, s) {
   const g = GUNS[u.gun.kind], r = u.reload, a = u.act;
   if (a?.kind === 'throw') return !s ? step(PIN, a.t) : a.t < 0.5 ? [0, 'grip'] : a.t < 0.85 ? [0, 'open'] : [0, 'grip'];
   if (s) return g.action === 'bolt' && u.cycle !== null ? step(BOLT, u.cycle) : [0, 'grip'];
-  if (r !== null) return g.feed === 'hand' ? [0, (r * g.loads) % 1 < 0.55 ? 'pinch' : 'open', 0.7] : step(g.feed === 'top' ? CLIP : MAG, r);
+  if (r !== null) return g.feed === 'hand' ? [0, (r * g.loads) % 1 < 0.55 ? 'pinch' : 'open', 0.7] : reloading(u, g, r);
   if (a?.kind === 'plate') return step(PLATE, a.t);
   if (a?.kind === 'heal') return step(HEAL, a.t);
   if (a?.kind === 'swap') return [0, 'open', Math.sin(Math.PI * a.t)];

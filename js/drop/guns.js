@@ -124,7 +124,7 @@ export function makeGun(kind) {
   mag.position.fromArray(m.magAt); obj.add(mag); mag.visible = !GUNS[kind].feed; // rounds are seen only while they go in
   if (m.optic === 'dot') { const dot = new THREE.Mesh(RED, DOT); dot.position.set(0, s[1], s[2] + 0.012); dot.userData.dot = true; obj.add(dot); }
   if (slide) obj.add(slide);
-  return { obj, slide, mag, kind, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
+  return { obj, slide, mag, kind, sidearm: !!GUNS[kind].sidearm, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
 }
 
 // ---------- attachments: found as loot, fitted in the backpack, seen on the gun ----------
