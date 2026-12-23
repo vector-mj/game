@@ -20,6 +20,7 @@ import { LAST } from './zombies.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
 import { AIR, headUnder } from './swim.js';
 import { makeLobby } from './lobby.js';
+import { KINDS, drawMarks, clickMarks, makeMarkView, makePinger } from './marks.js';
 loadLayout();
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -86,7 +87,8 @@ function press(code) { // a key, mouse button or wheel step goes down
     else if (id === 'slot1' || id === 'slot2') edge.slot = +id[4] - 1;
     else if (id === 'crouch') toggleCrouch();
     else if (id === 'prone') toggleProne();
-    else if (id === 'map') bigMap = !bigMap;
+    else if (id === 'map') mapOpen(!bigMap);
+    else if (id === 'ping' && G.me.state !== 'dead') pinger.down();
     else if (id === 'view') switchView();
     else if (id === 'bag') showBag(!looting);
   }
@@ -122,6 +124,7 @@ const bar = makeHotbar($('hotbar'), $('bagbox'), $('bagmenu'), {
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && buying) closeBuy();
   if (e.code === 'Escape' && looting) showBag(false);
+  if (e.code === 'Escape' && bigMap && active() && !touch) { bigMap = false; pause(); }
   if (active() && bound(e.code)) e.preventDefault(); // Tab, Space and the like stay in the game
   if (!e.repeat) press(e.code);
 });
@@ -129,14 +132,14 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); fireHeld = useHeld = jumpHeld = downHeld = false; });
 canvas.addEventListener('mousedown', e => {
   if (!active() || touch) return;
-  if (!locked()) { if (looting) showBag(false); return lock(); }
+  if (!locked()) { if (looting) showBag(false); bigMap = false; return lock(); }
   e.preventDefault(); press('Mouse' + e.button);
 });
 addEventListener('mouseup', e => { if (locked() && e.button > 2) e.preventDefault(); keys.delete('Mouse' + e.button); });
 addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); if (loot.wheel(e.deltaY)) return; const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('mousemove', e => { if (locked() && active()) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
-document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !G.over && !touch) pause(); });
+addEventListener('mousemove', e => { if (!locked() || !active()) return; if (pinger.open) pinger.move(e.movementX, e.movementY); else turn(e.movementX * 0.0022, e.movementY * 0.0022); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !bigMap && !G.over && !touch) pause(); });
 
 const zone = $('stickzone'), ring = $('stick');
 zone.addEventListener('pointerdown', e => { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; zone.setPointerCapture(e.pointerId); ring.style.cssText = `${stickLook()}display:block;left:${e.clientX}px;top:${e.clientY}px`; });
@@ -149,7 +152,7 @@ zone.addEventListener('pointermove', e => {
 const letGo = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.z = 0; stick.run = false; ring.style.display = 'none'; $('knob').style.transform = ''; };
 zone.addEventListener('pointerup', letGo); zone.addEventListener('pointercancel', letGo);
 const lookStart = e => Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY }), lookMove = e => { if (e.pointerId !== look.id || !active()) return; turn((e.clientX - look.x) * 0.006, (e.clientY - look.y) * 0.006); look.x = e.clientX; look.y = e.clientY; };
-canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') lookStart(e); });
+canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { bigMap = false; lookStart(e); } });
 canvas.addEventListener('pointermove', lookMove);
 for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, e => { if (e.pointerId === look.id) look.id = null; });
 const fireBtn = $('fire'); // hold to shoot, and drag it to aim at the same time
@@ -160,7 +163,22 @@ const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropag
 tap('bag', () => showBag(!looting));
 tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('gear', () => { edge.gear = true; }); tap('gearNext', () => { edge.gearNext = true; }); tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
-tap('leanl', () => { tilt = tilt < 0 ? 0 : -1; }); tap('leanr', () => { tilt = tilt > 0 ? 0 : 1; }); tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('melee', () => { edge.melee = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
+tap('leanl', () => { tilt = tilt < 0 ? 0 : -1; }); tap('leanr', () => { tilt = tilt > 0 ? 0 : 1; }); tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('melee', () => { edge.melee = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); }
+// ---------- marks: the button, the wheel, the signs and the map ----------
+let pingTouch = null, mapAt = null;
+const pinger = makePinger($('wheel'), () => [pc.aimO.clone(), pc.aimD.clone()], (ray, kind) => { if (!G.marking.ping(G.me, ...ray, kind)) ui.toast('Nothing there to mark'); }), markView = makeMarkView($('hud'));
+function mapOpen(on) { bigMap = on; if (!touch) { if (on) document.exitPointerLock?.(); else lock(); } } // open, the mouse is free to click on it
+$('ping').addEventListener('pointerdown', e => { e.stopPropagation(); if (!active()) return; $('ping').setPointerCapture(e.pointerId); pingTouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; pinger.down(); });
+$('ping').addEventListener('pointermove', e => { if (e.pointerId !== pingTouch?.id) return; pinger.move(e.clientX - pingTouch.x, e.clientY - pingTouch.y); pingTouch.x = e.clientX; pingTouch.y = e.clientY; });
+$('ping').addEventListener('pointerup', () => { pingTouch = null; });
+$('ping').addEventListener('pointercancel', () => { pingTouch = null; pinger.cancel(); });
+$('map').addEventListener('pointerdown', e => {
+  e.stopPropagation(); e.preventDefault();
+  if (!G || paused) return;
+  const m = $('map'), k = m.width / m.clientWidth;
+  if (bigMap) clickMarks(G.marking, mapAt, e.offsetX * k, e.offsetY * k, devicePixelRatio);
+  else if (touch) mapOpen(true);
+});
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
@@ -173,7 +191,7 @@ function controls(dt) {
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt, true);
-    if (hit(0)) edge.jump = true; if (hit(1)) toggleCrouch(); if (hit(9)) toggleProne(); if (hit(6)) edge.aim = true; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
+    if (hit(0)) edge.jump = true; if (hit(1)) toggleCrouch(); if (hit(9)) toggleProne(); if (hit(6)) edge.aim = true; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) mapOpen(!bigMap); if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
@@ -373,6 +391,8 @@ function drawMap() {
     else if (G.uav > 0 && a.state !== 'dead') dot(a.s.pos.x, a.s.pos.z, 3 * f, '#ff4b3a');
   }
   for (const z of G.horde?.list ?? []) if (z.state !== 'dead') dot(z.s.pos.x, z.s.pos.z, 2.5 * z.K.size * f, '#ff4b3a');
+  mapAt = (x, z) => [X(x), Z(z)];
+  drawMarks(mg, mapAt, G.marks, me, { size: W, f, labels: bigMap });
   const mp = me.state === 'plane' && G.plane ? G.plane.pos : me.s.pos, ax = X(mp.x), az = Z(mp.z), s = Math.sin(yaw), c = Math.cos(yaw), r = 7 * f;
   mg.fillStyle = '#ffd84a'; mg.strokeStyle = '#000'; mg.lineWidth = f; mg.beginPath();
   mg.moveTo(ax + s * r, az + c * r); mg.lineTo(ax - s * r * 0.6 + c * r * 0.6, az - c * r * 0.6 - s * r * 0.6); mg.lineTo(ax - s * r * 0.6 - c * r * 0.6, az - c * r * 0.6 + s * r * 0.6); mg.closePath(); mg.fill(); mg.stroke();
@@ -384,6 +404,11 @@ const dirs = [...$('dirs').children], protectHud = makeProtectHud($('armor'));
 let hurtA = 0, dirNext = 0, markT = 0, bannerT = 0, toastT = 0, hudT = 0, mapT = 0;
 const ui = {
   broke(list) { protectHud.broke(list); },
+  mark(m) {
+    if (m.team !== G?.me.team) return;
+    fx.play('beep', null, 0.3, { rate: m.kind === 'enemy' || m.kind === 'danger' ? 0.9 : 1.35 });
+    ui.toast(`${m.by === G.me ? 'You' : m.by.name}: ${m.text === KINDS[m.kind][0] ? m.text : `${KINDS[m.kind][0]}, ${m.text}`}`);
+  },
   shake(k) { shake = Math.min(3, shake + k); },
   seat(k) { const S = G.ship; if (k === 0) { yaw = S.yaw; pitch = -0.15; } else if (k === 3) pitch = -1.25; else { yaw = S.yaw + (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
   flash(t) { flashT = Math.max(flashT, t); },
@@ -462,6 +487,7 @@ function hud(dt) {
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
     set('gear', hands && st === 'ground' && w.kit[w.kitPick] > 0, `${GEAR[w.kitPick].name.split(' ').pop().toUpperCase()}<br>×${w.kit[w.kitPick]}`); set('gearNext', hands && st === 'ground' && Object.values(w.kit).filter(Boolean).length > 1);
+    set('ping', st !== 'dead');
     set('bag', mine && st === 'ground', n ? `BAG ${n}` : 'BAG');
     set('prone', mine && st === 'ground', prone ? 'STAND' : me.sprinting ? 'DIVE' : 'PRONE');
     const onFoot = mine && st === 'ground' && !prone && !w.swim;
@@ -562,6 +588,7 @@ function start(m) {
   fx.start();
   setWeather(pickWeather());
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
+  bigMap = false; pingTouch = null; pinger.cancel();
   if (weather.kind !== 'clear') ui.toast({ cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' }[weather.kind]);
   G.auto = autoLoot; looting = false; $('bagbox').hidden = true; document.body.classList.remove('bagging'); bar.hide();
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
@@ -569,7 +596,7 @@ function start(m) {
   ui.banner(G.M.br ? 'Jump when you are over the place you want' : G.M.zombie ? `Hold the town: ${LAST} rounds, and they grow` : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
-function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
+function pause() { if (!G || G.over) return; showBag(false); pinger.cancel(); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
 function toMenu() { if (G) G.dispose(); G = null; looting = false; bar.hide(); document.body.classList.remove('bagging'); for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
@@ -614,8 +641,10 @@ function frame(dt) {
       el.hidden = false; el.textContent = a === help ? `+ ${a.name} ${Math.round(a.s.pos.distanceTo(G.me.s.pos))} m` : a.name + (a.state === 'down' ? ' (down)' : ''); el.style.left = (q.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - q.y) / 2 * innerHeight + 'px';
     }
     for (let k = n; k < tags.length; k++) tags[k].hidden = true;
+    pinger.tick(dt, !!pingTouch || !!held('ping'));
   }
   view(dt);
+  if (G) markView(camera, G.marks, G.me);
   night.update(G ?? lobby.night, weather);
   underwater();
   drawArc();

@@ -31,6 +31,7 @@ import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 import { protect, absorb, strip, insert, stow, cap, canPlate, fresh, lootLevel, HELMET, PLATE, PACK } from './js/drop/protect.js';
+import { MAX_MARKS, drawMarks, clickMarks, sector, WHEEL } from './js/drop/marks.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -1909,3 +1910,46 @@ console.log('deadzone nature ok');
   D.dispose();
 }
 console.log('deadzone hotbar ok');
+// Deadzone marks: what is under the sight, three each, only your side reacts, loot marks go with the loot, the map toggles
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), said = [], Q = { vis: 200, anim: 90, items: 60 };
+  const ui = new Proxy({}, { get: (_, k) => k === 'mark' ? m => said.push(m) : () => {} });
+  const G = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui }), M = G.marking, me = G.me, mate = G.agents.find(a => a !== me && a.team === me.team), foe = G.agents.find(a => a.team !== me.team), s = w.spawn;
+  const put = (a, x, z) => { a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground' }); a.s.mode = 'stand'; a.p.grounded = true; };
+  put(me, s.x, s.z); put(foe, s.x, s.z + 8);
+  const eye = G.eyeOf(me, new THREE.Vector3()), toward = p => p.clone().sub(eye).normalize();
+  const enemy = M.ping(me, eye, toward(new THREE.Vector3(foe.s.pos.x, foe.s.pos.y + 1.2, foe.s.pos.z)));
+  assert.equal(enemy?.kind, 'enemy', 'an enemy under the sight');
+  const was = enemy.z; foe.s.pos.z += 30; G.marking.tick(1); assert.equal(enemy.z, was, 'it does not follow them');
+  for (let i = G.items.length - 1; i >= 0; i--) G.items.splice(i, 1);
+  const it = G.addItem('gun', s.x + 3, me.s.pos.y, s.z, { gun: 'rifle' });
+  const loot = M.ping(me, eye, toward(it.pos.clone()));
+  assert(loot.kind === 'loot' && /Rifle/.test(loot.text), `a gun by name: ${loot.kind} ${loot.text}`);
+  G.items.splice(G.items.indexOf(it), 1); M.tick(0.1);
+  assert(!G.marks.includes(loot), 'gone when the thing is taken');
+  assert.equal(M.ping(me, eye, new THREE.Vector3(0, -1, 0)).kind, 'spot');
+  assert.equal(M.ping(me, eye, new THREE.Vector3(0, 1, 0)), null, 'nothing in the sky');
+  for (let k = 0; k < 8; k++) M.add(me, 'danger', M.ground(s.x + k * 10, s.z));
+  assert.equal(G.marks.filter(m => m.by === me).length, MAX_MARKS);
+  M.tick(100); assert.equal(G.marks.length, 0, 'they run out');
+  // the map: a transform that is turned and scaled
+  const toScreen = (x, z) => [200 - (z - s.z) * 2, 100 + (x - s.x) * 2];
+  clickMarks(M, toScreen, 180, 140);
+  const go = G.marks[0]; assert(go.kind === 'go' && Math.abs(go.x - s.x - 20) < 1e-6 && Math.abs(go.z - s.z - 10) < 1e-6, `placed at ${go.x - s.x} ${go.z - s.z}`);
+  clickMarks(M, toScreen, 182, 141); assert.equal(G.marks.length, 0, 'a second click removes it');
+  const drawn = [], g = new Proxy({}, { get: (_, k) => k === 'fillText' ? t => drawn.push(t) : () => {}, set: () => true });
+  M.add(me, 'go', M.ground(s.x, s.z + 60)); M.add(foe, 'danger', M.ground(s.x, s.z));
+  drawMarks(g, toScreen, G.marks, me, { size: 400, labels: true });
+  assert(drawn.length === 2 && drawn[1].startsWith('Go here 60 m'), 'only your side is drawn: ' + drawn);
+  // a teammate with nothing to do goes there; one who has a downed friend does not
+  put(mate, s.x + 2, s.z); G.marks.length = 0; G.zone = null; foe.state = 'dead';
+  const far = M.add(me, 'go', M.ground(s.x - 60, s.z - 40)), think = () => { Object.assign(mate.bot, { think: 0, target: null }); G.tick(1 / 30, pc); return Math.hypot(mate.bot.goal.x - far.x, mate.bot.goal.z - far.z); };
+  const pc = { mx: 0, mz: 0, yaw: 0, pitch: 0, slot: -1, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  assert(think() < 6, 'the bot heads for the mark');
+  put(me, s.x + 6, s.z); Object.assign(me, { state: 'down', downHp: 100, timer: 30 });
+  assert(think() > 20 && Math.hypot(mate.bot.goal.x - me.s.pos.x, mate.bot.goal.z - me.s.pos.z) < 6, 'the downed come first');
+  assert(sector(0, 0) === -1 && WHEEL[sector(0, -80)] === 'enemy' && WHEEL[sector(80, -25)] === 'loot' && WHEEL[sector(-80, -25)] === 'defend');
+  assert(said.length > 5);
+  G.dispose();
+  console.log('deadzone marks ok');
+}
