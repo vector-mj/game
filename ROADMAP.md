@@ -28,19 +28,23 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - Done: the bag (Tab or BAG): a backpack screen with what is in reach, what you carry and your two guns (pictures in `icons.js`). Take one thing at a time out of a box, drop guns and supplies for others, turn auto pickup off.
 - Done: deep water is swum in, gun away. The zone is blue and closes more slowly.
 - Done: better scenery: textured buildings and ground, fuller trees, boulders, clouds, water with foam, warm haze (`look.js`; not yet tried on a real phone).
-- Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body and poses, `guns.js` gun numbers and looks, `gunsound.js` gun sounds, `ship.js` the gunship's look, seats and hull, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
+- Files: `world.js` island and airfield, `rides.js` cars and helicopters, `soldier.js` body and poses, `guns.js` gun numbers and looks, `gunsound.js` gun sounds, `ship.js` the gunship's look, seats and hull, `gunship.js` its match logic, `flight.js` how it flies, `napalm.js` the wall of fire, `fx.js` effects and sounds, `game.js` match, bots, grenades, blasts and the gunship, `main.js` controls, camera, screen and menus.
 
 ## The Gunship, as built
 - Hold F at the desk in the control tower for 8 s. Everyone hears an alarm, and the tower shows on every map while the gunship can be taken.
-- Then your side has 60 s to get in on the apron (F by the plane). It holds four: Pilot, Left guns, Right guns, Bombs. 1 to 4 (or Q, X, or the SEAT button) moves you to a free seat.
-- The pilot flies it like a helicopter: the mouse turns it, WASD moves, Space climbs, C drops, Shift is fast. It can land anywhere to pick up teammates. Without a pilot it hangs where it is.
-- The pilot and both gunners fire a cannon with small blasts. The bomb seat drops napalm (4: a line of fire for 8 s) or cluster bombs (2: 18 small blasts over a wide circle); R changes the bomb.
+- Then your side can get in on the apron (F by the plane), with no time limit. Five seats: Pilot, Left cannon, Right cannon, Bombs, Engineer. 1 to 5 (or X, or the SEAT button) moves you; you can change places with a bot.
+- It flies like a plane (`flight.js`). Pilot: W and S move the throttle, A and D steer on the ground and bank in the air, Space pulls up, C puts the nose down (brakes on the ground). The mouse only looks; the view swings back.
+- Lift off at 122 km/h after about 170 m, stall below 101 km/h (more in a bank), full throttle about 260 km/h. Land by closing the throttle and holding Space near the ground: up to 4 m/s of sink is clean, up to 9 hurts it, more wrecks it. Water, rough ground at speed or a steep bank wreck it too.
+- Fuel is the only limit: 5 min at 60% throttle, 3 min 20 s flat out, 20 min idling. Empty, it glides.
+- With nobody in the pilot seat in the air, the autopilot holds a wide circle above the hills.
+- Bot teammates within 60 m take the gun, bomb and engineer seats when you get in on the ground.
+- Engineer: fire marks an enemy, R repairs (300 damage over 5 s, every 25 s), flares. 20 flares for the gunship (pilot or engineer).
+- The bomb seat sees where the bomb will fall. It drops napalm (4: a wall of fire 108 m long, 30 m wide and 20 m high for 13 s, `napalm.js`) or cluster bombs (2); R changes the bomb.
 - F jumps out with a parachute, or steps out when it is landed.
-- 90 s of fuel in the air, then it comes down by itself. 1500 damage; bullets do a third against its armor, blasts do it all. Shot down, everyone aboard dies. A new one waits on the apron 3 minutes later.
-- Checked: five rifle bots 60 m away take about 380 of its 1500 in 5 s.
+- 1500 damage; bullets do a third against its armor. Damaged, engines smoke and burn, it loses power and pulls to one side. At nothing a wing comes off and it spins down, burning; there is time to jump. Whoever is aboard when it hits dies. A new one waits on the apron 3 minutes later.
 
 ## Next for the Gunship
-- Open question for the owner: are 90 s of fuel and 3 minutes between gunships right?
+- Open question for the owner: are the fuel numbers and 3 minutes between gunships right?
 - Bots: a bot team now and then takes the tower and flies; bot teammates get in the gunner seats when you fly; bots hide indoors from it.
 - In War, the side holding the tower gets a gunship every 2 minutes.
 - A heat view for the gunners (people and engines glow) and a zoom.
@@ -76,8 +80,7 @@ Work still to do on Playfield, mostly for Deadzone, the 3D shooter (`drop.html`,
 - No key changes.
 - A gamepad is supported in code but untested on a real one.
 
-- The gunship flies through buildings and trees, and you can walk through it when it is parked.
-- Napalm and cluster bombs fall without a sight: the bomb seat looks straight down, so aim by eye.
+- The gunship passes through trees and walls in the air, and you can walk through it when it is parked.
 
 ## How to check a change
 - `node test.mjs` runs everything, including a 150 s Squad match with no screen.

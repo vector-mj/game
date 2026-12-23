@@ -10,7 +10,8 @@ import { HALF, STEP } from './world.js';
 import { AIR, FLOAT, breathe, headUnder, rise } from './swim.js';
 import { GEAR, noGear, lootGear, nextGear, makeGear } from './gear.js';
 import { makeObject } from './objects.js';
-import { makeShip, spinProps, SEATS, SEAT_AT, GUN_AT, HULL, BOMB, ENGINE } from './ship.js';
+import { BOMB } from './ship.js';
+import { makeGunship } from './gunship.js';
 import { makeRide, reset as resetRide, point as ridePoint, place as placeRide, drive, fly, sail, stage, wear, burnOut, FUSE, BURNT } from './rides.js';
 import { MODES, allowed, lootOf } from './modes.js';
 import { mount, climb } from './ladders.js';
@@ -891,15 +892,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (let k = 0; k < 4; k++) G.fires.push({ x: t.x + Math.cos(k * 1.6) * 5, z: t.z + Math.sin(k * 1.6) * 5, y: t.y, r: 3.5, t: 8, by, emit: 0, loud: !k });
   }
   const lean = Q.vis < 150; // the low graphics setting: plainer vehicles
-  const S = G.ship = F && !M.cls && !M.noShip ? { // no gunship where only one kind of weapon is allowed
-    mesh: makeShip(lean), stage: 0, burn: 0, by: null, pos: new V(), vel: new V(), yaw: 0, hp: 0, fuel: 0, team: -1, crew: [null, null, null, null], landed: true, wait: 0, alarm: 0, taking: null, takeT: 0, open: 0, ammo: {}, bomb: 'napalm', cool: [0, 0, 0, 0], hull: HULL.map(() => new V()), smoke: 0 } : null;
-  if (S) { scene.add(S.mesh); S.mesh.traverse(m => { if (m.isMesh) m.userData.paint = m.material; }); park(); }
-  function park() { // a new gunship waits on the apron, locked until someone takes the tower
-    S.mesh.traverse(m => { if (m.isMesh) m.material = m.userData.paint; }); wear(S.mesh, 0); S.mesh.userData.props.visible = true;
-    Object.assign(S, { stage: 0, burn: 0, by: null, smoke: 0, flares: 3, flareT: 0, hp: 1500, fuel: 90, team: -1, landed: true, wait: 0, taking: null, takeT: 0, open: 0, ammo: { napalm: 4, cluster: 2 }, bomb: 'napalm', flew: false });
-    S.pos.set(F.park.x, F.park.y + 2.6, F.park.z); S.vel.set(0, 0, 0); S.yaw = Math.PI / 2; S.crew.fill(null); S.mesh.visible = true;
-  }
-  const shipPoint = (l, o) => o.set(l[0], l[1], l[2]).applyEuler(S.mesh.rotation).add(S.pos);
+  const gunship = F && !M.cls && !M.noShip ? makeGunship({ G, world, scene, fx, cam, ui, me, agents, F, lean, ground, explode, hurt, kill, place, hitTest, sphere, tankHit, popFlares, ail, chestOf, bombMat: TANKMAT[2], alive: a => ALIVE.has(a.state) }) : null; // no gunship where only one kind of weapon is allowed
+  const S = G.ship = gunship?.ship ?? null;
+  const board = (a, from) => gunship.board(a, from), hullHit = (o, d, max) => gunship?.hullHit(o, d, max) ?? null, shipHurt = (n, by) => gunship?.damage(n, by), crewTick = (a, dt, c) => gunship.crewTick(a, dt, c);
   // light smoke, heavy dark smoke, then fire; the dents and broken glass follow (V is a ride or the gunship)
   function ail(V, max, at, dt, size) {
     const st = stage(V.hp, max);
@@ -907,118 +902,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (!st || at.distanceTo(cam.position) > 500) return;
     if ((V.smoke -= dt) <= 0) V.smoke = fx.engineSmoke(at, st, size);
     if (st === 3 && (V.crackle = (V.crackle ?? 0) - dt) <= 0) { V.crackle = 1.8; fx.play('fire', at, 0.8, { far: 18 }); }
-  }
-  function hullHit(o, d, max) {
-    if (!S || S.wait > 0) return null;
-    const ex = S.pos.x - o.x, ey = S.pos.y - o.y, ez = S.pos.z - o.z, al = ex * d.x + ey * d.y + ez * d.z;
-    if (al < -25 || al > max + 25 || ex * ex + ey * ey + ez * ez - al * al > 625) return null;
-    let best = null;
-    HULL.forEach((h, i) => { const c = S.hull[i], t = sphere(o, d, c.x, c.y, c.z, h[3]); if (t !== null && t < max && (best === null || t < best)) best = t; });
-    return best;
-  }
-  function shipHurt(n, by) {
-    if (!S || S.wait > 0 || S.hp <= 0 || (by && by.team === S.team)) return;
-    S.hp = Math.max(0, S.hp - n);
-    if (by === me) { ui.marker(false, S.hp <= 0, false); fx.play(S.hp <= 0 ? 'kill' : 'marker', null, 0.5, { rate: 1 }); }
-    if (S.crew.includes(me)) ui.shake(Math.min(1, n / 60));
-    if (S.hp <= 0) { S.burn = FUSE + 1; S.by = by; if (S.crew.includes(me)) ui.banner('On fire: get out!', 4); }
-  }
-  function wreck(by) { // it blows up, and no one aboard lives; what is left falls and burns
-    explode(S.pos.clone(), { r: 12, dmg: 120, by, kind: 'Gunship', size: 3 });
-    for (const a of S.crew) if (a) { const x = a.s.pos.x, z = a.s.pos.z; a.s.pos.set(x, ground(x, z), z); a.state = 'ground'; kill(a, by, null, 'Gunship'); }
-    if (S.crew.includes(me) || S.pos.distanceTo(cam.position) < 600) ui.banner('The gunship is down', 3);
-    S.crew.fill(null); S.wait = 180; S.team = -1;
-    wear(S.mesh, S.stage = 4); S.mesh.traverse(m => { if (m.isMesh) m.material = BURNT; }); S.mesh.userData.discs.visible = false;
-    G.fires.push({ x: S.pos.x, z: S.pos.z, y: ground(S.pos.x, S.pos.z), r: 6, t: 14, by, emit: 0, loud: true });
-  }
-  function wreckage(dt) { // the burnt hull lies where it came down for a minute
-    if (!S.mesh.visible) return;
-    if (S.wait < 120) { S.mesh.visible = false; return; }
-    const low = ground(S.pos.x, S.pos.z) + 1.9; // on its belly, the wheels gone under
-    if (S.pos.y > low) { S.vel.y -= 9.8 * dt; S.pos.addScaledVector(S.vel, dt); S.mesh.rotation.x += dt * 0.12; }
-    if (S.pos.y <= low) { S.pos.y = low; S.vel.set(0, 0, 0); S.mesh.rotation.set(-0.02, S.yaw, 0.09, 'YXZ'); }
-    S.mesh.position.copy(S.pos);
-    if ((S.smoke -= dt) <= 0 && S.pos.distanceTo(cam.position) < 500) S.smoke = fx.engineSmoke(shipPoint(ENGINE, _r), 4, 2.5);
-  }
-  function board(a) {
-    const k = S.crew.indexOf(null);
-    if (k < 0 || S.hp <= 0) return;
-    S.crew[k] = a; Object.assign(a, { state: 'ship', seat: k }); a.s.reload = a.s.act = null;
-    if (a === me) { ui.toast(SEATS[k]); ui.seat?.(k); }
-  }
-  function leaveShip(a) {
-    S.crew[a.seat] = null;
-    const side = new V(Math.cos(S.yaw), 0, -Math.sin(S.yaw)), p = a.s.pos;
-    if (S.landed) { p.copy(S.pos).addScaledVector(side, -4); place(a, p.x, p.z); a.state = 'ground'; a.s.mode = 'stand'; Object.assign(a.p, { vx: 0, vz: 0, vy: 0, grounded: true }); }
-    else { shipPoint(SEAT_AT[3], p); p.y -= 3; Object.assign(a, { state: 'fall', cut: false }); a.s.mode = 'fall'; a.s.placed = false; Object.assign(a.p, { vx: S.vel.x * 0.5, vz: S.vel.z * 0.5, vy: 0, grounded: false }); }
-    if (!S.crew.some(Boolean) && !S.landed) S.open = 0;
-  }
-  function crewTick(a, dt, c) {
-    const k = a.seat;
-    shipPoint(SEAT_AT[k], a.s.pos); a.s.pos.y -= 1.5; a.s.vel.set(0, 0, 0);
-    if (c.usePressed) return leaveShip(a);
-    const want = c.swap || c.seat ? [1, 2, 3, 0].map(j => (k + j) % 4).find(j => !S.crew[j]) ?? -1 : c.slot >= 0 ? c.slot : c.nadeNext ? 2 : c.plate ? 3 : -1;
-    if (want >= 0 && want !== k && !S.crew[want]) { S.crew[k] = null; S.crew[want] = a; a.seat = want; if (a === me) { ui.toast(SEATS[want]); ui.seat?.(want); } return; }
-    if (k === 3 && c.reload) S.bomb = S.bomb === 'napalm' ? 'cluster' : 'napalm';
-    if ((S.cool[k] -= dt) > 0 || !c.fire) return;
-    const from = shipPoint(GUN_AT[k], new V());
-    if (k === 3) {
-      if (S.ammo[S.bomb] <= 0) { if (a === me) ui.toast('No ' + (S.bomb === 'napalm' ? 'napalm' : 'cluster bombs') + ' left'); S.cool[k] = 0.5; return; }
-      S.ammo[S.bomb]--; S.cool[k] = S.bomb === 'napalm' ? 1.5 : 3;
-      const mesh = new THREE.Mesh(BOMB, TANKMAT[2]); mesh.position.copy(from); scene.add(mesh);
-      G.bombs.push({ kind: S.bomb, by: a, pos: mesh.position, vel: S.vel.clone(), mesh });
-      fx.play('toss', from, 0.8, { far: 20 });
-      return;
-    }
-    S.cool[k] = k ? 0.25 : 0.35;
-    const o = a === me ? c.aimO : from, d = a === me ? c.aimD : _d.set(Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.cos(a.yaw) * Math.cos(a.pitch));
-    const w = world.ray(o, d, 800);
-    let t = w.t, victim = null;
-    for (const b of agents) { if (b.team === a.team || !ALIVE.has(b.state) || b.state === 'ship' || b.inJail) continue; const h = hitTest(b, o, d, t); if (h) { t = h.t; victim = b; } }
-    const end = o.clone().addScaledVector(d, t);
-    if (victim) hurt(victim, a, 60, d, end, false, 'Gunship');
-    if (w.what === 'tree' && t === w.t) tankHit(end, a, 120);
-    if (t < 799) explode(end, { r: 4, dmg: 70, by: a, kind: 'Gunship', size: 0.45 });
-    fx.tracer(from, end); fx.play('sniper', from, 1, { far: 60, echo: 1, shot: true });
-  }
-  function shipTick(dt, pc) {
-    if (S.wait > 0) { if ((S.wait -= dt) <= 0) park(); else wreckage(dt); return; }
-    const down = S.hp <= 0; // on fire: no engines, no lift
-    let holder = null; // the tower: hold the desk for 8 s, and everyone hears the alarm
-    if (!down && S.landed && !S.crew.some(Boolean)) for (const a of agents) if (a.using && a.state === 'ground' && a.team !== S.team && Math.hypot(a.s.pos.x - F.desk.x, a.s.pos.z - F.desk.z) < 1.8 && Math.abs(a.s.pos.y - F.desk.y) < 1.2) { holder = a; break; }
-    if (holder) {
-      if (S.taking !== holder) { S.taking = holder; S.takeT = 0; }
-      S.alarm = 1;
-      if ((S.takeT += dt) >= 8) {
-        Object.assign(S, { team: holder.team, taking: null, takeT: 0, open: 60 });
-        ui.banner(holder.team === me.team ? 'The gunship is yours: get in on the airfield' : 'Enemies took the tower: the gunship will fly', 4);
-      }
-    } else { S.taking = null; S.takeT = 0; }
-    S.alarm = Math.max(0, S.alarm - dt);
-    fx.loop('alarm', S.alarm > 0 ? 0.25 : 0);
-    if (S.team >= 0 && S.landed && !S.flew && !S.crew.some(Boolean) && (S.open -= dt) <= 0) S.team = -1; // no one came: it locks again
-    const P = S.crew[0], c = P ? (P === me ? pc : P.c) : null, fuel = S.fuel > 0 && !down;
-    let tx = 0, tz = 0, ty = fuel ? 0 : down ? -9 : -6;
-    if (down && !S.landed) S.yaw += dt * 0.35;
-    if (c && fuel) {
-      S.yaw += wrap(P.yaw - S.yaw) * Math.min(1, dt * 1.5);
-      const top = S.landed ? 6 : c.run ? 55 : 38;
-      tx = c.mx * top; tz = c.mz * top; ty = (c.up ? 12 : 0) - (c.down ? 10 : 0);
-    }
-    S.vel.x += (tx - S.vel.x) * Math.min(1, dt * 0.8); S.vel.z += (tz - S.vel.z) * Math.min(1, dt * 0.8); S.vel.y += (ty - S.vel.y) * Math.min(1, dt * 1.5);
-    S.pos.addScaledVector(S.vel, dt);
-    S.pos.x = clamp(S.pos.x, -HALF + 60, HALF - 60); S.pos.z = clamp(S.pos.z, -HALF + 60, HALF - 60);
-    const g = ground(S.pos.x, S.pos.z) + 2.6;
-    S.pos.y = clamp(S.pos.y, g, g + 300);
-    S.landed = S.pos.y - g < 0.05;
-    if (S.landed) { S.vel.y = Math.max(0, S.vel.y); if (!fuel && !down) { for (const a of S.crew) if (a) leaveShip(a); S.mesh.visible = false; S.wait = 180; S.team = -1; return; } }
-    else if (fuel) { S.fuel -= dt; S.flew = true; if (S.fuel <= 0 && S.crew.includes(me)) ui.banner('Out of fuel: the gunship comes down', 3); else if (S.fuel <= 15 && S.fuel + dt > 15 && S.crew.includes(me)) ui.toast('Fuel low: 15 s'); }
-    const fwd = Math.sin(S.yaw) * S.vel.x + Math.cos(S.yaw) * S.vel.z, side = Math.cos(S.yaw) * S.vel.x - Math.sin(S.yaw) * S.vel.z;
-    S.mesh.position.copy(S.pos); S.mesh.rotation.set(-fwd * 0.004, S.yaw, -side * 0.012, 'YXZ');
-    HULL.forEach((h, i) => shipPoint(h, S.hull[i]));
-    spinProps(S.mesh, !down && (S.crew.some(Boolean) || !S.landed) ? dt * 45 : 0);
-    ail(S, 1500, shipPoint(ENGINE, _r), dt, 2.2);
-    if (down) { G.burning.push({ x: S.pos.x, y: S.pos.y - 2.6, z: S.pos.z, r: 13 }); if ((S.burn -= dt) <= 0) wreck(S.by); }
   }
   // ---------- cars and helicopters: anyone can get in; the first seat drives, the others can shoot ----------
   G.rides = [];
@@ -1297,11 +1180,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         const t = (b.vel.y + Math.sqrt(b.vel.y * b.vel.y + 19.6 * (p.y - h))) / 9.8, cx = p.x + b.vel.x * t, cz = p.z + b.vel.z * t;
         for (let n = 0; n < 18; n++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 18, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; G.later.push({ t: t + rnd() * 0.6, at: new V(x, ground(x, z) + 0.3, z), r: 5, dmg: 85, size: 0.5, kind: 'Cluster bomb', by: b.by }); }
       } else if (p.y > h + 0.3) continue;
-      else { // napalm: a short blast, then a line of fire along the way it fell
-        explode(new V(p.x, h + 0.3, p.z), { r: 4, dmg: 40, by: b.by, kind: 'Napalm', size: 0.7 });
-        const l = Math.hypot(b.vel.x, b.vel.z), dx = l > 2 ? b.vel.x / l : Math.sin(S.yaw), dz = l > 2 ? b.vel.z / l : Math.cos(S.yaw);
-        for (let n = -1; n <= 6; n++) { const x = p.x + dx * n * 3.5, z = p.z + dz * n * 3.5; G.fires.push({ x, z, y: ground(x, z), r: 3.2, t: 8, by: b.by, emit: 0, loud: n === 0 }); }
-      }
+      else gunship.ignite(p, h, b.vel, b.by); // napalm
       scene.remove(b.mesh); G.bombs.splice(k, 1);
     }
     for (let k = G.later.length - 1; k >= 0; k--) { const l = G.later[k]; if ((l.t -= dt) <= 0) { G.later.splice(k, 1); explode(l.at, l); } }
@@ -1309,16 +1188,17 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const f = G.fires[k];
       if ((f.t -= dt) <= 0) { G.fires.splice(k, 1); continue; }
       if ((f.emit -= dt) <= 0 && Math.hypot(f.x - cam.position.x, f.z - cam.position.z) < 300) { f.emit = 0.1; fx.fire(_r.set(f.x + (rnd() - 0.5) * f.r * 1.4, f.y + 0.2, f.z + (rnd() - 0.5) * f.r * 1.4)); }
-      if (f.loud && (f.snd = (f.snd ?? 0) - dt) <= 0) { f.snd = 2; fx.play('fire', _r.set(f.x, f.y, f.z), 0.6, { far: 14 }); }
+      if (f.loud && (f.snd = (f.snd ?? 0) - dt) <= 0) { f.snd = 2; fx.play('fire', _r.set(f.x, f.y, f.z), f.h ? 1.2 : 0.6, { far: f.far ?? 14 }); }
     }
     if ((G.burnT -= dt) > 0 || !G.fires.length) return;
     G.burnT = 0.5;
     for (const f of G.fires) G.horde?.burn(f);
     for (const v of agents) {
       if (!ALIVE.has(v.state) || v.state === 'ship' || v.state === 'fall' || v.state === 'chute' || v.inJail) continue;
-      const f = G.fires.find(f => Math.hypot(v.s.pos.x - f.x, v.s.pos.z - f.z) < f.r && Math.abs(v.s.pos.y - f.y) < 2.5 && !(f.walls && walled(f, v)));
-      if (f && !(f.by && v !== f.by && v.team === f.by.team)) hurt(v, f.by, 9, UP, chestOf(v, new V()), false, f.kind ?? 'Napalm');
+      const f = G.fires.find(f => Math.hypot(v.s.pos.x - f.x, v.s.pos.z - f.z) < f.r && v.s.pos.y - f.y > -2.5 && v.s.pos.y - f.y < (f.h ?? 2.5) && !(f.walls && walled(f, v)));
+      if (f && !(f.by && v !== f.by && v.team === f.by.team)) hurt(v, f.by, f.dmg ?? 9, UP, chestOf(v, new V()), false, f.kind ?? 'Napalm', f.dmg ?? 0); // napalm goes through plates
     }
+    for (const R of G.rides) if (!R.dead) { const f = G.fires.find(f => f.dmg && Math.hypot(R.pos.x - f.x, R.pos.z - f.z) < f.r && R.pos.y - f.y < f.h); if (f) rideHurt(R, 60, f.by); }
   }
 
   // ---------- the jail: one duel for a second chance ----------
@@ -1826,7 +1706,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
         if (S.crew.some(Boolean)) return { kind: 'info', text: 'The gunship is out' };
         return { kind: 'tower', text: S.taking === a ? `Taking the tower: ${Math.ceil(8 - S.takeT)} s` : 'Hold to take the tower and the gunship' };
       }
-      if (S.team === a.team && S.wait <= 0 && S.hp > 0 && S.landed && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
+      if (S.team === a.team && S.wait <= 0 && S.hp > 0 && S.landed && S.speed < 3 && Math.hypot(p.x - S.pos.x, p.z - S.pos.z) < 9 && S.crew.includes(null)) return { kind: 'ship', text: 'Get in the gunship' };
     }
     if (a.state !== 'ground') return null;
     if (a.climb) return a.climb.L.stops.some(k => Math.abs(k.y - a.s.pos.y) < 0.7) ? { kind: 'off', text: 'Get off the ladder' } : null;
@@ -1933,7 +1813,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     }
     G.burning.length = 0;
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt); gear.tick(dt);
-    if (S) shipTick(dt, pc);
+    gunship?.tick(dt, pc);
     G.horde?.tick(dt); rescue.tick(dt);
     ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt); G.marking.tick(dt);
     if (pc.strike && me.strikes > 0 && me.state === 'ground') { const w = world.ray(pc.aimO, pc.aimD, 500); if (w.t > 499) ui.toast('Aim at the ground, nearer'); else callStrike(me, pc.aimO.clone().addScaledVector(pc.aimD, w.t)); }
@@ -1950,7 +1830,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     animate(dt);
     if ((G.judgeT -= dt) <= 0) { G.judgeT = 0.5; judge(); }
   };
-  G.dispose = () => { G.horde?.dispose(); gear.dispose(); for (const m of [...G.rides.map(R => R.mesh), ...(S ? [S.mesh] : [])]) { scene.remove(m); m.traverse(o => o.geometry?.dispose()); } for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
+  G.dispose = () => { gunship?.dispose(); G.horde?.dispose(); gear.dispose(); for (const m of [...G.rides.map(R => R.mesh), ...(S ? [S.mesh] : [])]) { scene.remove(m); m.traverse(o => o.geometry?.dispose()); } for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.arc = aim => { // the way your grenade would go if thrown now
     const { o, vel } = toss(me, aim), n = { pos: o, vel, rest: false }, pts = [o.clone()], fuse = NADES[me.nk].fuse;
     for (let i = 1; i / 60 < fuse && !n.rest && !(n.hit && NADES[me.nk].thrown); i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }

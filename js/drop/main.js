@@ -76,7 +76,8 @@ const canvas = renderer.domElement, locked = () => document.pointerLockElement =
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3]; let sens = +localStorage.getItem('drop-mouse') || 1;
-function turn(dx, dy, pad) { if (!pad) { dx *= sens; dy *= sens; } const zm = G && G.stats(G.me).zoom, z = zm && G.me.s.ads > 0.8 ? 1 / zm : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
+let turnedAt = 0;
+function turn(dx, dy, pad) { if (dx || dy) turnedAt = performance.now(); if (!pad) { dx *= sens; dy *= sens; } const zm = G && G.stats(G.me).zoom, z = zm && G.me.s.ads > 0.8 ? 1 / zm : G?.me.s.ads > 0.5 ? 0.55 : 1; yaw -= dx * z; pitch = clamp(pitch - dy * z, -1.35, 1.35); }
 const K = id => keyName(binds[id][0]), held = id => binds[id].some(c => keys.has(c)) ? 1 : 0, bound = c => Object.values(binds).some(v => v.includes(c));
 const loot = makeLootWindow($('loot'), () => ui.toast('You carry all you can'));
 function lootHud() { // opens by itself at a box; the match goes on and the mouse stays with the game
@@ -89,7 +90,8 @@ function press(code) { // a key, mouse button or wheel step goes down
   if (loot.key(code)) return lootHud();
   for (const id in binds) if (binds[id].includes(code)) {
     const slot = SLOTS.find(s => s[1] === id && !id.startsWith('slot'));
-    if (slot && G.me.state !== 'ship') pick(slot[0]); // in the gunship the number keys are seats
+    if (G.me.state === 'ship' && /^Digit[1-9]$/.test(code)) edge.slot = +code[5] - 1; // in the gunship the number keys are seats
+    else if (slot) pick(slot[0]);
     else if (id === 'jump' && prone) prone = false; // get up first
     else if (id in edge) edge[id] = true;
     else if (id === 'slot1' || id === 'slot2') edge.slot = +id[4] - 1;
@@ -224,7 +226,7 @@ function controls(dt) {
 let sights = 0; // how far the camera is in to the sights
 const cf = new THREE.Vector3(), cr = new THREE.Vector3(), piv = new THREE.Vector3(), dir = new THREE.Vector3(), tp = new THREE.Vector3(), eye = new THREE.Vector3();
 const lockAt = new THREE.Vector3(), tags = [], SHOWN = new Set(['ground', 'down', 'ride', 'ship', 'fall', 'chute']);
-let warnT = 0, camY = null, air = false, fogFar = Q.view, chunksAt = 0;
+let warnT = 0, camY = null, air = false, fogFar = Q.view, chunksAt = 0, orbit = 0;
 function view(dt) {
   let fov = 70;
   if (!G) {
@@ -237,8 +239,16 @@ function view(dt) {
     if (st === 'plane' && G.plane) { camera.position.copy(G.plane.pos).addScaledVector(cf, -55); camera.position.y += 8; camera.lookAt(G.plane.pos); camY = null; }
     else if (st === 'ship' && G.ship) {
       const S = G.ship, k = w.seat, sd = k === 1 ? 3.5 : -3.5;
-      if (k === 0) { piv.copy(S.pos); piv.y += 3; camera.position.copy(piv).addScaledVector(cf, -32); camera.position.y += 7; camera.lookAt(dir.copy(piv).addScaledVector(cf, 14)); }
-      else { piv.copy(p); piv.y += k === 3 ? -1.5 : 1.5; if (k < 3) { piv.x += Math.cos(S.yaw) * sd; piv.z -= Math.sin(S.yaw) * sd; } camera.position.copy(piv); camera.lookAt(dir.copy(piv).add(cf)); fov = mine && pc.aim ? 30 : 62; }
+      if (k === 0) {
+        if (mine && performance.now() - turnedAt > 1500) { const e = 1 - Math.exp(-dt * 2.5); yaw += wrap(S.yaw - yaw) * e; pitch += (S.climb * 0.6 - 0.14 - pitch) * e; } // the view swings back behind it
+        piv.copy(S.pos); piv.y += 3; camera.position.copy(piv).addScaledVector(cf, -34); camera.position.y += 7;
+        camera.position.y = Math.max(camera.position.y, world.height(camera.position.x, camera.position.z) + 2);
+        camera.lookAt(dir.copy(piv).addScaledVector(cf, 14)); fov = 70 + clamp((S.speed - 40) * 0.25, 0, 10);
+      } else if (k === 3 && !S.landed) { camera.position.copy(S.pos); camera.position.y -= 4; camera.lookAt(S.sight); fov = mine && pc.aim ? 28 : 62; } // the bomb sight
+      else {
+        piv.copy(p); piv.y += k === 3 ? -1.5 : k === 4 ? 3 : 1.5; if (k === 1 || k === 2) { piv.x += Math.cos(S.yaw) * sd; piv.z -= Math.sin(S.yaw) * sd; }
+        camera.position.copy(piv); camera.lookAt(dir.copy(piv).add(cf)); fov = mine && pc.aim ? k === 4 ? 18 : 30 : 62;
+      }
       camY = null;
     } else if (st === 'ride' && mine && w.seat === 0 && pov === 'third') { // behind the car or the helicopter you drive
       const R = w.ride, heli = R.kind === 'heli';
@@ -339,7 +349,7 @@ const ui = {
     ui.toast(`${m.by === G.me ? 'You' : m.by.name}: ${m.text === KINDS[m.kind][0] ? m.text : `${KINDS[m.kind][0]}, ${m.text}`}`);
   },
   shake(k) { shake = Math.min(3, shake + k); },
-  seat(k) { const S = G.ship; if (k === 0) { yaw = S.yaw; pitch = -0.15; } else if (k === 3) pitch = -1.25; else { yaw = S.yaw + (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
+  seat(k) { const S = G.ship; yaw = S.yaw; if (k === 0) pitch = -0.15; else if (k === 3) pitch = -0.6; else if (k === 4) pitch = -0.35; else { yaw += (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
   flash(t) { flashT = Math.max(flashT, t); },
   recoil(k, side) { pitch = clamp(pitch + k, -1.35, 1.35); yaw += side; debt += k * 0.65; shake = Math.min(1, shake + k * 10); },
   hurt(ang, n) { hurtA = Math.min(1, hurtA + n / 45); shake = Math.min(1, shake + n / 80); if (ang !== null) { const el = dirs[dirNext++ % dirs.length]; el._ang = ang; el._t = 1.3; } },
@@ -405,15 +415,16 @@ function hud(dt) {
   show($('sky'), [G.dark > 0.5 ? 'Night' : G.dark > 0 ? 'The light is going' : '', pairs.length ? `${seeing || pairs.map(k => GOGGLES[k].name).join(', ')}${touch ? '' : ` (${K('goggles')})`}` : ''].filter(Boolean).join(' · '));
   $('goggles').hidden = !(touch && pairs.length && st !== 'dead');
   lootHud();
-  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); show($('gearline'), ''); }
+  if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : k === 4 ? 'Spotter' : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : k === 4 ? `${S.flares}<small> flares</small>` : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (1-${SEATS.length} or ${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : k === 4 ? (touch ? 'MARK fires, REPAIR mends' : `${K('fire')} marks · ${K('reload')} repairs · ${K('flare')} flares`) : ''); show($('gearline'), ''); }
+  flightPanel(st === 'ship' ? G.ship : null);
   if (touch) { // only the buttons that do something here, named for what they do
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
     const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
     const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
-    set('fire', !driver, aiming ? 'THROW' : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
+    set('fire', !driver, ship && me.seat === 4 ? 'MARK' : aiming ? 'THROW' : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat >= 3), ship ? (me.seat === 4 ? 'REPAIR' : 'BOMB') : 'RELOAD');
     set('plate', !driver && !ship); set('med', !driver && !ship);
-    set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
-    set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
+    set('jump', !gunner, pilot ? 'PULL UP' : heli ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
+    set('crouch', !gunner && (!driver || heli), pilot ? (G.ship.landed ? 'BRAKE' : 'NOSE DOWN') : heli ? 'DOWN' : 'CROUCH');
     const n = mine && st === 'ground' ? G.nearby().length : 0; // how much is in reach
     set('gear', hands && st === 'ground' && w.kit[w.kitPick] > 0, `${GEAR[w.kitPick].name.split(' ').pop().toUpperCase()}<br>×${w.kit[w.kitPick]}`); set('gearNext', hands && st === 'ground' && Object.values(w.kit).filter(Boolean).length > 1);
     set('ping', st !== 'dead');
@@ -437,11 +448,21 @@ function hud(dt) {
   const wet = st === 'ground' && me.swim;
   const tossLine = aiming && !touch && !me.hand ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
-  const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
+  const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? (S.landed ? 'ON FIRE, get out · ' : 'GOING DOWN, jump · ') : '') + `Gunship ${Math.ceil(S.hp / 15)}%` + (me.seat === 0 && !touch ? ` · ${K('forward')}/${K('back')} throttle · ${K('left')}/${K('right')} ${S.landed ? 'steer' : 'bank'} · ${K('jump')} pull up · ${K('crouch')} ${S.landed ? 'brake' : 'nose down'}` : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
   show($('prompt'), wet && !pr ? (touch ? 'Swimming: hold DIVE to go under, UP to rise' : `Swimming: hold ${K('crouch')} to dive, ${K('jump')} to rise`) : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch); $('prone').classList.toggle('on', prone); $('throw').classList.toggle('on', aiming);
+}
+
+// the pilot's instruments; the others see speed, height and fuel
+const flight = $('flight');
+function flightPanel(S) {
+  const I = S?.info;
+  flight.hidden = !I;
+  if (!I) return;
+  const bar = (name, v, low) => `<i class="${low ? 'low' : ''}">${name}<u><s style="width:${Math.round(v * 100)}%"></s></u><b>${Math.round(v * 100)}%</b></i>`;
+  show(flight, `<b>${Math.round(I.speed * 3.6)}</b> km/h · <b>${Math.round(I.alt)}</b> m${S.landed || Math.abs(I.sink) < 1 ? '' : ` ${I.sink > 0 ? '↓' : '↑'}${Math.round(Math.abs(I.sink))}`}${bar('Throttle', I.thr)}${bar('Fuel', I.fuel, I.fuel < 0.2)}<small>${I.left > 90 ? `${Math.floor(I.left / 60)} min ${Math.floor(I.left % 60)} s of fuel` : `${Math.floor(I.left)} s of fuel`}</small>${I.list.map(t => `<em>${t}</em>`).join('')}`);
 }
 
 // ---------- the bag ----------
@@ -555,7 +576,7 @@ function frame(dt) {
     if (buying && (G.me.state !== 'ground' || !G.prompt || G.prompt.kind !== 'buy')) closeBuy();
     const L = G.lock, box = $('lock'), T = L.T, V0 = G.me.state === 'ride' ? G.me.ride : G.me.state === 'ship' ? G.ship : null; // the lock box on what you aim at, and the warning when you are the one locked
     if (T) { const q = lockAt.copy(T.pos); if (T !== G.ship) q.y += 1.1; q.project(camera); box.hidden = q.z > 1; box.style.left = (q.x + 1) / 2 * innerWidth + 'px'; box.style.top = (1 - q.y) / 2 * innerHeight + 'px'; box.className = L.ok ? 'ok' : ''; box.textContent = L.ok ? 'LOCKED' : ''; } else box.hidden = true;
-    const wn = $('warn'), fl = V0 && G.me.seat === 0 && V0.flares > 0;
+    const wn = $('warn'), fl = V0 && G.me.seat === (V0 === G.ship && G.me.seat === 4 ? 4 : 0) && V0.flares > 0;
     wn.hidden = !G.warn; if (G.warn) wn.textContent = (G.warn === 'Missile' ? 'MISSILE' : 'LOCKED ON') + (fl ? (touch ? ' · FLARE' : ` · ${K('flare')} flares ×${V0.flares}`) : '');
     if (G.warn && (warnT -= dt) <= 0) { warnT = G.warn === 'Missile' ? 0.14 : 0.4; fx.play('beep', null, 0.35, { rate: 1.7 }); }
     $('flare').hidden = !(touch && fl);
@@ -585,7 +606,7 @@ function frame(dt) {
     const st = G.me.state, P = G.plane;
     const far = (o, m) => Math.max(0, 1 - o.distanceTo(camera.position) / m); // nothing is heard beyond m metres
     const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150) * far(S.pos, 450)) : 0;
-    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) * far(P.pos, 700) : 0));
+    fx.loop('plane', Math.max(ship, st === 'plane' ? 0.5 : P ? 0.5 / (1 + P.pos.distanceTo(camera.position) / 120) * far(P.pos, 700) : 0), ship ? 0.7 + 0.55 * S.thr : 1);
     fx.loop('wind', st === 'fall' ? 0.55 : st === 'chute' ? 0.15 : 0);
     let car = 0, carRate = 1, rotor = 0;
     for (const R of G.rides) { // the loudest car engine and rotor near you

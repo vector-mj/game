@@ -546,6 +546,14 @@ export function makeFx(scene, { low = false } = {}) {
       }
       light.position.copy(at); light.position.y += 1; light.distance = 40 * size; light.intensity = 60;
     },
+    fireball(at, size = 1) { // fuel going up: a rolling ball of fire, then a black mushroom
+      for (let k = 0, n = Math.round((low ? 14 : 34) * Math.min(1.4, size)); k < n; k++) {
+        const vx = rand(14 * size), vy = 1 + Math.random() * 7 * size, vz = rand(14 * size);
+        puff(at.x + vx * 0.1, at.y + 1 + vy * 0.1, at.z + vz * 0.1, 0xffffff, (1.6 + Math.random() * 1.6) * size, 1.4, 1 + Math.random() * 1.3, 0.95, { vx, vy, vz, drag: 2.2, lift: 2.5, add: 0.75, fire: true });
+      }
+      for (let k = 0, n = Math.round((low ? 10 : 26) * Math.min(1.4, size)); k < n; k++) puff(at.x + rand(5 * size), at.y + 2 + Math.random() * 4 * size, at.z + rand(5 * size), 0x1d1a17, (2 + Math.random() * 2) * size, 1.8, 6 + Math.random() * 5, 0.85, { vx: rand(3), vy: 3 + Math.random() * 5 * size, vz: rand(3), drag: 0.45, delay: Math.random() * 0.8 });
+      light.position.copy(at); light.position.y += 4; light.distance = 90 * size; light.intensity = 140;
+    },
     bang(at) {
       burst(at, 24, 0xffffff, { speed: 8, spread: 1, size: 0.02, life: 0.4, g: 2 });
       puff(at.x, at.y, at.z, 0xffffff, 1.8, 0.4, 0.12, 1, { add: 1 });

@@ -2,9 +2,9 @@
 import * as THREE from '../../vendor/three.js';
 import { kit, loft, foil, cracks, materials, detail, DISC } from './rides.js';
 
-export const SEATS = ['Pilot', 'Left guns', 'Right guns', 'Bombs'];
-export const SEAT_AT = [[0, 1.2, 11.5], [2, 0, 4], [-2, 0, 4], [0, -1.8, -2]]; // +x is the left side
-export const GUN_AT = [[0, -1.6, 12], [3.4, -0.4, 4], [-3.4, -0.4, 4], [0, -2.4, -2]];
+export const SEATS = ['Pilot', 'Left cannon', 'Right cannon', 'Bombs', 'Engineer'];
+export const SEAT_AT = [[0, 1.2, 11.5], [2, 0, 4], [-2, 0, 4], [0, -1.8, -2], [0, 2.6, -4]]; // +x is the left side
+export const GUN_AT = [[0, -1.6, 12], [3.4, -0.4, 4], [-3.4, -0.4, 4], [0, -2.4, -2], [0, 2.8, -4]];
 // balls that bullets and blasts can hit, in the ship's own space: body, tail, then the wing out to each tip
 export const HULL = [[0, 0, 11, 2.4], [0, 0, 6, 2.6], [0, 0, 0, 2.6], [0, 0, -6, 2.6], [0, 0.6, -11, 2.2], [0, 3.5, -15, 2.2],
   ...[5, 10, 15, 19.5].flatMap(x => [[x, 2.4, 1.5, 2.2], [-x, 2.4, 1.5, 2.2]])];
