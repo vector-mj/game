@@ -218,7 +218,7 @@ export function makeStages({ world, scene, fx, loop }) {
     for (const [x, z] of [[1.6, 1.1], [-1.9, 0.9], [0.2, -1.4], [2.9, 0.4]]) P.props([B(0.11, 0.075, 0.23, 0, 0.04, 0, 0x9c4a32), B(0.11, 0.075, 0.23, 0.17, 0.04, 0.03, 0x8a3f2b)], x, z, x * 2);
     Object.assign(P.cam, { from: P.turn, far: 6.4, up: 0.45, sway: 0.3 });
     const blow = (s, style, dur) => ({ s, wait: rnd(), make: () => ({ kind: 'swing', t: 0, dur, w: s.gun.kind, style }) });
-    const toss = (s, nk) => ({ s, wait: 1 + rnd() * 2, make: () => ({ kind: 'throw', t: 0, dur: 0.8, nk }) });
+    const toss = (s, nk) => ({ s, wait: 1 + rnd() * 2, make: () => ({ kind: 'throw', t: 0, dur: 1.1, nk }) });
     const who = [blow(a, 'slash', 0.75), blow(b, 'chop', 0.7), toss(c, 'rock'), toss(d, 'brick')];
     who[1].wait = 0.8;
     const hit = new V();

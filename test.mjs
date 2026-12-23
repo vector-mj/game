@@ -22,7 +22,7 @@ import { makeWorld } from './js/drop/world.js';
 import { findLedge, ledgePos, keepIn } from './js/drop/moves.js';
 import { conceal } from './js/drop/wear.js';
 import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
-import { makeGame, STAGES } from './js/drop/game.js';
+import { makeGame, STAGES, NADES } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { AIR, FLOAT, headUnder, breathe } from './js/drop/swim.js';
 import { makeRide, sail, drive, fly } from './js/drop/rides.js';
@@ -1180,11 +1180,11 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const hips = near.s.Wp[1], low = hips.y - w.floor(hips.x, hips.z, hips.y + 1);
     assert(near.s.pos.distanceTo(at) > 3 && low < 0.35, `the body flies and lands: ${near.s.pos.distanceTo(at).toFixed(1)} m away, hips ${low.toFixed(2)} m up`);
     // grenades: a frag rests on the ground, then blows up; a stun blinds those facing it; smoke hides what is behind it
-    const throwOne = (nk, dy) => { put(me, s.z); me.hp = 100; Object.assign(me, { nades: { frag: 1, smoke: 1, stun: 1 }, nk }); pc.aimD.set(0, dy, 1).normalize(); pc.nade = true; tick(false); pc.nade = false; for (let f = 0; f < 15; f++) tick(false); return C.nades.at(-1); };
+    const throwOne = (nk, dy) => { put(me, s.z); me.hp = 100; Object.assign(me, { nades: { frag: 1, smoke: 1, stun: 1 }, nk }); pc.aimD.set(0, dy, 1).normalize(); pc.nade = true; tick(false); pc.nade = false; for (let f = 0; f < 21; f++) tick(false); return C.nades.at(-1); };
     const foe2 = C.agents[12]; put(foe2, s.z + 60); foe2.bot.skill = 0.3;
     let n = throwOne('frag', -0.3);
     assert(n && me.nades.frag === 0, 'a frag is thrown');
-    for (let f = 0; f < 40 && !n.rest; f++) tick(false);
+    for (let f = 0; f < 55 && !n.rest; f++) tick(false);
     assert(n.rest && Math.abs(n.pos.y - w.floor(n.pos.x, n.pos.z, n.pos.y + 0.3)) < 0.2 && n.pos.z - s.z > 3, `the frag lies on the ground: ${n.rest} ${n.pos.z - s.z}`);
     n.t = Math.max(n.t, 3.8); put(foe2, n.pos.z + 1.5); foe2.s.pos.x = n.pos.x;
     for (let f = 0; f < 150 && C.nades.length; f++) tick(false);
@@ -1434,6 +1434,20 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   pc.nade = true; tick(); pc.nade = false; let g = null;
   for (let f = 0; f < 400; f++) { tick(); if (D.nades[0]) g = D.nades[0].pos.clone(); else if (g) break; }
   assert(g && g.distanceTo(end) < 0.6, `the grenade lands where the line ends: ${g?.distanceTo(end).toFixed(2)} m off`);
+  { // reach on flat ground: a soldier's throw, more on the run, less low down, a lob when you look down; a heavy thing goes less far
+    const { floor, ray } = w, h = me.s.pos.y, fuse = NADES.frag.fuse; w.floor = () => h; w.ray = () => ({ t: Infinity }); NADES.frag.fuse = 8;
+    const reach = (up, { run = 0, crouch = 0, prone = false, nk = 'frag' } = {}) => {
+      Object.assign(me, { nk, prone }); me.s.crouch = crouch; Object.assign(me.p, { vx: Math.sin(me.yaw) * run, vz: Math.cos(me.yaw) * run });
+      const pts = D.arc(new THREE.Vector3(Math.sin(me.yaw) * Math.cos(up), Math.sin(up), Math.cos(me.yaw) * Math.cos(up))), far = q => Math.hypot(q.x - me.s.pos.x, q.z - me.s.pos.z), d = far(pts.hit), i = pts.findIndex(q => far(q) >= d - 0.01);
+      return { d, t: i * 0.05, up: Math.max(...pts.slice(i).map(q => q.y - h)), roll: far(pts.at(-1)) - d };
+    };
+    const stand = reach(0.7), run = reach(0.7, { run: 6 }), crouched = reach(0.7, { crouch: 1 }), lying = reach(0.7, { prone: true }), lob = reach(-0.2), level = reach(0), pan = reach(0.7, { nk: 'pan' });
+    assert(stand.d > 40 && stand.d < 50 && stand.t <= 3.2, `a frag thrown high: ${stand.d.toFixed(1)} m in ${stand.t.toFixed(1)} s`);
+    assert(run.d > stand.d + 6 && crouched.d < stand.d * 0.75 && lying.d < stand.d * 0.5, `run ${run.d.toFixed(1)}, crouched ${crouched.d.toFixed(1)}, lying ${lying.d.toFixed(1)}`);
+    assert(lob.d < 6 && level.d > lob.d + 4 && pan.d < stand.d * 0.7, `lob ${lob.d.toFixed(1)}, level ${level.d.toFixed(1)}, pan ${pan.d.toFixed(1)}`);
+    assert(stand.up > 0.4 && stand.roll > 4 && stand.roll < 14, `it bounces ${stand.up.toFixed(1)} m and goes on ${stand.roll.toFixed(1)} m`);
+    Object.assign(w, { floor, ray }); NADES.frag.fuse = fuse;
+  }
   D.dispose();
 }
   { // a long drop hurts; a supply drop comes down with the best gear; the air strike you buy lands where you aim; the most wanted shows
