@@ -707,7 +707,7 @@ export class Soldier {
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
     fingers(this, dt);
-    const { feed, loads, how = 'mag' } = GUNS[G.kind];
+    const { feed, loads } = GUNS[G.kind];
     if (r !== null) {
       let shown, held = false, fall = 0;
       if (feed === 'hand') { const u = (r * loads) % 1; shown = held = u < 0.52 && r < 0.95; } // a few at a time from the pouch into the gun
