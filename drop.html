@@ -60,6 +60,11 @@ canvas { display: block; }
 #air.low i { background: #e0453a; }
 #under { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 35%, rgba(40, 150, 165, .14), rgba(4, 30, 45, .62)); }
 #under[hidden], #air[hidden] { display: none; }
+#flight { position: fixed; left: 10px; top: 34%; width: 172px; padding: 6px 8px; font-size: 12px; pointer-events: none; background: rgba(0, 0, 0, .42); border-radius: 6px; }
+#flight[hidden] { display: none; } #flight b { font-size: 16px; } #flight i { display: flex; gap: 5px; align-items: center; font-style: normal; } #flight i b { font-size: 11px; width: 32px; text-align: right; }
+#flight u { flex: 1; height: 6px; background: rgba(255, 255, 255, .18); } #flight s { display: block; height: 100%; background: #8fd07a; } #flight .low s { background: #e0453a; }
+#flight small { display: block; opacity: .75; } #flight em { display: block; font-style: normal; font-weight: 700; color: #ffd56a; }
+body.touch #flight { top: 25%; width: 140px; font-size: 11px; }
 #kit { display: flex; gap: 14px; margin-top: 6px; font-size: 14px; }
 #weapon { position: fixed; right: 22px; bottom: 20px; text-align: right; }
 #gunname { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
@@ -224,7 +229,7 @@ body.editing #hotbar { display: none; }
   <div id="vitals" class="shade"><div id="air" hidden><i></i></div><div id="armor"></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
   <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
-  <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
+  <div id="flight" class="shade" hidden></div><div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
   <div id="loot" hidden><div></div></div>
   <div id="wheel" class="shade" hidden></div>
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>

@@ -27,6 +27,7 @@ import { makeFx } from './js/drop/fx.js';
 import { AIR, FLOAT, headUnder, breathe } from './js/drop/swim.js';
 import { makeRide, sail, drive, fly } from './js/drop/rides.js';
 import { into, out } from './js/drop/places.js';
+import { step, engage, autopilot, cues, burn, VR, STALL, SOFT, GEAR_H, FUEL, RING } from './js/drop/flight.js';
 import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
@@ -1215,9 +1216,14 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     stand(me, S.pos.x + 3, S.pos.z + 3); tick(4); assert.equal(D.prompt?.kind, 'ship');
     pc.usePressed = true; tick(); pc.usePressed = false;
     assert(me.state === 'ship' && me.seat === 0 && S.crew[0] === me, 'in the pilot seat');
-    pc.up = true; tick(90); pc.up = false; tick(10);
+    pc.az = 1; tick(30); pc.az = 0;
+    assert(S.speed > 0.5 && S.landed && S.fuel < 100, `taxiing: ${S.speed}`);
+    pc.az = 1; for (let f = 0; f < 600 && S.speed < VR; f++) tick(); pc.az = 0;
+    assert(S.landed && S.speed >= VR && S.pos.x - F.park.x < 215, `the run: ${S.speed} after ${S.pos.x - F.park.x} m`);
+    pc.up = true; tick(150); pc.up = false; tick(60);
     const g0 = w.height(S.pos.x, S.pos.z);
-    assert(!S.landed && S.pos.y - g0 > 20 && S.fuel < 88, `flying: ${S.pos.y - g0}`);
+    assert(!S.landed && S.pos.y - g0 > 30 && S.speed > 30, `flying: ${S.pos.y - g0} at ${S.speed}`);
+    assert(S.info && S.info.alt > 20 && S.info.thr === 1, 'the instruments');
     const had = S.flares, onE = Object.entries(load(null)).filter(([, codes]) => codes.includes('KeyE')).map(([id]) => id);
     for (const id of onE) pc[id] = true; tick(); for (const id of onE) delete pc[id];
     assert(had > 0 && S.flares === had - 1 && D.flares.length > 0, `E drops the gunship's flares: ${S.flares}`);
@@ -1225,16 +1231,47 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     D.eyeOf(me, pc.aimO); pc.aimD.set(foe.s.pos.x, foe.s.pos.y + 1, foe.s.pos.z).sub(pc.aimO).normalize();
     pc.fire = true; tick(); pc.fire = false;
     assert(foe.state === 'dead' && me.kills === 1, `the cannon: ${foe.state} ${foe.hp}`);
-    pc.plate = true; tick(); pc.plate = false; assert(me.seat === 3 && S.crew[0] === null, 'to the bombs');
+    pc.slot = 3; tick(); pc.slot = -1; assert(me.seat === 3 && S.crew[0] === null, 'to the bombs');
     pc.fire = true; tick(); pc.fire = false; assert(D.bombs.length === 1 && S.ammo.napalm === 3, 'a bomb falls');
     tick(150); assert(!D.bombs.length && D.fires.length === 8, `fire on the ground: ${D.fires.length}`);
     pc.usePressed = true; tick(); pc.usePressed = false; assert(me.state === 'fall' && !S.crew.some(Boolean), 'jumped out');
     S.hp = 50; D.explode(S.pos.clone().setY(S.pos.y - 3), { by: D.agents[10] });
     assert(S.hp === 0 && S.wait === 0 && S.mesh.visible, 'shot down, on fire');
-    tick(200); assert(S.wait > 165 && S.mesh.visible && S.stage === 4 && S.team === -1, `a few seconds later it blows up, and the wreck stays: ${S.wait}`);
+    tick(360); assert(S.wait > 105 && S.mesh.visible && S.stage === 4 && S.team === -1, `a few seconds later it blows up, and the wreck stays: ${S.wait}`);
     D.explode(new THREE.Vector3(D.tanks[0].x + 2, D.tanks[0].y + 1, D.tanks[0].z), { dmg: 400, by: me }); tick(10);
     assert(D.tanks.every(t => t.hp <= 0), `the tanks blow up one after another: ${D.tanks.map(t => t.hp)}`);
     D.dispose();
+  }
+  { // the gunship's crew: no clock on it, bot teammates, the autopilot, flares, repairs, napalm, going down
+    const D = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui }), me = D.me, S = D.ship, c = { ...pc };
+    const tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, c); } }, tap = k => { Object.assign(c, k); tick(); for (const n in k) c[n] = pc[n]; };
+    const stand = (a, x, z) => { a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
+    for (const a of D.agents) if (a.bot) { a.bot.skill = 0; if (a.team !== me.team) { stand(a, -900, -900 + a.i); a.bot.stun = 1e9; } } // the enemy sits this one out
+    const mate = D.agents.find(a => a !== me && a.team === me.team);
+    S.team = me.team; tick(3000); assert.equal(S.team, me.team, 'no boarding window');
+    stand(me, S.pos.x + 3, S.pos.z + 3); stand(mate, S.pos.x - 6, S.pos.z); D.board(me); tick(40);
+    assert(me.seat === 0 && mate.state === 'ship' && mate.seat > 0, `a bot takes a seat: ${mate.state} ${mate.seat}`);
+    assert(S.flares === 20 && S.crew.length === 5, 'twenty flares, five seats');
+    S.pos.y += 120; Object.assign(S, { landed: false, speed: 50, thr: 0.6 }); tap({ slot: 4 }); assert(me.seat === 4, 'to the engineer');
+    let low = 1e9; for (let k = 0; k < 90; k++) { tick(30); low = Math.min(low, S.pos.y - w.height(S.pos.x, S.pos.z)); }
+    assert(S.ap && !S.landed && S.hp === 1500 && low > 40, `the autopilot: ${low} m at least, ${S.landed} ${S.hp}`);
+    tap({ flare: true }); assert(S.flares === 19, `a flare: ${S.flares}`);
+    S.hp = 900; S.fixCool = 0; tap({ reload: true }); tick(160); assert(S.hp > 1150, `repaired: ${S.hp}`);
+    tap({ slot: 3 }); if (me.seat !== 3) tap({ slot: 3 });
+    assert(me.seat === 3, 'to the bombs'); tap({ fire: true }); assert(D.bombs.length === 1 && S.ammo.napalm === 3, 'napalm away');
+    for (let k = 0; k < 600 && D.bombs.length; k++) tick();
+    assert(D.fires.length === 8 && D.fires[0].r === 15 && D.fires[0].h === 20 && S.napalm === undefined, 'a wall of fire');
+    const foe = D.agents.find(a => a.team !== me.team), f = D.fires[3]; D.fires.forEach(g => { g.t = 12; });
+    stand(foe, f.x + 10, f.z); foe.plates = 3; foe.armor = 100; for (let k = 0; k < 75; k++) { foe.s.pos.set(f.x + 10, f.y, f.z); tick(); } // held where it is assert(foe.state === 'dead' || foe.state === 'down', `10 m from the middle of it: ${foe.state} ${foe.hp}`);
+    D.fires.length = 0; c.usePressed = false;
+    D.shipHurt(5000, null); tick(40); assert(S.hp === 0 && S.broke && S.wait === 0, 'on fire, a wing gone');
+    const y = S.pos.y; tick(30); assert(S.pos.y < y - 8, `it dives: ${y - S.pos.y}`);
+    tap({ usePressed: true }); assert(me.state === 'fall', `jumped: ${me.state}`);
+    for (let k = 0; k < 900 && S.wait <= 0; k++) tick();
+    assert(S.wait > 0 && S.stage === 4 && D.fires.length >= 6 && mate.state !== 'ship', 'it came down and burns');
+    S.wait = 0.01; tick(5); assert(!S.broke && S.hp === 1500 && S.flares === 20 && S.mesh.visible && S.landed, 'a new one');
+    D.dispose();
+    console.log('deadzone gunship: crew, autopilot, flares, repairs, napalm and the crash');
   }
   { // you lean out, and lying down at a run is a dive that lands you flat and unhurt
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, c = { ...pc }, tick = n => { for (let f = 0; f < n; f++) D.tick(1 / 30, c); };
@@ -2097,4 +2134,45 @@ console.log('deadzone fuses ok');
   pc.az = 1; const from = R.pos.x; tick(90); assert(R.pos.x - from > 5, `and paddles: ${R.pos.x - from}`);
   D.dispose();
   console.log('deadzone armoured car ok');
+}
+
+// Deadzone flying: the take-off run, landing, the stall, fuel and the autopilot, on land made up for the test
+{
+  const flat = { half: 1024, ground: () => 10, wet: () => false, rough: () => false }, field = { x: 0, z: 0 };
+  const plane = more => ({ pos: new THREE.Vector3(0, 10 + GEAR_H, 0), vel: new THREE.Vector3(), yaw: Math.PI / 2, speed: 0, climb: 0, bank: 0, thr: 0, landed: true, stall: false, fuel: FUEL, ...more });
+  const run = (S, secs, i, env = flat) => { let out = null; for (let f = 0; f < secs * 30 && !out; f++) out = step(S, 1 / 30, typeof i === 'function' ? i(S) : i, env); return out; };
+  const S = plane();
+  let t = 0; while (S.speed < VR && t < 30) { step(S, 1 / 30, { thr: 1 }, flat); t += 1 / 30; }
+  assert(S.landed && t < 14 && S.pos.x < 200, `take-off run: ${t} s, ${S.pos.x} m`);
+  run(S, 2, {}); assert(S.landed, 'it stays down until you pull up');
+  run(S, 8, { up: true }); assert(!S.landed && S.pos.y > 50 && S.speed > STALL && !S.stall, `climbing: ${S.pos.y}`);
+  run(S, 3, { turn: 1 }); assert(S.bank > 0.6 && S.yaw < Math.PI / 2 - 0.4, `a banked turn: ${S.yaw}`);
+  run(S, 6, {}); assert(Math.abs(S.bank) < 0.05 && Math.abs(S.climb) < 0.05, 'hands off it flies level');
+  S.pos.y = 300; S.thr = 0; let stalled = 1e9; run(S, 16, s => { if (s.stall) stalled = Math.min(stalled, s.climb); return { up: true }; }); assert(stalled < -0.2, `the stall: ${stalled} at ${S.speed}`);
+  run(S, 6, { thr: 1 }); assert(!S.stall && S.speed > STALL, 'and out of it');
+  // landing: throttle closed, hold the nose up close to the ground
+  const L = plane({ landed: false, speed: 42, pos: new THREE.Vector3(0, 70, 0) });
+  const down = run(L, 60, s => ({ up: s.pos.y - 10 - GEAR_H < 9 }));
+  assert(down && !down.crash && down.sink <= SOFT && down.hurt === 0 && L.landed, `a flared landing: ${JSON.stringify(down)}`);
+  const from = L.pos.x; run(L, 30, { down: true }); assert(L.speed === 0 && L.pos.x - from < 140, `braking: ${L.pos.x - from} m`);
+  const H = plane({ landed: false, speed: 50, pos: new THREE.Vector3(0, 90, 0) }), hit = run(H, 30, { down: true });
+  assert(hit?.crash === 'hit' && hit.sink > 9, `flown into the ground: ${JSON.stringify(hit)}`);
+  const C = plane({ landed: false, speed: 40, pos: new THREE.Vector3(0, 45, 0) });
+  assert(cues(C, flat, field).list.length && cues(plane({ speed: 36 }), flat, field).list[0].startsWith('PULL UP'), 'cues');
+  // fuel goes with the throttle, and empty it glides
+  const F1 = plane({ landed: false, speed: 55, thr: 1, pos: new THREE.Vector3(0, 300, 0) }), F2 = plane({ landed: false, speed: 55, thr: 0.6, pos: new THREE.Vector3(0, 300, 0) });
+  run(F1, 60, { turn: 0.5 }); run(F2, 60, { turn: 0.5 });
+  assert(Math.abs(FUEL - F1.fuel - 30) < 0.5 && F2.fuel > F1.fuel && Math.abs(FUEL / burn(0.6) - 300) < 10, `fuel: ${F1.fuel} ${F2.fuel}`);
+  const E = plane({ landed: false, speed: 45, thr: 1, fuel: 0, pos: new THREE.Vector3(0, 300, 0) });
+  run(E, 20, {}); const h = E.pos.y; run(E, 10, {});
+  assert(E.speed > 30 && !E.stall && h - E.pos.y > 20 && h - E.pos.y < 60, `gliding: ${(h - E.pos.y) / 10} m/s down at ${E.speed}`);
+  // the autopilot over hills
+  const hills = { ...flat, ground: (x, z) => 110 * Math.exp(-((x - 250) ** 2 + (z + 200) ** 2) / 40000) + 70 * Math.max(0, Math.sin(x / 90) * Math.sin(z / 110)) };
+  for (const yaw of [0, 1.6, 3.1, 4.7]) {
+    const A = plane({ landed: false, speed: 40, thr: 0.4, yaw, pos: new THREE.Vector3(0, 120, 0) }), ring = engage(A, hills);
+    let low = 1e9, out = null, far = 0;
+    for (let f = 0; f < 30 * 180 && !out; f++) { out = step(A, 1 / 30, autopilot(A, ring, hills), hills); low = Math.min(low, A.pos.y - hills.ground(A.pos.x, A.pos.z)); if (f > 30 * 90) far = Math.max(far, Math.abs(Math.hypot(A.pos.x - ring.x, A.pos.z - ring.z) - RING)); }
+    assert(!out && low > 15 && far < 120, `autopilot from ${yaw}: ${low} m over the hills, ${far} m off the circle, ${JSON.stringify(out)}`);
+  }
+  console.log('deadzone flying: take-off, landing, stall, fuel and autopilot ok');
 }
