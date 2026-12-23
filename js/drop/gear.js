@@ -92,7 +92,7 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
   function finish(a, k) {
     if (!(a.kit[k] > 0)) return;
     if (k === 'repair') mend(a);
-    else if (!put(a, k)) return;
+    else if (!put(a, k)) { if (a === me) ui.toast('No room to place it here'); return; }
     a.kit[k]--;
     if (!a.kit[k]) a.kitPick = nextGear(a);
   }

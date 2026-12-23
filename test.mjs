@@ -1819,3 +1819,36 @@ console.log('deadzone nature ok');
   T.dispose();
   console.log('deadzone gear ok');
 }
+// Deadzone hotbar: what is chosen lasts until it runs out, and every kind can be used from the hand
+{
+  const { has, choose, settle, setDefault, swapGuns } = await import('./js/drop/hotbar.js');
+  const a = { state: 'ground', guns: ['rifle', 'pistol'], slot: 0, blade: null, meds: 0, nades: { frag: 2, smoke: 1, stun: 0 }, nk: 'frag', kit: { repair: 0, mine: 2 }, kitPick: 'repair' };
+  settle(a); assert.deepEqual([a.nk, a.kitPick], ['frag', 'mine']);
+  assert(!has(a, 'blade') && !has(a, 'med') && !choose(a, 'med'), 'no slot for what you do not carry');
+  assert(choose(a, 'nade') && a.hand === 'nade' && a.nk === 'frag', 'the first press takes it in hand');
+  choose(a, 'nade'); assert.equal(a.nk, 'smoke', 'the next press changes the kind');
+  setDefault(a, 'nade', 'stun'); assert.equal(a.nk, 'smoke', 'not one you do not have');
+  setDefault(a, 'nade', 'frag'); a.nades.frag--; settle(a); assert.equal(a.nk, 'frag', 'it stays while there are more');
+  a.nades.frag--; settle(a); assert.equal(a.nk, 'smoke', 'then the next of its type');
+  a.nades.smoke = 0; settle(a); assert.equal(a.hand, null, 'none left: back to the gun');
+  swapGuns(a); assert.deepEqual([a.guns, a.slot], [['pistol', 'rifle'], 1]);
+  a.state = 'ride'; a.seat = 0; a.hand = 'gear'; settle(a); assert.equal(a.hand, null, 'hands on the wheel');
+
+  const { makeWorld } = await import('./js/drop/world.js'), { makeFx } = await import('./js/drop/fx.js'), THREE = await import('./vendor/three.js');
+  const w = makeWorld(7), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), ui = new Proxy({}, { get: () => () => {} });
+  const D = makeGame({ world: w, scene, fx: makeFx(scene), cam, mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = D.me;
+  const pc = { mx: 0, mz: 0, aimD: new THREE.Vector3(0, 0, 1), aimO: new THREE.Vector3() }, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+  for (const o of D.agents) if (o !== me) { o.state = 'out'; o.s.pos.set(9999, -50, 9999); }
+  D.judgeT = 1e9;
+  const t = w.towns[0]; me.s.pos.set(t.x, w.floor(t.x, t.z, w.height(t.x, t.z) + 1.5), t.z); Object.assign(me, { state: 'ground', hp: 50, meds: 1, blade: 'knife' }); me.s.mode = 'stand'; me.p.grounded = true;
+  me.kit.mine = 1; tick(5);
+  const use = slot => { assert(choose(me, slot), slot); tick(30); const rounds = me.mag[me.guns[0]]; Object.assign(pc, { fire: true, firePressed: true }); tick(); pc.firePressed = false; const act = me.s.act?.kind; tick(90); pc.fire = false; assert.equal(me.mag[me.guns[0]], rounds, `${slot} in hand: the gun stays quiet`); return act; };
+  assert.equal(use('blade'), 'swing'); assert.equal(me.s.gun.kind, 'knife', 'the blade stays in your hand');
+  assert.equal(use('gear'), 'heal'); assert.deepEqual([D.placed.length, me.kit.mine], [1, 0], 'the claymore is down');
+  assert.equal(use('med'), 'heal'); assert.deepEqual([me.hp, me.meds, me.hand], [100, 0, null]);
+  assert.equal(me.s.gun.kind, me.guns[0], 'the gun is back');
+  me.nades.smoke = 1; me.nades.frag = 1; me.nk = 'smoke'; tick();
+  D.carried().find(e => e.kind === 'nade' && e.v === 'smoke').drop(); assert.equal(me.nk, 'frag', 'dropping the chosen one chooses the next');
+  D.dispose();
+}
+console.log('deadzone hotbar ok');

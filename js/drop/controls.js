@@ -5,8 +5,9 @@ export const ACTIONS = [ // id, name, usual keys
   ['leanl', 'Lean left', ['KeyQ']], ['leanr', 'Lean right', ['KeyE']],
   ['fire', 'Fire', ['Mouse0']], ['aim', 'Aim', ['Mouse2']], ['reload', 'Reload, change bomb', ['KeyR']],
   ['swap', 'Change gun', ['Backquote', 'WheelUp', 'WheelDown']], ['slot1', 'First gun', ['Digit1']], ['slot2', 'Second gun', ['Digit2']],
-  ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Change grenade', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Med kit', ['Digit5', 'KeyH']],
-  ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Change gear', ['Digit6']],
+  ['blade', 'Close weapon in hand', ['Digit7']], ['medhold', 'Med kit in hand', ['Digit5']],
+  ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Grenade in hand, change kind', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Use a med kit', ['KeyH']],
+  ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Gear in hand, change kind', ['Digit6']],
   ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['CapsLock']], ['strike', 'Air strike', ['KeyB']], ['goggles', 'Goggles on and off', ['KeyN']], ['melee', 'Swing your close weapon', ['KeyT']],
   ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']],
 ];

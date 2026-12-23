@@ -16,6 +16,7 @@ import { mount, climb } from './ladders.js';
 import { fuelTank } from './streets.js';
 import { darkAt, GOGGLES, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
+import { settle } from './hotbar.js';
 import { makeHorde } from './zombies.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -463,7 +464,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   G.stats = statsOf;
   G.cap = (kind, nk) => kind === 'nade' ? room(me, nk) : cap(me, { ammo: 'ammo', plate: 'plates', med: 'meds' }[kind]); // what the backpack holds
   G.carried = () => {
-    const a = me, out = [], own = (name, kind, pay, more) => out.push({ name, kind, ...more, drop: () => { if (a.state !== 'ground') return false; const more = pay(); if (more) putDown(a, kind, more); return !!more; } });
+    const a = me, out = [], own = (name, kind, pay, more) => out.push({ name, kind, ...more, drop: () => { if (a.state !== 'ground') return false; const more = pay(); if (more) { putDown(a, kind, more); settle(a); } return !!more; } });
     a.guns.forEach((g, k) => { if (g) own(GUNS[g].name, 'gun', () => {
       if (a.guns[k] !== g || !a.guns[1 - k]) { ui.toast('You keep one gun'); return null; }
       const more = { gun: g, mag: a.mag[g], att: a.att[g] };
@@ -1618,18 +1619,21 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (s.act.kind === 'swap' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; a.slot = s.act.slot; s.setGun(a.guns[a.slot]); if (a.near) fx.play('bolt', s.pos, 0.3, { far: 5 }); }
       if (s.act.t >= 1) { if (s.act.gear) gear.finish(a, s.act.gear); else if (s.act.kind === 'plate') { if (a.stock.length) { const old = insert(a); if (old) shed(a, 'plate', old); } } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
     }
-    if (!s.act && s.gun.kind !== gunOf(a)) s.setGun(gunOf(a)); // the gun comes back after a blow
+    if (a === me) settle(a);
+    const shown = a.hand === 'blade' ? a.blade : gunOf(a), used = id => a.hand === id && c.firePressed; // what the bar put in your hand is used by firing
+    if (!s.act && s.gun.kind !== shown) s.setGun(shown); // the gun comes back after a blow
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
     if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk, aim: a === me ? c.aimD.clone() : null }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
     if (c.gearNext || (c.gear && !a.kit[a.kitPick])) a.kitPick = nextGear(a);
-    if (c.gear && !s.act && a.kit[a.kitPick] > 0) gear.start(a);
+    if ((c.gear || used('gear')) && !s.act && a.kit[a.kitPick] > 0) gear.start(a);
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
     if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
     if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
     if (c.plate && !s.act && canPlate(a)) { s.reload = null; s.act = { kind: 'plate', t: 0, dur: 1.1 }; if (a.near) fx.play('plate', s.pos, 0.6, { far: 6 }); }
-    if (c.med && !s.act && a.meds > 0 && a.hp < 100) { s.reload = null; s.act = { kind: 'heal', t: 0, dur: 2.2 }; if (a.near) fx.play('heal', s.pos, 0.6, { far: 6 }); }
-    if (c.melee || (c.fire && g.melee)) swing(a, g.melee ? kind : a.blade, c.melee);
-    else if (c.fire && (g.auto || c.firePressed)) fire(a, c);
+    if (used('med') && a.hp >= 100) ui.toast('You are at full health');
+    if ((c.med || used('med')) && !s.act && a.meds > 0 && a.hp < 100) { s.reload = null; s.act = { kind: 'heal', t: 0, dur: 2.2 }; if (a.near) fx.play('heal', s.pos, 0.6, { far: 6 }); }
+    if (c.melee || (c.fire && (a.hand ? a.hand === 'blade' : g.melee))) swing(a, g.melee && !a.hand ? kind : a.blade, c.melee);
+    else if (!a.hand && c.fire && (g.auto || c.firePressed)) fire(a, c);
     const mate = c.use && M.size > 1 ? nearestMate(a, 'down', 1.8) : null;
     if (mate && (mate.revive += dt / 3.5) >= 1) { Object.assign(mate, { state: 'ground', hp: 35, revive: 0 }); mate.s.mode = 'stand'; if (mate === me || a === me) ui.toast(a === me ? 'You picked up ' + mate.name : a.name + ' picked you up'); }
     a.reviving = mate;
