@@ -559,5 +559,5 @@ normal = normalize(vNormal); totalEmissiveRadiance += diffuseColor.rgb * 0.13; /
     }
   }
 
-  return { group, plant, put, scatter, shore, show, map, texBytes: map.mipmaps.reduce((a, m) => a + m.data.length, 0) };
+  return { items, group, plant, put, scatter, shore, show, map, texBytes: map.mipmaps.reduce((a, m) => a + m.data.length, 0) };
 }

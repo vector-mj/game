@@ -1,6 +1,6 @@
 // Deadzone: a light 3D shooter. Pick a mode, jump from the plane, find gear, fight, and be the last one standing.
 import * as THREE from '../../vendor/three.js';
-import { makeWorld, HALF, SIZE } from './world.js';
+import { makeWorld } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
 import { makeWeather, pick as pickWeather } from './weather.js';
 import { GUNS, makeGun, setDetail } from './soldier.js';
@@ -9,6 +9,7 @@ import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
 import { makeObject } from './objects.js';
 import { makeFx } from './fx.js';
+import { makeMap } from './map.js';
 import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
 import { keepIn } from './moves.js';
 import { SEATS } from './ship.js';
@@ -53,6 +54,12 @@ $('loading').hidden = true;
 const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world, vis: Q.vis });
 
 let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
+const map = makeMap({ world, canvas: $('map'), coarse: touch, toggle: openMap });
+// the full map takes the mouse; closing it gives the mouse back to the game
+function openMap(open = !bigMap) {
+  bigMap = open;
+  if (open) document.exitPointerLock?.(); else if (G && !paused && !buying && !looting && !G.over) lock();
+}
 
 // ---------- controls: keyboard and mouse, touch, gamepad ----------
 const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false }, look = { id: null, x: 0, y: 0 };
@@ -81,7 +88,7 @@ function press(code) { // a key, mouse button or wheel step goes down
     else if (id === 'slot1' || id === 'slot2') edge.slot = +id[4] - 1;
     else if (id === 'crouch') toggleCrouch();
     else if (id === 'prone') toggleProne();
-    else if (id === 'map') bigMap = !bigMap;
+    else if (id === 'map') openMap();
     else if (id === 'view') switchView();
     else if (id === 'bag') showBag(!looting);
   }
@@ -89,6 +96,7 @@ function press(code) { // a key, mouse button or wheel step goes down
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && buying) closeBuy();
   if (e.code === 'Escape' && looting) showBag(false);
+  if (e.code === 'Escape' && bigMap) openMap(false);
   if (active() && bound(e.code)) e.preventDefault(); // Tab, Space and the like stay in the game
   if (!e.repeat) press(e.code);
 });
@@ -96,14 +104,14 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); fireHeld = useHeld = jumpHeld = downHeld = false; });
 canvas.addEventListener('mousedown', e => {
   if (!active() || touch) return;
-  if (!locked()) { if (looting) showBag(false); return lock(); }
+  if (!locked()) { if (bigMap) return openMap(false); if (looting) showBag(false); return lock(); }
   e.preventDefault(); press('Mouse' + e.button);
 });
 addEventListener('mouseup', e => { if (locked() && e.button > 2) e.preventDefault(); keys.delete('Mouse' + e.button); });
 addEventListener('wheel', e => { if (!active() || !e.deltaY || performance.now() - wheelAt < 200) return; wheelAt = performance.now(); if (loot.wheel(e.deltaY)) return; const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'; press(c); keys.delete(c); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (locked() && active()) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
-document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !G.over && !touch) pause(); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && G && !paused && !buying && !looting && !bigMap && !G.over && !touch) pause(); });
 
 const zone = $('stickzone'), ring = $('stick');
 zone.addEventListener('pointerdown', e => { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; zone.setPointerCapture(e.pointerId); ring.style.cssText = `${stickLook()}display:block;left:${e.clientX}px;top:${e.clientY}px`; });
@@ -127,7 +135,7 @@ const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.stopPropag
 tap('bag', () => showBag(!looting));
 tap('jump', () => { if (prone) prone = false; else edge.jump = true; }); tap('prone', toggleProne); tap('reload', () => { edge.reload = true; }); tap('plate', () => { edge.plate = true; }); tap('med', () => { edge.med = true; });
 tap('gear', () => { edge.gear = true; }); tap('gearNext', () => { edge.gearNext = true; }); tap('swap', () => { edge.swap = true; }); tap('seat', () => { edge.seat = true; }); tap('kind', () => { edge.nadeNext = true; });
-tap('leanl', () => { tilt = tilt < 0 ? 0 : -1; }); tap('leanr', () => { tilt = tilt > 0 ? 0 : 1; }); tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('melee', () => { edge.melee = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); tap('map', () => { bigMap = !bigMap; }); }
+tap('leanl', () => { tilt = tilt < 0 ? 0 : -1; }); tap('leanr', () => { tilt = tilt > 0 ? 0 : 1; }); tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('melee', () => { edge.melee = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); }
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
@@ -140,7 +148,7 @@ function controls(dt) {
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
     turn(dz(g.axes[2]) * 3 * dt, dz(g.axes[3]) * 2.4 * dt, true);
-    if (hit(0)) edge.jump = true; if (hit(1)) toggleCrouch(); if (hit(9)) toggleProne(); if (hit(6)) edge.aim = true; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) bigMap = !bigMap; if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
+    if (hit(0)) edge.jump = true; if (hit(1)) toggleCrouch(); if (hit(9)) toggleProne(); if (hit(6)) edge.aim = true; if (hit(3)) edge.swap = true; if (hit(4)) edge.plate = true; if (hit(5)) edge.med = true; if (hit(10)) padRun = true; if (hit(12)) openMap(); if (hit(8)) switchView(); if (hit(15)) edge.seat = true; if (hit(11)) edge.flare = true; if (hit(13)) edge.nade = true; if (hit(14)) edge.nadeNext = true;
     if (hit(2)) { if (G?.prompt) edge.use = true; else edge.reload = true; }
     if (hit(7)) edge.fire = true;
     padWas = g.buttons.map(x => x.pressed);
@@ -262,71 +270,6 @@ function drawArc() {
   for (let i = 0; i < n; i++) a.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
   a.needsUpdate = true; arcLine.geometry.setDrawRange(0, n);
   arcEnd.geometry.attributes.position.setXYZ(0, end.x, end.y, end.z); arcEnd.geometry.attributes.position.needsUpdate = true;
-}
-
-// ---------- the map: north up, around you, or the whole island ----------
-const MAPN = 256, mapImg = document.createElement('canvas'), toMap = v => (v + HALF) / SIZE * MAPN;
-const NAMES = ['Pinewatch', 'Saltmarsh', 'Redcliff', 'Millbrook', 'Stonegate', 'Ashford', 'Hollow Bay', 'Ironwood'];
-mapImg.width = mapImg.height = MAPN;
-{
-  const g = mapImg.getContext('2d'), img = g.createImageData(MAPN, MAPN), c = new THREE.Color();
-  for (let j = 0; j < MAPN; j++) for (let i = 0; i < MAPN; i++) {
-    const x = (i + 0.5) / MAPN * SIZE - HALF, z = (j + 0.5) / MAPN * SIZE - HALF, h = world.height(x, z);
-    if (h < 0) c.setRGB(0.22, 0.4, 0.5).multiplyScalar(clamp(1 + h / 50, 0.6, 1)); else if (h < 3) c.setRGB(0.78, 0.73, 0.55); else if (h > 95) c.setRGB(0.56, 0.54, 0.5); else c.setRGB(0.38, 0.5, 0.29).multiplyScalar(0.85 + h / 400);
-    c.multiplyScalar(clamp(1 - (world.height(x + 8, z - 8) - h) * 0.03, 0.7, 1.3));
-    img.data.set([c.r * 255, c.g * 255, c.b * 255, 255], (j * MAPN + i) * 4);
-  }
-  g.putImageData(img, 0, 0);
-  g.strokeStyle = 'rgba(225,215,185,.7)'; g.lineWidth = 1;
-  for (const [ax, az, bx, bz] of world.roads) { g.beginPath(); g.moveTo(toMap(ax), toMap(az)); g.lineTo(toMap(bx), toMap(bz)); g.stroke(); }
-  g.fillStyle = 'rgba(205,200,190,.8)';
-  for (const t of world.towns) { g.beginPath(); g.arc(toMap(t.x), toMap(t.z), t.r / SIZE * MAPN, 0, 7); g.fill(); }
-  const Fd = world.field;
-  if (Fd) { g.fillRect(toMap(Fd.x - 230), toMap(Fd.z - 60), 460 / SIZE * MAPN, 120 / SIZE * MAPN); g.fillStyle = 'rgba(70,70,70,.9)'; g.fillRect(toMap(Fd.x - 210), toMap(Fd.z - 12), 420 / SIZE * MAPN, Math.max(1, 24 / SIZE * MAPN)); }
-}
-const mapC = $('map'), mg = mapC.getContext('2d');
-function drawMap() {
-  mapC.classList.toggle('big', bigMap);
-  const W = Math.round(mapC.clientWidth * devicePixelRatio);
-  if (mapC.width !== W) mapC.width = mapC.height = W;
-  const me = G.me, w = G.watch(), p = w.state === 'plane' && G.plane ? G.plane.pos : w.s.pos, span = bigMap ? SIZE : 520, cx = bigMap ? 0 : p.x, cz = bigMap ? 0 : p.z, k = W / span;
-  const X = x => (x - cx) * k + W / 2, Z = z => (z - cz) * k + W / 2, dot = (x, z, r, c) => { mg.fillStyle = c; mg.beginPath(); mg.arc(X(x), Z(z), r, 0, 7); mg.fill(); };
-  mg.fillStyle = '#2b4a58'; mg.fillRect(0, 0, W, W);
-  mg.drawImage(mapImg, toMap(cx - span / 2), toMap(cz - span / 2), span / SIZE * MAPN, span / SIZE * MAPN, 0, 0, W, W);
-  const f = devicePixelRatio;
-  if (bigMap) { mg.font = `600 ${11 * f}px system-ui`; mg.textAlign = 'center'; mg.fillStyle = '#fff'; world.towns.forEach((t, i) => mg.fillText(t.name ?? NAMES[i % NAMES.length], X(t.x), Z(t.z) - t.r * k - 4 * f)); for (const s of world.sites) mg.fillText(s.name ?? '\u25b2', X(s.x), Z(s.z) - 4 * f); }
-  for (const s of world.stations) { mg.fillStyle = '#5fd38a'; mg.fillRect(X(s.x) - 3 * f, Z(s.z) - 3 * f, 6 * f, 6 * f); }
-  const S = G.ship, Fd = world.field;
-  if (world.harbour && bigMap) mg.fillText('Harbour', X(world.harbour.x), Z(world.harbour.z) - 6 * f);
-  if (Fd && bigMap) mg.fillStyle = '#fff', mg.fillText('Airfield', X(Fd.x), Z(Fd.z) - 64 * k - 4 * f);
-  if (S && S.wait <= 0 && S.landed && !S.crew.some(Boolean)) { // the tower, on every map, while the gunship can be taken
-    const tx = X(Fd.tower.x), tz = Z(Fd.tower.z), r = 6 * f; mg.fillStyle = S.taking && Math.floor(G.t * 4) % 2 ? '#ff4b3a' : '#ffd84a';
-    mg.beginPath(); mg.moveTo(tx, tz - r); mg.lineTo(tx + r, tz); mg.lineTo(tx, tz + r); mg.lineTo(tx - r, tz); mg.fill();
-  }
-  if (S && S.wait <= 0 && !S.landed) dot(S.pos.x, S.pos.z, 5 * f, S.team === me.team ? '#6cb8ff' : '#ff4b3a');
-  for (const d of G.drops) { dot(d.x, d.z, 6 * f, '#ff4b3a'); dot(d.x, d.z, 3 * f, '#ffe680'); } // supply drops
-  if (G.wanted && G.wanted.a !== me) { const p = G.wanted.a.s.pos; dot(p.x, p.z, 7 * f, '#ffd84a'); dot(p.x, p.z, 3.5 * f, '#ff4b3a'); }
-  for (const R of G.rides) if (!R.dead) { const t = R.crew.find(Boolean)?.team; dot(R.pos.x, R.pos.z, (R.kind === 'heli' ? 3.5 : 2.5) * f, t === undefined ? '#e8e2c8' : t === me.team ? '#6cb8ff' : '#ff4b3a'); } // cars and helicopters
-  const z = G.zone;
-  if (z) {
-    mg.fillStyle = 'rgba(50,110,255,.34)'; mg.beginPath(); mg.rect(0, 0, W, W); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7, true); mg.fill();
-    mg.lineWidth = 2 * f; mg.strokeStyle = '#4f8cff'; mg.beginPath(); mg.arc(X(z.x), Z(z.z), Math.max(0, z.r * k), 0, 7); mg.stroke();
-    if (z.to) { mg.lineWidth = 1.5 * f; mg.strokeStyle = '#fff'; mg.beginPath(); mg.arc(X(z.to.x), Z(z.to.z), Math.max(0, z.to.r * k), 0, 7); mg.stroke(); }
-  }
-  if (G.plane) {
-    const P = G.plane; mg.strokeStyle = 'rgba(255,230,120,.8)'; mg.lineWidth = 1.5 * f; mg.setLineDash([6 * f, 5 * f]); mg.beginPath();
-    mg.moveTo(X(P.start.x), Z(P.start.z)); mg.lineTo(X(P.start.x + P.dir.x * P.len), Z(P.start.z + P.dir.z * P.len)); mg.stroke(); mg.setLineDash([]);
-    dot(P.pos.x, P.pos.z, 4 * f, '#ffe680');
-  }
-  for (const a of G.agents) {
-    if (a === me || a.state === 'out' || a.state === 'plane' || a.state === 'jail' || a.inJail !== me.inJail) continue;
-    if (a.team === me.team) dot(a.s.pos.x, a.s.pos.z, (a.state === 'dead' ? 2 : 3.5) * f, a.state === 'down' ? '#ff9c6a' : '#6cb8ff');
-    else if (G.uav > 0 && a.state !== 'dead') dot(a.s.pos.x, a.s.pos.z, 3 * f, '#ff4b3a');
-  }
-  for (const z of G.horde?.list ?? []) if (z.state !== 'dead') dot(z.s.pos.x, z.s.pos.z, 2.5 * z.K.size * f, '#ff4b3a');
-  const mp = me.state === 'plane' && G.plane ? G.plane.pos : me.s.pos, ax = X(mp.x), az = Z(mp.z), s = Math.sin(yaw), c = Math.cos(yaw), r = 7 * f;
-  mg.fillStyle = '#ffd84a'; mg.strokeStyle = '#000'; mg.lineWidth = f; mg.beginPath();
-  mg.moveTo(ax + s * r, az + c * r); mg.lineTo(ax - s * r * 0.6 + c * r * 0.6, az - c * r * 0.6 - s * r * 0.6); mg.lineTo(ax - s * r * 0.6 - c * r * 0.6, az - c * r * 0.6 + s * r * 0.6); mg.closePath(); mg.fill(); mg.stroke();
 }
 
 // ---------- the screen: health, armor, gun, zone, kills, prompts ----------
@@ -511,7 +454,7 @@ function start(m) {
   if (weather.kind !== 'clear') ui.toast({ cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' }[weather.kind]);
   G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
-  paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
+  paused = buying = bigMap = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
   ui.banner(G.M.br ? 'Jump when you are over the place you want' : G.M.zombie ? `Hold the town: ${LAST} rounds, and they grow` : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
@@ -566,7 +509,7 @@ function frame(dt) {
   world.tick(dt);
   if (G) {
     hud(dt);
-    if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); }
+    if ((mapT -= dt) <= 0) { mapT = 0.1; map.draw(G, yaw, bigMap); }
     const st = G.me.state, P = G.plane;
     const far = (o, m) => Math.max(0, 1 - o.distanceTo(camera.position) / m); // nothing is heard beyond m metres
     const S = G.ship, ship = S && S.wait <= 0 && (S.crew.some(Boolean) || !S.landed) ? (st === 'ship' ? 0.45 : 0.7 / (1 + S.pos.distanceTo(camera.position) / 150) * far(S.pos, 450)) : 0;
@@ -596,6 +539,6 @@ renderer.setAnimationLoop(now => {
   if (now - fpsAt > 1000) { $('fps').textContent = Math.round(frames * 1000 / (now - fpsAt)) + ' fps'; frames = 0; fpsAt = now; }
 });
 window.drop = { // for tests
-  world, camera, renderer, scene, fx, pc, start, lobby, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
+  map, world, camera, renderer, scene, fx, pc, start, lobby, weather: setWeather, get G() { return G; }, aim(y, p) { yaw = y; pitch = p; },
   run(n, input = {}) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { Object.assign(edge, input.edge ?? {}); fireHeld = !!input.fire; aimHeld = !!input.aim; for (const k of input.keys ?? []) keys.add(k); frame(1 / 60); } keys.clear(); fireHeld = aimHeld = false; render(); },
 };
