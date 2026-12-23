@@ -62,9 +62,9 @@ export function makeHotbar(el, bag, menu, api) {
       if (TYPES[id]) out.push(act('Set as default', () => setDefault(a, id, e.v)));
       if (e.kind === 'med') out.push(act('Use now', () => { api.closeBag(); api.use('med'); }));
       else out.push(act('Use', () => { if (TYPES[id]) setDefault(a, id, e.v); api.closeBag(); if (a.hand !== id) api.pick(id); }));
-    } else if (e.kind === 'plate') out.push(act('Use now', () => { api.closeBag(); api.use('plate'); }));
+    } else if (e.kind === 'plate' && !e.worn) out.push(act('Use now', () => { api.closeBag(); api.use('plate'); }));
     else if (e.kind === 'goggle') out.push(act('Use', () => { api.closeBag(); api.use('goggles'); }));
-    out.push(act(e.kind === 'wear' ? 'Take off' : 'Drop', () => e.drop()));
+    out.push(act(e.kind === 'wear' || e.worn ? 'Take off' : 'Drop', () => e.drop()));
     if (['nade', 'gear', 'med', 'plate', 'ammo'].includes(e.kind) && e.n > 1) out.push(act('Drop all', () => times(e, e.n)));
     return out;
   }
