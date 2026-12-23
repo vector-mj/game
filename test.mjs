@@ -1947,6 +1947,7 @@ console.log('deadzone hotbar ok');
   const pc = { mx: 0, mz: 0, yaw: 0, pitch: 0, slot: -1, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
   assert(think() < 6, 'the bot heads for the mark');
   put(me, s.x + 6, s.z); Object.assign(me, { state: 'down', downHp: 100, timer: 30 });
+  for (let k = 0; k < 9; k++) think(); // a helper is picked within a quarter second
   assert(think() > 20 && Math.hypot(mate.bot.goal.x - me.s.pos.x, mate.bot.goal.z - me.s.pos.z) < 6, 'the downed come first');
   assert(sector(0, 0) === -1 && WHEEL[sector(0, -80)] === 'enemy' && WHEEL[sector(80, -25)] === 'loot' && WHEEL[sector(-80, -25)] === 'defend');
   assert(said.length > 5);
