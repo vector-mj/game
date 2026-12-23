@@ -57,6 +57,11 @@ canvas { display: block; }
 #hpbar { height: 10px; background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .3); }
 #hp { display: block; height: 100%; background: #f1ede2; transition: width .15s; }
 #hp.low { background: #e0453a; }
+#air { height: 6px; margin-bottom: 4px; background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .3); }
+#air i { display: block; height: 100%; background: #5fd0e0; }
+#air.low i { background: #e0453a; }
+#under { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 35%, rgba(40, 150, 165, .14), rgba(4, 30, 45, .62)); }
+#under[hidden], #air[hidden] { display: none; }
 #kit { display: flex; gap: 14px; margin-top: 6px; font-size: 14px; }
 #weapon { position: fixed; right: 22px; bottom: 20px; text-align: right; }
 #gunname { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
@@ -205,12 +210,12 @@ body.editing #hotbar { display: none; }
 <div id="fps" class="shade"></div>
 <div id="turn" class="shade">Turn your phone sideways to play</div>
 <div id="hud" hidden>
-  <div id="gas" hidden></div><div id="hurt"></div><div id="scope" hidden></div>
+  <div id="under" hidden></div><div id="gas" hidden></div><div id="hurt"></div><div id="scope" hidden></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="marker"></div><div id="dirs"><i></i><i></i><i></i><i></i></div>
   <canvas id="map"></canvas>
   <div id="info" class="shade"><div id="alive"></div><div id="zone"></div><div id="sky"></div></div>
   <div id="flash"></div><div id="feed" class="shade"></div>
-  <div id="vitals" class="shade"><div id="armor"></div><div id="hpbar"><i id="hp"></i></div>
+  <div id="vitals" class="shade"><div id="air" hidden><i></i></div><div id="armor"></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
   <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
   <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>

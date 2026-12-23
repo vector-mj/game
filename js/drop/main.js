@@ -18,6 +18,7 @@ import { SLOTS, makeHotbar, has, choose, settle, handHint } from './hotbar.js';
 import { makeNight, GOGGLES } from './night.js';
 import { LAST } from './zombies.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
+import { AIR, headUnder } from './swim.js';
 import { makeLobby } from './lobby.js';
 loadLayout();
 
@@ -167,7 +168,7 @@ $('pause').onclick = () => pause();
 
 const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, gear: false, gearNext: false, nade: false, nadeNext: false, prone: false, up: false, down: false, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
 function controls(dt) {
-  if (G?.me.state === 'ship' || G?.me.state === 'ride') crouch = false;
+  if (G?.me.state === 'ship' || G?.me.state === 'ride' || G?.me.swim) crouch = false; // in the water, hold it to dive
   if (G?.me.state !== 'ground') { prone = false; tilt = 0; }
   const g = navigator.getGamepads?.()[0], dz = v => Math.abs(v ?? 0) < 0.15 ? 0 : v, b = i => !!g?.buttons[i]?.pressed, hit = i => b(i) && !padWas[i];
   if (g) {
@@ -251,7 +252,7 @@ function view(dt) {
         keepIn(world, piv.set(p.x, p.y + 0.6, p.z), camera.position.set(e.x, camY, e.z), 0.12); // a head can stick out past what stops the body
         fov = lerp(74, zoom ? 74 / zoom : 56, ads);
       } else {
-        const h = st === 'down' ? 0.8 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), 1.75, w.s.swim) - 0.15 * w.s.slide;
+        const h = st === 'down' ? 0.8 : lerp(lerp(lerp(1.62, 1.07, w.s.crouch), 0.7, w.s.prone), headUnder(p.y) ? 1.15 : 1.75, w.s.swim) - 0.15 * w.s.slide;
         camY = camY === null ? p.y + h : camY + (p.y + h - camY) * Math.min(1, dt * 14);
         let side = 0.35 + 0.5 * w.s.peek;
         side = Math.sign(side) * Math.min(Math.abs(side), Math.max(0, world.ray(piv.set(p.x, camY, p.z), dir.copy(cr).multiplyScalar(Math.sign(side)), 1.1).t - 0.2)); // not out through a wall
@@ -261,9 +262,9 @@ function view(dt) {
         tp.copy(piv).addScaledVector(dir, clamp(hit - 0.3, 0, len)); // back against a wall, the eye stays on this side of it
         tp.y -= 0.5; world.push(tp, 0.12, 0.6); tp.y += 0.5; // and a little off a wall beside it, or its edge would show the other side
         camera.position.lerpVectors(tp, keepIn(world, dir.set(p.x, p.y + 0.6, p.z), eye.copy(w.s.eye), 0.12), k * k * (3 - 2 * k));
-        if (w.swim) camera.position.y = Math.max(camera.position.y, 0.35);
         fov = lerp(70, zoom ? 70 / zoom : 52, ads);
       }
+      if (w.swim) camera.position.y = headUnder(p.y) ? Math.max(Math.min(camera.position.y, -0.6), world.height(camera.position.x, camera.position.z) + 0.3) : Math.max(camera.position.y, 0.6); // on the same side of the surface as your head, clear of the waves
       camera.lookAt(dir.copy(camera.position).add(cf));
       const sway = mine ? (G.stats(w).sway ?? 0) * clamp((ads - 0.85) / 0.15, 0, 1) * (w.prone ? 0.35 : w.crouch ? 0.6 : 1) * 0.0025 : 0; // a fitted scope drifts; the shots go with it
       if (sway) { const t = performance.now() / 1000; camera.rotateX(Math.sin(t * 1.7) * sway); camera.rotateY(Math.sin(t * 1.1) * sway); }
@@ -286,6 +287,17 @@ function view(dt) {
   const at = G ? G.watch().s.pos : camera.position;
   sun.position.copy(at).addScaledVector(SUN, 220); sun.target.position.copy(at);
   fx.ears.copy(camera.position); fx.right.set(-Math.cos(yaw), 0, Math.sin(yaw));
+}
+
+// ---------- below the surface: blue-green haze, no sky, dull sounds ----------
+const DEEP = new THREE.Color(0x0e4450), wetSea = new THREE.Color();
+function underwater() { // after the night, which sets the haze afresh every frame
+  const depth = -camera.position.y, under = !!G && depth > 0;
+  sky.visible = !under; scene.background = under ? wetSea.copy(DEEP).multiplyScalar(Math.max(0.25, 1 - depth / 14) * (1 - 0.8 * G.dark)) : null;
+  if (under) { scene.fog.color.copy(wetSea); scene.fog.near = 0.5; scene.fog.far = 28; }
+  if (under && G.zone) G.zone.wall.visible = false; // its bands show as a hard strip down here
+  $('under').hidden = !under;
+  fx.underwater(under); fx.loop('deep', under && !paused && !G.over ? 0.5 : 0);
 }
 
 // ---------- the grenade's way through the air: dots, and a big one where it ends ----------
@@ -423,6 +435,8 @@ function hud(dt) {
   flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT / 1.2);
   if ((hudT -= dt) > 0 || document.body.classList.contains('editing')) return;
   hudT = 0.1;
+  $('air').hidden = !(w.air < AIR - 0.05 && (w.state === 'ground' || w.state === 'down'));
+  $('air').firstChild.style.width = w.air / AIR * 100 + '%'; $('air').classList.toggle('low', w.air < AIR * 0.25);
   const hp = w.state === 'down' ? w.downHp : Math.max(0, w.hp);
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
   protectHud.show(w);
@@ -455,7 +469,8 @@ function hud(dt) {
     set('melee', mine && st === 'ground' && w.blade && !w.swim);
     set('swap', hands && w.guns[1]); set('seat', mine && (ride || ship));
     set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1, g.melee ? 'NEXT' : 'NADE TYPE');
-    if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'gear', 'gearNext', 'swap', 'prone', 'crouch', 'jump']) $(id).hidden = true;
+    if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'gear', 'gearNext', 'swap', 'prone']) $(id).hidden = true;
+    if (w.swim && mine && st === 'ground') { set('jump', true, 'UP'); set('crouch', true, 'DIVE'); }
     if (driver || w.swim) fireHeld = false;
   }
   const M = G.M, z = G.zone;
@@ -469,7 +484,7 @@ function hud(dt) {
   const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
-  show($('prompt'), wet && !pr ? 'Swimming: guns come out again on land' : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
+  show($('prompt'), wet && !pr ? (touch ? 'Swimming: hold DIVE to go under, UP to rise' : `Swimming: hold ${K('crouch')} to dive, ${K('jump')} to rise`) : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);
   $('use').hidden = !(touch && pr); if (touch && pr) show($('use'), pr.replace('Open the ', ''));
   $('aim').classList.toggle('on', aimTap); $('crouch').classList.toggle('on', crouch); $('prone').classList.toggle('on', prone); $('throw').classList.toggle('on', aiming);
 }
@@ -602,6 +617,7 @@ function frame(dt) {
   }
   view(dt);
   night.update(G ?? lobby.night, weather);
+  underwater();
   drawArc();
   fx.update(dt);
   world.tick(dt);

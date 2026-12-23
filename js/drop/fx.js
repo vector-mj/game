@@ -1,5 +1,6 @@
 // Effects: bullet trails, flashes, smoke and fire, rubble, glass, marks, and every sound, all made by code.
 import * as THREE from '../../vendor/three.js';
+import { waveAt } from './look.js';
 import { makeGunSounds } from './gunsound.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -241,6 +242,36 @@ export function makeFx(scene, { low = false } = {}) {
       const p = chunks.add(px, py, pz, color, plank ? w * 0.6 : w * (0.8 + Math.random() * 0.8), plank ? w * 0.35 : w * 0.4, plank ? w * (3 + Math.random() * 4) : w, life, 0);
       p.vx = rand(speed) + (out?.x ?? 0); p.vy = Math.random() * speed * 0.8 + (out?.y ?? 0); p.vz = rand(speed) + (out?.z ?? 0);
       land(p, y);
+    }
+  }
+
+  // ---------- water: drops, rings on the surface, bubbles below ----------
+  const bubbles = pieces(low ? 70 : 160, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
+  const ringGeo = new THREE.RingGeometry(0.82, 1, 20).rotateX(-Math.PI / 2);
+  const rings = many(low ? 14 : 28, () => { const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe4f2f4, transparent: true, depthWrite: false })); r.visible = false; scene.add(r); return r; });
+  let ringNext = 0;
+  function ripple(x, z, size, a = 0.45, life = 1.4) {
+    const r = rings[ringNext++ % rings.length];
+    Object.assign(r.userData, { t: 0, life, size, a }); r.position.set(x, 0, z); r.visible = true; r.material.opacity = 0;
+  }
+  function bubble(x, y, z, n, spread = 0.15) {
+    for (let k = 0; k < n; k++) {
+      const by = y + rand(spread), size = 0.008 + Math.random() * 0.022, p = bubbles.add(x + rand(spread), by, z + rand(spread), 0xcfeaf2, size, size, size, 1, -99, 0);
+      p.vy = 0.45 + Math.random() * 0.6; p.vx = rand(0.2); p.vz = rand(0.2); p.life = Math.max(0.1, Math.min(1.8, -by / p.vy)); // they end at the top
+    }
+  }
+  function spray(x, z, n, speed, size) {
+    const y = waveAt(x, z);
+    burst(s.set(x, y + 0.05, z), n, 0xdcecef, { dir: sky, speed, spread: 0.75, size, life: 0.7, floor: y - 0.1, into: streaks });
+  }
+  function tickWater(dt) {
+    bubbles.update(dt);
+    for (const r of rings) {
+      if (!r.visible) continue;
+      const u = r.userData, k = (u.t += dt) / u.life;
+      if (k >= 1) { r.visible = false; continue; }
+      r.position.y = waveAt(r.position.x, r.position.z) + 0.03;
+      r.scale.setScalar(u.size * (0.25 + 0.75 * Math.sqrt(k))); r.material.opacity = u.a * Math.min(1, k * 8) * (1 - k);
     }
   }
 
@@ -533,14 +564,15 @@ export function makeFx(scene, { low = false } = {}) {
     },
     clear() { // a new match: nothing left lying about
       for (const p of parts) p.t = p.life;
-      for (const k of [bits, streaks, cases, chunks, shards]) k.clear();
+      for (const k of [bits, streaks, cases, chunks, shards, bubbles]) k.clear();
+      for (const r of rings) r.visible = false;
       for (let i = 0; i < TE; i++) teeth.setMatrixAt(i, zero);
       for (let i = 0; i < MK; i++) { mk[i].on = false; marks.setMatrixAt(i, zero); }
       teeth.instanceMatrix.needsUpdate = marks.instanceMatrix.needsUpdate = true; geo.instanceCount = drawn = 0;
     },
     update(dt) {
       this.time += dt;
-      bits.update(dt); streaks.update(dt); cases.update(dt); chunks.update(dt); shards.update(dt);
+      tickWater(dt); bits.update(dt); streaks.update(dt); cases.update(dt); chunks.update(dt); shards.update(dt);
       drawPuffs(dt);
       for (let i = 0; i < TR; i++) {
         const t = tr[i];
@@ -580,6 +612,27 @@ export function makeFx(scene, { low = false } = {}) {
       return light ? 0.24 : stage === 2 ? 0.14 : 0.45;
     },
     shards(at) { burst(at, 26, 0xcfe4ee, { speed: 4, spread: 1, size: 0.035, life: 1.1, floor: at.y - 1.8 }); this.play('clink', at, 0.8, { far: 12 }); },
+    // ---------- water ----------
+    splash(at, power = 0.5, mine = false) { // going in, going under, coming up
+      spray(at.x, at.z, Math.round(6 + 26 * power), 1.5 + 3.5 * power, 0.022);
+      ripple(at.x, at.z, 0.8 + 1.8 * power, 0.6, 1.8); if (power > 0.5) ripple(at.x, at.z, 0.7, 0.6, 1);
+      if (at.y < -1) bubble(at.x, -0.5, at.z, Math.round(4 + 20 * power), 0.6);
+      this.play('splashIn', mine ? null : at, 0.25 + 0.6 * power, { far: 14 });
+    },
+    stroke(style, at, feet, mine = false) { // one arm pull or kick; 'breath' lets out air
+      const under = feet < -1.65, from = mine ? null : at;
+      if (style === 'breath') { if (under) { bubble(at.x, at.y, at.z, 6, 0.08); this.play('bubbles', from, 0.35, { far: 6 }); } return; }
+      if (under) { bubble(at.x, Math.min(at.y, -0.15), at.z, 3); this.play('strokeDeep', from, 0.35, { far: 6 }); return; }
+      ripple(at.x, at.z, style === 'tread' ? 0.9 : 0.55, style === 'tread' ? 0.25 : 0.45);
+      if (style === 'tread') return;
+      spray(at.x, at.z, style === 'crawl' ? 8 : 2, style === 'crawl' ? 2.2 : 1, 0.016);
+      this.play('stroke', from, style === 'crawl' ? 0.45 : 0.25, { far: 8 });
+    },
+    underwater(on) { // all sound goes dull below the surface
+      const S = this.sound;
+      if (!S || on === !!S.wet) return;
+      S.wet = on; S.muffle.frequency.setTargetAtTime(on ? 700 : 20000, S.ac.currentTime, 0.08);
+    },
     // ---------- sound ----------
     async start() {
       if (this.sound) return this.sound.ac.resume();
@@ -729,5 +782,17 @@ async function makeSounds(rate) {
     many(3, () => one(1.3, o => { click(o, 0, 3200, 1.4, 0.03); play(noise(o, 0.3), filt(o, 'highpass', 2500), env(o, 0, 0.7, 0.07), o.destination); for (let k = 0; k < 28; k++) { const at = 0.02 + Math.random() ** 2 * 0.9, f = 2200 + Math.random() * 5500; play(tone(o, 'sine', f, f * 0.98, 1.3), env(o, at, 0.03 + Math.random() * 0.09 * (1 - at), 0.02), o.destination); } })),
     many(2, () => one(0.7, o => { play(noise(o, 0.2), filt(o, 'lowpass', 900), env(o, 0, 1.3, 0.05), o.destination); for (let k = 0; k < 9; k++) click(o, Math.random() ** 2 * 0.5, 500 + Math.random() * 1600, 0.5 + Math.random(), 0.012); })),
   ]);
-  return { glass, crunch, blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor, launcher, beep, step, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
+  // water: a plunge, an arm through it, bubbles, a gasp for air, choking, and the hum down there
+  const sweep = (o, type, f0, f1, dur, Q = 0.8) => { const b = filt(o, type, f0, Q); b.frequency.setValueAtTime(f0, 0); b.frequency.exponentialRampToValueAtTime(f1, dur); return b; };
+  const blub = (o, at, f) => { const s = o.createOscillator(); s.frequency.setValueAtTime(f, at); s.frequency.exponentialRampToValueAtTime(f * 2.2, at + 0.06); s.start(at); s.stop(at + 0.09); s.connect(env(o, at, 0.3, 0.02, 0.005)).connect(o.destination); };
+  const [splashIn, stroke, strokeDeep, bubbles, gasp, choke, deep] = await Promise.all([
+    many(2, () => one(1, o => { play(noise(o, 0.8), sweep(o, 'lowpass', 5000, 500, 0.6), env(o, 0, 0.9, 0.12, 0.01), o.destination); for (let k = 0; k < 8; k++) blub(o, 0.08 + Math.random() * 0.6, 180 + Math.random() * 400); })),
+    many(3, () => one(0.5, o => play(noise(o, 0.45), sweep(o, 'bandpass', 700 + Math.random() * 500, 2600, 0.3, 1.4), env(o, 0, 0.5, 0.08, 0.09), o.destination))),
+    many(2, () => one(0.6, o => { play(noise(o, 0.55), sweep(o, 'lowpass', 250, 650, 0.3), env(o, 0, 0.8, 0.12, 0.15), o.destination); blub(o, 0.2 + Math.random() * 0.2, 250 + Math.random() * 200); })),
+    many(3, () => one(0.7, o => { for (let k = 0; k < 7; k++) blub(o, Math.random() * 0.55, 300 + Math.random() * 600); })),
+    one(0.8, o => { play(noise(o, 0.6), sweep(o, 'bandpass', 800, 2200, 0.35, 2), env(o, 0, 0.9, 0.09, 0.2), o.destination); play(noise(o, 0.3), filt(o, 'bandpass', 700, 1.5), env(o, 0.55, 0.3, 0.06, 0.04), o.destination); }),
+    one(0.7, o => { for (let k = 0; k < 10; k++) blub(o, k * 0.04 + Math.random() * 0.03, 140 + Math.random() * 180); play(tone(o, 'sine', 150, 80, 0.5), env(o, 0, 0.35, 0.15, 0.03), o.destination); }),
+    one(3, o => play(noise(o, 3), filt(o, 'lowpass', 260), lfo(o, 0.4, 0.4), hold(o, 0.9), o.destination)),
+  ]);
+  return { splashIn, stroke, strokeDeep, bubbles, gasp, choke, deep, glass, crunch, blast, pop, rumble, ring, fire, pin, clink, toss, hiss, bang, alarm, slide, engine, rotor, launcher, beep, step, hit, marker, kill, plate, heal, cash, pickup, chute, land, whiz, plane, wind, buzz };
 }
