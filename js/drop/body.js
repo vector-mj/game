@@ -332,7 +332,20 @@ export const GRIPQ = (() => {
   const point = (down, front) => { const y = down.clone().negate().normalize(), z = front.clone().addScaledVector(y, -front.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V().crossVectors(y, z), y, z)); };
   return [point(new V(-0.25, -0.25, 0.93), new V(0, 1, 0)), point(new V(0, -0.955, -0.296), new V(0, 0.3, 1))]; // how each hand turns on the gun
 })();
-export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
+// the grip bent less or more, joint by joint. line: the joints, from the wrist. curl: 1 as it grips, 0 straight
+function bend(line, curl) {
+  const p = line.map(v => new V(...v)), R = new THREE.Quaternion(), first = p[0].clone().normalize(), was = first.clone(), at = p[0].clone(), out = [line[0]];
+  for (let i = 1; i < p.length; i++) {
+    const d = p[i].clone().sub(p[i - 1]), len = d.length(), q = new THREE.Quaternion().setFromUnitVectors(was, d.normalize());
+    q.premultiply(R.clone().invert()).multiply(R); // the same turn, as the finger is turned now
+    const half = Math.acos(clamp(q.w, -1, 1)), axis = new V(q.x, q.y, q.z).normalize();
+    R.multiply(q.setFromAxisAngle(axis, 2 * half * curl[i - 1])); was.copy(d);
+    out.push(at.addScaledVector(d.copy(first).applyQuaternion(R), len).toArray());
+  }
+  return out;
+}
+// s: 0 left, 1 right. pose: null as it grips, or { fingers: curl for each of the four, thumb: 'open' | 'pinch' }
+export function hand(M, P, look, lod, s, pose) {
   const { sweep, blob } = M, k = s ? -1 : 1, bone = s ? 11 : 8, W = [bone, bone, 0], at = [0.2 * k, 0.945, 0], inv = GRIPQ[s].clone().invert(), q = new V();
   const thin = P.female ? 0.87 : P.build === 'muscular' || P.build === 'heavy' ? 1.08 : 1;
   const bind = ([x, y, z]) => { q.set(x, y, z).applyQuaternion(inv); return [at[0] + q.x, at[1] + q.y, at[2] + q.z]; }; // from the wrist, in the gun's frame
@@ -357,6 +370,8 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
     const y = 0.02 - 0.0215 * (i - 1);
     return { r, line: [rel(-0.028, y + 0.006, 0.008), rel(-0.014, y - 0.002, 0.034), rel(0.012, y - 0.006, 0.033), rel(0.024, y - 0.006, 0.012)] };
   });
+  const held = fingers.map(f => f.line.map(bind)); // the grip: the backs of the fingers are told from it
+  if (pose) fingers.forEach((f, i) => { f.line = bend(f.line, pose.fingers[i]); });
   if (lod > 1) { // too far to count them: a curled slab
     const mid = fingers[1].line.map((p, i) => p.map((v, a) => (v + fingers[2].line[i][a]) / 2));
     sweep(mid.map(bind), [0.022, 0.016], W, palm, { n: 4, open: openFinger(1.5), openFlat: inX });
@@ -370,11 +385,11 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
     const c = curl(pts), f = curl(flatPts), thick = [1.14, 0.96, 1.08, 0.9, 1, 0.83, 0.74].map(k => [r * k, r * k]); // swelling at each joint
     sweep(c.slice(0, 5), thick.slice(0, 5), W, palm, { n, flat: flatN(), round: 0.5, open: f.slice(0, 5), openFlat: inX });
     sweep(c.slice(4), thick.slice(4), W, tips, { n, flat: flatN(), round: 1.2, open: f.slice(4), openFlat: inX });
-    const grip = bind(C), out = v => { const d = v.map((x, i) => x - grip[i]), l = Math.hypot(...d) || 1; return d.map(x => x / l); }; // the back of a finger looks away from what it holds
+    const was = curl(held[i]), out = k => turned(was[k].map((x, j) => x - bind(C)[j]), was[4], was[6], c[4], c[6]); // the back of a finger looks away from what it holds
     if (tips[1] === 6) { // a nail
-      const o = out(c[5]);
+      const o = out(5);
       sweep([between(c[4], c[6], 0.45), between(c[4], c[6], 0.95)].map(p => p.map((v, i) => v + o[i] * r * 0.68)), [r * 0.55, r * 0.22], W, [mix(look.skin, 0xe8b0a8, 0.45), 0], { n: 6, flat: o, open: [between(f[4], f[6], 0.45), between(f[4], f[6], 0.95)], openFlat: inX });
-    } else { const o = out(c[4]); sweep([c[4], c[5]], [r * 1.04, r * 1.04], W, [mix(glove, 0x000000, 0.35), 5], { n, flat: o, round: 0.2, open: [f[4], f[5]], openFlat: inX }); } // the hem of a glove's finger
+    } else { const o = out(4); sweep([c[4], c[5]], [r * 1.04, r * 1.04], W, [mix(glove, 0x000000, 0.35), 5], { n, flat: o, round: 0.2, open: [f[4], f[5]], openFlat: inX }); } // the hem of a glove's finger
   }
   if (!lod && glove !== null) { // a padded guard over the knuckles and a seam down to the wrist
     const knuckles = fingers.map(f => bind(f.line[0])), grip = bind(C), lift = p => { const d = p.map((x, i) => x - grip[i]), l = Math.hypot(...d) || 1; return p.map((x, i) => x + d[i] / l * 0.008); };
@@ -383,9 +398,15 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
     for (const [i, p] of knuckles.entries()) blob(lift(p), 0.0072, 0.0072, 0.0072, W, guard, { nu: 8, nv: 5, open: flatK[i] });
     for (const i of [0, 2]) sweep([at, between(at, lift(knuckles[i]), 0.55), lift(knuckles[i])], 0.0019, W, [mix(glove, 0x9a9a90, 0.25), 5], { n: 4, open: [at, between(at, flatK[i], 0.55), flatK[i]] });
   }
-  const thumb = s ? [[0.008, -0.012, -0.008], rel(0.002, 0.052, -0.03), rel(0.026, 0.042, -0.008), rel(0.027, 0.03, 0.02)] : [[-0.004, 0.006, 0.02], rel(0.03, -0.012, -0.014), rel(0.032, 0.008, 0.016), rel(0.03, 0.018, 0.045)];
+  let thumb = s ? [[0.008, -0.012, -0.008], rel(0.002, 0.052, -0.03), rel(0.026, 0.042, -0.008), rel(0.027, 0.03, 0.02)] : [[-0.004, 0.006, 0.02], rel(0.03, -0.012, -0.014), rel(0.032, 0.008, 0.016), rel(0.03, 0.018, 0.045)];
+  const was = thumb.map(bind);
+  if (pose?.thumb) { // open: swung out from the gun. pinch: its tip to the first finger's
+    const p = thumb.map(v => new V(...v));
+    if (pose.thumb === 'open') { const c = new V(...C), away = new V(); for (let i = 1, at = p[0].clone(); i < 4; i++) thumb[i] = at.add(away.copy(p[i]).sub(c).normalize().multiplyScalar(0.8).add(p[i].clone().sub(p[i - 1]).normalize()).setLength(p[i].distanceTo(p[i - 1]))).toArray(); }
+    else { const tip = new V(...fingers[0].line[3]), away = p[0].clone().lerp(tip, 0.5).sub(new V(...C)).normalize(); for (let i = 1, at = p[0].clone(); i < 4; i++) thumb[i] = at.add(tip.clone().addScaledVector(away, [0.035, 0.014, 0][i - 1]).sub(at).setLength(p[i].distanceTo(p[i - 1]))).toArray(); } // no longer than it is
+  }
   const t = thumb.map(bind);
-  if (!lod && tips[1] === 6) { const d = [0, 1, 2].map(i => t[3][i] - bind(C)[i]), l = Math.hypot(...d) || 1, o = d.map(v => v / l); sweep([0.45, 0.95].map(k => between(t[2], t[3], k).map((v, i) => v + o[i] * 0.0054 * thin)), [0.0046 * thin, 0.0019], W, [mix(look.skin, 0xe8b0a8, 0.45), 0], { n: 6, flat: o, open: [0.45, 0.95].map(k => between(openThumb[2], openThumb[3], k)), openFlat: inX }); }
+  if (!lod && tips[1] === 6) { const o = turned([0, 1, 2].map(i => was[3][i] - bind(C)[i]), was[2], was[3], t[2], t[3]); sweep([0.45, 0.95].map(k => between(t[2], t[3], k).map((v, i) => v + o[i] * 0.0054 * thin)), [0.0046 * thin, 0.0019], W, [mix(look.skin, 0xe8b0a8, 0.45), 0], { n: 6, flat: o, open: [0.45, 0.95].map(k => between(openThumb[2], openThumb[3], k)), openFlat: inX }); }
   sweep(t.slice(0, 3), [[0.015 * thin, 0.014 * thin], [0.012 * thin, 0.011 * thin], [0.01 * thin, 0.0098 * thin]], W, palm, { n, flat: flatN(), round: 0.6, open: openThumb.slice(0, 3), openFlat: inX });
   sweep(t.slice(2), [[0.0094 * thin, 0.0094 * thin], [0.0076 * thin, 0.007 * thin]], W, tips, { n, flat: flatN(), open: openThumb.slice(2), openFlat: inX });
   if (lod > 1 || glove === null) return;
@@ -393,6 +414,12 @@ export function hand(M, P, look, lod, s) { // s: 0 left, 1 right
   const arm = [bone - 1, bone - 1, 0], ring = (y, rx, rz) => [...Array(13)].map((_, i) => { const a = i / 12 * PI * 2; return [at[0] + rx * sin(a), y, rz * cos(a)]; });
   sweep(ring(0.962, 0.0285 * thin, 0.0235 * thin), [0.0025, 0.012], arm, [mix(glove, 0x808078, 0.12), 5], { n: 6, flat: [0, 1, 0], round: 0 });
   if (!lod) { blob([at[0] + 0.031 * k * thin, 0.962, 0.002], 0.004, 0.011, 0.017, arm, [mix(glove, 0x808078, 0.35), 5], { e: 0.3, nu: 10, nv: 6 }); }
+}
+
+// a direction carried round as the stretch a0-b0 turns into a-b
+function turned(o, a0, b0, a, b) {
+  const dir = (p, q) => new V(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize();
+  return new V(...o).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dir(a0, b0), dir(a, b))).toArray();
 }
 
 // ---------- boots ----------

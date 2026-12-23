@@ -9,6 +9,7 @@ import { WEAR, wearParts } from './wear.js';
 import { dressGear, PACK_DEPTH } from './gearmodels.js';
 import { makeObject, haveObject } from './objects.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
+import { fingers, showHands } from './hands.js';
 export { GUNS, makeGun, person, heft };
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
@@ -213,7 +214,8 @@ export class Soldier {
     // one mesh per level of detail, on the same bones; only the one in view is drawn
     const full = { ...LOOK, ...colours };
     this.skin = skeleton;
-    const lod = this.levels(skeleton, BODYMAT, (i, lazy) => body(full, this.seed, i, lazy));
+    this.look = full; this.shape = (i, lazy) => body(full, this.seed, i, lazy);
+    const lod = this.levels(skeleton, BODYMAT, this.shape);
     this.mesh = lod.levels[1].object;
     this.obj = skipHidden(new THREE.Group());
     this.mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0).scale(1, 1.4, 1), MARK); this.mark.position.y = 2.3; this.mark.renderOrder = 10; this.mark.visible = false;
@@ -266,6 +268,7 @@ export class Soldier {
         m.updateMorphTargets();
       }
       if (m.morphTargetInfluences?.length) m.morphTargetInfluences[0] = this.flatHands ?? 0; // fingers laid open on the ground
+      if (shape === this.shape) showHands(this, m);
     };
     return lod;
   }
@@ -295,7 +298,7 @@ export class Soldier {
   fire(kick = 0.01) { // only what is seen: the camera and the aim are the game's business
     const [flip, back, k, usual] = KICK[GUNS[this.gun.kind].cls] ?? KICK.rifle, a = clamp(kick / usual, 0.6, 1.8) * (1 - 0.6 * this.ads) * Math.sqrt(k) / 0.45;
     this.rise.v += flip * a; this.kick.v += back * a; this.side = -(this.side ?? 1); this.roll.v += this.side * flip * a * 0.3;
-    this.fired = 0; this.raise = 1;
+    this.pulled = 1; this.fired = 0; this.raise = 1;
   }
   hit(dir, head) { // pushed by a bullet going along dir
     const f = Math.sin(this.legYaw) * dir.x + Math.cos(this.legYaw) * dir.z, s = Math.cos(this.legYaw) * dir.x - Math.sin(this.legYaw) * dir.z;
@@ -699,6 +702,7 @@ export class Soldier {
     if (shows && this._prop?.userData.kind !== what) { if (this._prop) this.obj.remove(this._prop); this._prop = this.act.gear ? inHand(what, [0, -0.2, 0.03]) : inHand(what, prop[3], prop[4]); if (what === 'plate') this._prop.children[0].rotation.y = Math.PI; else if (what === 'syringe') this._prop.children[0].scale.setScalar(1.3); this._prop.userData.kind = what; this.obj.add(this._prop); }
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
+    fingers(this, dt);
     const { feed, loads, how = 'mag' } = GUNS[G.kind];
     if (r !== null) {
       let shown, held;

@@ -1805,6 +1805,17 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (const seed of [0, 7, 23]) assert(lighter([0, 1, 2].map(l => buildBody({ skin: 0xc69c7d }, seed, l))), 'deadzone looks: a body');
   for (const name in WEAR) assert(lighter([0, 1, 2].map(l => wearParts(name, true, l)[0][0])), `deadzone looks: ${name}`);
 }
+{ // Deadzone fingers: the grip at rest, a pull on a shot, the pose asked for, and hands of their own with a shape each
+  const { handShapes, setHand } = await import('./js/drop/hands.js'), flat = { floor: () => 0, push() {} }, s = new Soldier(), step = n => { for (let i = 0; i < n; i++) s.update(1 / 60, flat); };
+  step(30);
+  assert(s.curls.every(w => w < 0.1), 'deadzone fingers: at rest they grip');
+  s.fire(); step(2); assert(s.curls[4] > 0.8, 'deadzone fingers: the trigger is pulled'); step(30); assert(s.curls[4] < 0.1);
+  for (let i = 0; i < 30; i++) { setHand(s, 0, 'open'); step(1); }
+  assert(s.curls[0] > 0.9 && s.curls[1] < 0.1, 'deadzone fingers: one hand opens');
+  const g = handShapes({ skin: 0xc69c7d }, 1);
+  assert.equal(g.morphAttributes.position.length, s.curls.length + 1);
+  for (const m of g.morphAttributes.position) assert(m.array.every(Number.isFinite) && m.array.some(v => Math.abs(v) > 0.005), 'deadzone fingers: every shape moves something');
+}
 { // Deadzone downed: on hands and knees, which stay where they are put, and nothing under the ground
   const flat = { floor: () => 0, push() {} }, s = new Soldier(), step = (n, vz) => { for (let i = 0; i < n; i++) { s.pos.z += vz / 60; s.vel.set(0, 0, vz); s.update(1 / 60, flat); } };
   step(10, 0); s.mode = 'down'; step(120, 0);
