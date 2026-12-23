@@ -423,7 +423,7 @@ function hud(dt) {
   const H = G.horde;
   show($('alive'), H ? `<b>Round ${H.round || 1}</b> of ${LAST} · ${H.phase === 'fight' ? H.left() + ' zombies' : 'quiet'} · ${me.kills} kills` : M.br ? `<b>${G.alive}</b> alive${M.size > 1 ? ` · ${G.teamsLeft} squads` : ''} · ${me.kills} kills` : `<b style="color:#8cc8ff">${G.score[0]}</b> blue · red <b style="color:#ff8f80">${G.score[1]}</b> · ${me.kills} kills`);
   show($('zone'), H ? (H.phase === 'break' ? `${H.round ? 'Next' : 'First'} round in ${fmt(Math.ceil(H.t))}${H.round ? ' · buy at the green station' : ''}` : '') : z ? (w.outside ? '<b style="color:#8fbcff">Get inside the zone</b>' : z.t < z.wait ? `Zone moves in ${fmt(z.wait - z.t)}` : z.to.r > 0.5 || z.r > 0.5 ? `Zone closing ${fmt(Math.max(0, z.wait + z.shrink - z.t))}` : '') : `Time left ${fmt(Math.max(0, 600 - G.t))}`);
-  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
+  const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? me.helper ? `Downed. ${me.helper.name} ${me.helper.reviving === me ? 'is helping you' : `is coming to help: ${Math.round(me.helper.s.pos.distanceTo(me.s.pos))} m`} · ${Math.ceil(me.timer)} s` : `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
   const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
@@ -549,13 +549,15 @@ function frame(dt) {
     wn.hidden = !G.warn; if (G.warn) wn.textContent = (G.warn === 'Missile' ? 'MISSILE' : 'LOCKED ON') + (fl ? (touch ? ' · FLARE' : ` · ${K('flare')} flares ×${V0.flares}`) : '');
     if (G.warn && (warnT -= dt) <= 0) { warnT = G.warn === 'Missile' ? 0.14 : 0.4; fx.play('beep', null, 0.35, { rate: 1.7 }); }
     $('flare').hidden = !(touch && fl);
+    const help = G.me.state === 'down' ? G.me.helper : null; // the one coming for you is marked from any distance, even off screen
     let n = 0; // names over your teammates
     for (const a of G.agents) {
       if (a === G.me || a.team !== G.me.team || !SHOWN.has(a.state) || a.inJail !== G.me.inJail || n >= 8) continue;
-      const d = a.s.pos.distanceTo(camera.position); if (d > (G.M.br ? 150 : 50)) continue;
-      const q = lockAt.set(a.s.pos.x, a.s.pos.y + 2.1, a.s.pos.z).project(camera); if (q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) continue;
+      const d = a.s.pos.distanceTo(camera.position); if (a !== help && d > (G.M.br ? 150 : 50)) continue;
+      const q = lockAt.set(a.s.pos.x, a.s.pos.y + 2.1, a.s.pos.z).project(camera);
+      if (q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) { if (a !== help) continue; q.x = q.z > 1 ? (q.x > 0 ? -0.85 : 0.85) : clamp(q.x, -0.85, 0.85); q.y = q.z > 1 ? 0 : clamp(q.y, -0.8, 0.8); }
       const el = tags[n++] ??= $('hud').appendChild(Object.assign(document.createElement('div'), { className: 'tag' }));
-      el.hidden = false; el.textContent = a.name + (a.state === 'down' ? ' (down)' : ''); el.style.left = (q.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - q.y) / 2 * innerHeight + 'px';
+      el.hidden = false; el.textContent = a === help ? `+ ${a.name} ${Math.round(a.s.pos.distanceTo(G.me.s.pos))} m` : a.name + (a.state === 'down' ? ' (down)' : ''); el.style.left = (q.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - q.y) / 2 * innerHeight + 'px';
     }
     for (let k = n; k < tags.length; k++) tags[k].hidden = true;
   }
