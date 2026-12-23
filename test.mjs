@@ -31,7 +31,7 @@ import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 import { protect, absorb, strip, insert, stow, cap, canPlate, fresh, lootLevel, HELMET, PLATE, PACK } from './js/drop/protect.js';
-import { MAX_MARKS, drawMarks, clickMarks, sector, WHEEL } from './js/drop/marks.js';
+import { drawMarks, clickMarks, sector, WHEEL } from './js/drop/marks.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -1914,7 +1914,7 @@ console.log('deadzone nature ok');
   D.dispose();
 }
 console.log('deadzone hotbar ok');
-// Deadzone marks: what is under the sight, three each, only your side reacts, loot marks go with the loot, the map toggles
+// Deadzone marks: what is under the sight, one place and one thing each, only your side reacts, loot marks go with the loot, the map toggles
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), said = [], Q = { vis: 200, anim: 90, items: 60 };
   const ui = new Proxy({}, { get: (_, k) => k === 'mark' ? m => said.push(m) : () => {} });
@@ -1933,8 +1933,20 @@ console.log('deadzone hotbar ok');
   assert(!G.marks.includes(loot), 'gone when the thing is taken');
   assert.equal(M.ping(me, eye, new THREE.Vector3(0, -1, 0)).kind, 'spot');
   assert.equal(M.ping(me, eye, new THREE.Vector3(0, 1, 0)), null, 'nothing in the sky');
-  for (let k = 0; k < 8; k++) M.add(me, 'danger', M.ground(s.x + k * 10, s.z));
-  assert.equal(G.marks.filter(m => m.by === me).length, MAX_MARKS);
+  const own = () => G.marks.filter(m => m.by === me).map(m => m.kind).join();
+  for (const k of ['go', 'loot', 'danger', 'loot', 'defend']) M.add(me, k, M.ground(s.x + 10, s.z));
+  assert.equal(own(), 'loot,defend', 'one place and one thing');
+  for (let k = 0; k < 4; k++) M.add(mate, 'go', M.ground(s.x + k * 10, s.z - 30));
+  assert.equal(G.marks.filter(m => m.by === mate).length, 1, 'bots too');
+  G.marks.length = 0;
+  const far10 = M.add(me, 'go', M.ground(s.x + 10, s.z)), at = toward(new THREE.Vector3(far10.x, far10.y, far10.z));
+  M.ping(me, eye, at); assert.equal(own(), '', 'marked again: gone');
+  M.ping(me, eye, at); M.ping(me, eye, at, 'remove'); assert.equal(own(), '', 'Remove on the one under the sight');
+  M.add(me, 'go', M.ground(s.x + 10, s.z)); M.add(me, 'loot', M.ground(s.x - 10, s.z));
+  assert(M.ping(me, eye, new THREE.Vector3(0, 1, 0), 'remove') && own() === '', 'Remove at nothing takes all yours');
+  assert.equal(M.ping(me, eye, at, 'remove'), null);
+  assert.equal(G.marks.filter(m => m.by === mate).length, 0);
+  M.add(me, 'go', M.ground(s.x + 10, s.z));
   M.tick(100); assert.equal(G.marks.length, 0, 'they run out');
   // the map: a transform that is turned and scaled
   const toScreen = (x, z) => [200 - (z - s.z) * 2, 100 + (x - s.x) * 2];
@@ -1953,7 +1965,7 @@ console.log('deadzone hotbar ok');
   put(me, s.x + 6, s.z); Object.assign(me, { state: 'down', downHp: 100, timer: 30 });
   for (let k = 0; k < 9; k++) think(); // a helper is picked within a quarter second
   assert(think() > 20 && Math.hypot(mate.bot.goal.x - me.s.pos.x, mate.bot.goal.z - me.s.pos.z) < 6, 'the downed come first');
-  assert(sector(0, 0) === -1 && WHEEL[sector(0, -80)] === 'enemy' && WHEEL[sector(80, -25)] === 'loot' && WHEEL[sector(-80, -25)] === 'defend');
+  assert(sector(0, 0) === -1 && WHEEL[sector(0, -80)] === 'enemy' && WHEEL[sector(80, -25)] === 'loot' && WHEEL[sector(-80, -25)] === 'remove' && WHEEL[sector(-80, 45)] === 'defend');
   assert(said.length > 5);
   G.dispose();
   console.log('deadzone marks ok');

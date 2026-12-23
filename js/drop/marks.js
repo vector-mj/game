@@ -5,16 +5,21 @@ export const KINDS = { // name, sign, colour, seconds it stays
   spot: ['Marked', '●', '#f1ede2', 45], enemy: ['Enemy', '✖', '#ff5a4a', 12], loot: ['Loot', '◆', '#ffd84a', 60],
   go: ['Go here', '➤', '#6fe08a', 45], danger: ['Danger', '!', '#ff9a3a', 30], defend: ['Defend', '■', '#6cb8ff', 45],
 };
-export const WHEEL = ['enemy', 'loot', 'go', 'danger', 'defend'], MAX_MARKS = 3;
+export const WHEEL = ['enemy', 'loot', 'go', 'danger', 'defend', 'remove'];
+const REMOVE = ['Remove', '⊘', '#f1ede2'];
 const SEEN = new Set(['ground', 'down', 'fall', 'chute', 'ride']), HOLD = 0.35, REACH = 220;
 
 export function makeMarks({ G, world, me, items, chestOf, nameOf, ui }) {
   const list = G.marks, chest = new THREE.Vector3(), at = new THREE.Vector3(), botNext = [];
   const remove = m => { const k = list.indexOf(m); if (k >= 0) list.splice(k, 1); };
-  function add(by, kind, p, more = {}) {
-    for (const m of list.filter(m => m.by === by && Math.hypot(m.x - p.x, m.z - p.z) < 3 && Math.abs(m.y - p.y) < 3)) remove(m);
-    const own = list.filter(m => m.by === by);
-    if (own.length >= MAX_MARKS) remove(own[0]);
+  const unmark = m => { remove(m); if (m.by === me) ui.toast?.('Mark removed'); };
+  // your own mark under the sight: the point or the sign over it
+  const aimed = (by, o, d) => list.find(m => m.by === by && [0, 0.7].some(up => {
+    const s = (m.x - o.x) * d.x + (m.y + up - o.y) * d.y + (m.z - o.z) * d.z;
+    return s > 0 && Math.hypot(o.x + d.x * s - m.x, o.y + d.y * s - m.y - up, o.z + d.z * s - m.z) < 0.4 + s * 0.025;
+  }));
+  function add(by, kind, p, more = {}) { // one for a place and one for a thing: the new one takes its place
+    for (const m of list.filter(m => m.by === by && (m.kind === 'loot') === (kind === 'loot'))) remove(m);
     const m = { kind, text: KINDS[kind][0], x: p.x, y: p.y, z: p.z, by, team: by.team, life: KINDS[kind][3], ...more };
     list.push(m); ui.mark?.(m);
     return m;
@@ -42,6 +47,15 @@ export function makeMarks({ G, world, me, items, chestOf, nameOf, ui }) {
     return { kind: 'spot', x: at.x, y: at.y, z: at.z, text };
   }
   function ping(by, o, d, kind) { // kind: picked on the wheel, else what was found
+    if (!kind || kind === 'remove') {
+      const m = aimed(by, o, d);
+      if (m) return unmark(m), m;
+    }
+    if (kind === 'remove') { // aimed at none: all of yours
+      const own = list.filter(m => m.by === by);
+      own.forEach(unmark);
+      return own[0] ?? null;
+    }
     const f = find(by, o, d);
     if (!f) return null;
     const k = kind ?? f.kind;
@@ -61,7 +75,7 @@ export function makeMarks({ G, world, me, items, chestOf, nameOf, ui }) {
     botNext[a.team] = G.t + 10;
     add(a, 'enemy', chestOf(t, chest));
   }
-  return { list: () => list, add, remove, find, ping, tick, goal, spotted, ground: (x, z) => ({ x, z, y: world.floor(x, z, world.height(x, z) + 1.5) }), me };
+  return { list: () => list, add, remove, unmark, find, ping, tick, goal, spotted, ground: (x, z) => ({ x, z, y: world.floor(x, z, world.height(x, z) + 1.5) }), me };
 }
 
 const metres = (m, p) => Math.round(Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z)) + ' m';
@@ -80,8 +94,8 @@ export function drawMarks(g, toScreen, marks, me, { size, f = 1, labels = false 
 }
 export function clickMarks(marking, toScreen, px, py, f = 1) { // on your own mark: gone; anywhere else: a new one
   const me = marking.me, o = toScreen(0, 0), a = toScreen(1, 0), b = toScreen(0, 1);
-  const hit = marking.list().find(m => m.by === me && Math.hypot(toScreen(m.x, m.z)[0] - px, toScreen(m.x, m.z)[1] - py) < 14 * f);
-  if (hit) return marking.remove(hit);
+  const hit = marking.list().find(m => m.by === me && Math.hypot(toScreen(m.x, m.z)[0] - px, toScreen(m.x, m.z)[1] - py) < 20 * f);
+  if (hit) return marking.unmark(hit);
   const ux = a[0] - o[0], uy = a[1] - o[1], vx = b[0] - o[0], vy = b[1] - o[1], det = ux * vy - vx * uy;
   marking.add(me, 'go', marking.ground(((px - o[0]) * vy - (py - o[1]) * vx) / det, ((py - o[1]) * ux - (px - o[0]) * uy) / det));
 }
@@ -121,7 +135,8 @@ export function makePinger(box, aim, ping) {
   const stop = () => { t = null; box.hidden = true; };
   WHEEL.forEach((k, i) => {
     const a = i / WHEEL.length * Math.PI * 2, el = box.appendChild(document.createElement('div'));
-    el.innerHTML = `<b style="color:${KINDS[k][2]}">${KINDS[k][1]}</b>${KINDS[k][0]}`;
+    const [name, sign, col] = KINDS[k] ?? REMOVE;
+    el.innerHTML = `<b style="color:${col}">${sign}</b>${name}`;
     el.style.left = Math.sin(a) * 96 + 'px'; el.style.top = -Math.cos(a) * 96 + 'px';
   });
   return {

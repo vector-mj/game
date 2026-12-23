@@ -9,7 +9,7 @@ export const ACTIONS = [ // id, name, usual keys
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Grenade in hand, change kind', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Use a med kit', ['KeyH']],
   ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Gear in hand, change kind', ['Digit6']],
   ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['CapsLock']], ['strike', 'Air strike', ['KeyB']], ['goggles', 'Goggles on and off', ['KeyN']], ['melee', 'Swing your close weapon', ['KeyT']],
-  ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']], ['ping', 'Mark for your team (hold for more)', ['Mouse1', 'KeyJ']],
+  ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']], ['ping', 'Mark for your team (again to remove, hold for more)', ['Mouse1', 'KeyJ']],
 ];
 export const usual = () => Object.fromEntries(ACTIONS.map(([id, , k]) => [id, [...k]]));
 export function load(saved) { // what was saved over the usual keys
