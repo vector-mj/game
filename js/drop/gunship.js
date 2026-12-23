@@ -162,8 +162,9 @@ export function makeGunship(X) {
     S.hp = 0;
     const h = ground(S.pos.x, S.pos.z), boom = new V(S.pos.x, h + 1.5, S.pos.z);
     explode(boom.clone(), { r: 18, dmg: 170, by, kind: 'Gunship', size: 4 });
-    fx.fireball?.(boom, 1.6);
-    for (const k of [[7, 3], [-6, -5], [2, -9]]) fx.blast(_b.set(boom.x + k[0], h + 0.5, boom.z + k[1]), 1.8, h);
+    for (const k of [[7, 3], [-6, -5]]) fx.blast(_b.set(boom.x + k[0], h + 0.5, boom.z + k[1]), 1.8, h);
+    fx.fireball?.(boom, 3); // last, so nothing above takes its puffs
+    fx.fireball?.(_b.set(boom.x - Math.sin(S.yaw) * 9, h + 2, boom.z - Math.cos(S.yaw) * 9), 1.8);
     for (const a of S.crew) if (a) { a.s.pos.set(S.pos.x, h, S.pos.z); a.state = 'ground'; kill(a, by, null, 'Gunship'); }
     const d = S.pos.distanceTo(cam.position);
     if (aboard() || d < 600) ui.banner('The gunship is down', 3);

@@ -1238,7 +1238,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     const D = makeGame({ world: w, scene, fx, cam, mode: 'squad', Q, ui }), me = D.me, S = D.ship, c = { ...pc };
     const tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, c); } }, tap = k => { Object.assign(c, k); tick(); for (const n in k) c[n] = pc[n]; };
     const stand = (a, x, z) => { a.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); Object.assign(a, { state: 'ground', hp: 100 }); a.s.mode = 'stand'; a.p.grounded = true; };
-    for (const a of D.agents) if (a.bot) { a.bot.skill = 0; if (a.team !== me.team) stand(a, -900, -900 + a.i); }
+    for (const a of D.agents) if (a.bot) { a.bot.skill = 0; if (a.team !== me.team) { stand(a, -900, -900 + a.i); a.bot.stun = 1e9; } } // the enemy sits this one out
     const mate = D.agents.find(a => a !== me && a.team === me.team);
     S.team = me.team; tick(3000); assert.equal(S.team, me.team, 'no boarding window');
     stand(me, S.pos.x + 3, S.pos.z + 3); stand(mate, S.pos.x - 6, S.pos.z); D.board(me); tick(40);
@@ -1246,7 +1246,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(S.flares === 20 && S.crew.length === 5, 'twenty flares, five seats');
     S.pos.y += 120; Object.assign(S, { landed: false, speed: 50, thr: 0.6 }); tap({ slot: 4 }); assert(me.seat === 4, 'to the engineer');
     let low = 1e9; for (let k = 0; k < 90; k++) { tick(30); low = Math.min(low, S.pos.y - w.height(S.pos.x, S.pos.z)); }
-    assert(S.ap && !S.landed && S.hp === 1500 && low > 40, `the autopilot: ${low} m at least`);
+    assert(S.ap && !S.landed && S.hp === 1500 && low > 40, `the autopilot: ${low} m at least, ${S.landed} ${S.hp}`);
     tap({ flare: true }); assert(S.flares === 19, `a flare: ${S.flares}`);
     S.hp = 900; S.fixCool = 0; tap({ reload: true }); tick(160); assert(S.hp > 1150, `repaired: ${S.hp}`);
     tap({ slot: 3 }); if (me.seat !== 3) tap({ slot: 3 });
