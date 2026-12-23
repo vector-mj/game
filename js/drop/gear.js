@@ -1,6 +1,7 @@
 // Gear you use or put down. Bots never carry any of it: they only react to it.
 import * as THREE from '../../vendor/three.js';
 import { makeObject } from './objects.js';
+import { cap, damaged, mend } from './protect.js';
 
 export const GEAR = { // time: seconds your hands are busy; loot: how often it is found
   repair: { name: 'Repair kit', price: 900, max: 2, time: 3, loot: 3, col: 0x3f6d8f },
@@ -38,7 +39,7 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
       o.t += dt;
       if (o.kind === 'ammobox') for (const v of agents) { // your side fills up beside it, a handful a second
         if (v.state !== 'ground' || v.team !== o.by.team || G.t - (v.fedAt ?? -9) < 1 || v.s.pos.distanceToSquared(o.pos) > 5) continue;
-        const n = Math.min(60, o.uses, MAX.ammo - v.ammo), rocket = v.guns.includes('launcher') && v.rockets < MAX.rockets && o.uses - n >= 60;
+        const n = Math.min(60, o.uses, cap(v, 'ammo') - v.ammo), rocket = v.guns.includes('launcher') && v.rockets < MAX.rockets && o.uses - n >= 60;
         if (n <= 0 && !rocket) continue;
         v.fedAt = G.t; v.ammo += n; o.uses -= n; if (rocket) { v.rockets++; o.uses -= 60; }
         if (v === me) fx.play('pickup', null, 0.45);
@@ -84,13 +85,13 @@ export function makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode 
   const dispose = () => { for (const o of placed.slice()) remove(o); };
   function start(a) { // hands busy; it happens when they are done
     const k = a.kitPick, s = a.s;
-    if (k === 'repair' && a.armor >= 150) { if (a === me) ui.toast('Your armor is whole'); return; }
+    if (k === 'repair' && !damaged(a)) { if (a === me) ui.toast('Your armor is whole'); return; }
     s.reload = null; s.act = { kind: k === 'repair' ? 'plate' : 'heal', gear: k, t: 0, dur: GEAR[k].time };
     if (a.near) fx.play(s.act.kind, s.pos, 0.6, { far: 6 });
   }
   function finish(a, k) {
     if (!(a.kit[k] > 0)) return;
-    if (k === 'repair') a.armor = 150;
+    if (k === 'repair') mend(a);
     else if (!put(a, k)) return;
     a.kit[k]--;
     if (!a.kit[k]) a.kitPick = nextGear(a);

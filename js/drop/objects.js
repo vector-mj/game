@@ -14,7 +14,7 @@ const GLYPH = { A: '010101111101101', B: '110101110101110', C: '011100100100011'
   M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', X: '101101010101101', Y: '101101010010010',
   0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010', $: '011110010011110', ' ': '000000000000000' };
 // h: letter height. on: [x, y, z] of its middle. face: 'z' front, 'y' lying on top. r: bent round an upright can of that radius
-function text(str, h, [x, y, z], ink, { face = 'z', r = 0 } = {}) {
+export function text(str, h, [x, y, z], ink, { face = 'z', r = 0 } = {}) {
   const u = h / 5, w = (str.length * 4 - 1) * u;
   return mold(lod => {
     const pos = [], nor = [];
@@ -32,10 +32,10 @@ function text(str, h, [x, y, z], ink, { face = 'z', r = 0 } = {}) {
 
 // ---------- shared pieces ----------
 const up = (pts, m, { x = 0, y = 0, z = 0, sides } = {}) => lathe(pts.map(([r, h]) => [h, r]), m, { x, y, z, axis: 'y', sides }); // points [radius, height]
-const disc = (r, y, h, m, at = {}) => up([[0, y], [r - h * 0.2, y], [r, y + h * 0.2], [r, y + h * 0.8], [r - h * 0.2, y + h], [0, y + h]], m, at);
+export const disc = (r, y, h, m, at = {}) => up([[0, y], [r - h * 0.2, y], [r, y + h * 0.2], [r, y + h * 0.8], [r - h * 0.2, y + h], [0, y + h]], m, at);
 const hoop = (R, t, m, x, y, z, { flat = false, turn = 0, n = 22 } = {}) => mold(lod => { const g = new THREE.TorusGeometry(R, t, lod || n < 16 ? 4 : 8, lod ? 8 : n); if (flat) g.rotateX(Math.PI / 2); return g.rotateY(turn).translate(x, y, z); }, m);
 // a flat cord through points: handles that run across, which a ribbon cannot
-const cord = (pts, w, t, m) => mold(lod => {
+export const cord = (pts, w, t, m) => mold(lod => {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), g = new THREE.TubeGeometry(curve, lod ? 8 : 20, 1, lod ? 4 : 8), p = g.attributes.position, at = new THREE.Vector3(), v = new THREE.Vector3();
   const rings = lod ? 8 : 20, round = lod ? 4 : 8;
   for (let i = 0; i <= rings; i++) { curve.getPointAt(i / rings, at); for (let j = 0; j <= round; j++) { const k = i * (round + 1) + j; v.fromBufferAttribute(p, k).sub(at); p.setXYZ(k, at.x + v.x * t / 2, at.y + v.y * t / 2, at.z + v.z * w / 2); } }
@@ -44,7 +44,7 @@ const cord = (pts, w, t, m) => mold(lod => {
 }, m);
 const bent = (geo, k, lift = 0) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + lift - p.getX(i) ** 2 * k); geo.computeVertexNormals(); return geo; };
 // a slab cut to an outline seen from the front, curved round; points [x, y]
-const curvedSlab = (pts, d, k, lift, m, bevel = 0.004) => mold(lod => {
+export const curvedSlab = (pts, d, k, lift, m, bevel = 0.004) => mold(lod => {
   const s = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
   let g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: !lod, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, steps: 1 }).translate(0, 0, -d / 2);
   // cut finer across, so the faces bend with it

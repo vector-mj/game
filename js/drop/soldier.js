@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
+import { dressGear, PACK_DEPTH } from './gearmodels.js';
 import { makeObject, haveObject } from './objects.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
 export { GUNS, makeGun, person };
@@ -183,12 +184,19 @@ export class Soldier {
     for (const k of ['dip', 'lean', 'swayX', 'swayY', 'kick', 'rise', 'hitX', 'hitY', 'hitZ', 'bank', 'cant']) this[k] = { x: 0, v: 0 };
     this.tail = TAILS.map(at => { const n = new THREE.Bone(); n.position.copy(at); return n; });
     bones[1].add(this.tail[0]); this.tail[0].add(this.tail[1]);
-    this.suit = this.mask = null; this.worn = [];
+    this.suit = this.mask = null; this.worn = []; this.kitted = []; this.kitKey = '00'; this.packDepth = 0;
     this.setGun('pistol');
   }
 
   setSuit(name) { this.suit = WEAR[name]?.slot === 'suit' ? name : null; this.redress(); } // 'ghillie', 'veil' or null
   setMask(name) { this.mask = WEAR[name]?.slot === 'mask' ? name : null; this.redress(); } // 'ghost', 'shade', 'bone' or null
+  setProtection(helmet, plates, pack) { // levels: the helmet, the worn plates, the backpack. 0: none
+    const key = `${helmet}${plates.join('')}${pack}`;
+    if (key === this.kitKey) return;
+    this.kitKey = key; this.packDepth = PACK_DEPTH[pack];
+    for (const m of this.kitted) m.removeFromParent();
+    this.kitted = dressGear({ bone: this.bones[5], y: 1.67 }, { bone: this.bones[3], y: 1.32 }, helmet, plates, pack);
+  }
   redress() {
     for (const m of this.worn) this.obj.remove(m);
     this.skeleton ??= new THREE.Skeleton([...this.bones, ...this.tail], BIND);
@@ -238,7 +246,7 @@ export class Soldier {
     const g = this._slung; if (!g) return;
     const pistol = GUNS[k].sidearm, b = pistol ? 15 : 3;
     g.obj.quaternion.copy(this.Wq[b]).multiply(pistol ? HOLSTER : SLUNG);
-    g.obj.position.copy(pistol ? _c.set(-0.13, -0.13, 0.01) : _c.set(0, 0.03, -0.27)).applyQuaternion(this.Wq[b]).add(this.Wp[b]).sub(this.pos);
+    g.obj.position.copy(pistol ? _c.set(-0.13, -0.13, 0.01) : _c.set(0, 0.03, -0.27 - this.packDepth)).applyQuaternion(this.Wq[b]).add(this.Wp[b]).sub(this.pos);
   }
   fire(kick = 0.01) { this.kick.v += 0.35 + kick * 5; this.rise.v += 0.5 + kick * 40; }
   hit(dir, head) { // pushed by a bullet going along dir

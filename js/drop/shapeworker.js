@@ -4,6 +4,7 @@ import { wearParts } from './wear.js';
 import { MODELS, gunShapes } from './guns.js';
 import './melee.js'; // adds its own to the guns
 import { OBJECTS, objectShapes } from './objects.js';
+import './gearmodels.js';
 import { build } from './undead.js';
 import { paintSkin } from './transport.js';
 import { paintLivery } from './livery.js';

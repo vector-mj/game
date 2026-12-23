@@ -1,4 +1,5 @@
 // Deadzone: a light 3D shooter. Pick a mode, jump from the plane, find gear, fight, and be the last one standing.
+import { makeProtectHud } from './protecthud.js';
 import * as THREE from '../../vendor/three.js';
 import { makeWorld, HALF, SIZE } from './world.js';
 import { makeSky, SUN, HORIZON } from './look.js';
@@ -9,7 +10,7 @@ import { itemIcon, gunIcon } from './icons.js';
 import { makeLootWindow } from './lootbox.js';
 import { makeObject } from './objects.js';
 import { makeFx } from './fx.js';
-import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
+import { makeGame, MODES, NADES, nadeName } from './game.js';
 import { keepIn } from './moves.js';
 import { SEATS } from './ship.js';
 import { GEAR } from './gear.js';
@@ -331,9 +332,10 @@ function drawMap() {
 
 // ---------- the screen: health, armor, gun, zone, kills, prompts ----------
 const show = (el, html) => { if (el._v !== html) { el._v = html; el.innerHTML = html; } };
-const dirs = [...$('dirs').children], armorBars = [...$('armor').children].map(i => i.firstChild);
+const dirs = [...$('dirs').children], protectHud = makeProtectHud($('armor'));
 let hurtA = 0, dirNext = 0, markT = 0, bannerT = 0, toastT = 0, hudT = 0, mapT = 0;
 const ui = {
+  broke(list) { protectHud.broke(list); },
   shake(k) { shake = Math.min(3, shake + k); },
   seat(k) { const S = G.ship; if (k === 0) { yaw = S.yaw; pitch = -0.15; } else if (k === 3) pitch = -1.25; else { yaw = S.yaw + (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
   flash(t) { flashT = Math.max(flashT, t); },
@@ -387,7 +389,7 @@ function hud(dt) {
   hudT = 0.1;
   const hp = w.state === 'down' ? w.downHp : Math.max(0, w.hp);
   $('hp').style.width = hp + '%'; $('hp').classList.toggle('low', hp < 35 || w.state === 'down');
-  armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
+  protectHud.show(w);
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name + (w.att[gun]?.ammo ? ' · ' + PARTS[w.att[gun].ammo].name : '')); show($('ammo'), g.melee ? '' : `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   const other = w.guns[1 - w.slot]; show($('gun2'), [other && GUNS[other].name + (touch ? '' : ` (${K('swap')})`), w.blade && GUNS[w.blade].name + (touch ? '' : ` (${K('melee')})`)].filter(Boolean).join(' · '));
@@ -463,8 +465,8 @@ function fillBag() {
   const loose = near.map((e, i) => e.box ? '' : card(e, i)).join(''), boxed = near.map((e, i) => e.box ? card(e, i) : '').join('');
   show($('nearby'), loose + (boxed ? `<h4>${itemIcon('crate')}In the box</h4>${boxed}` : '') || '<p class="none">Nothing in reach</p>');
   const parts = kept.map((e, i) => e.kind !== 'att' ? '' : `<div class="part">${icon(e)}<span>${e.name}${e.n > 1 ? ' ×' + e.n : ''}<br><small>${PARTS[e.v].does}</small></span>${[0, 1].map(k => `<button data-fit="${e.v}:${k}"${e.fit[k] ? '' : ' disabled'} aria-label="Fit to gun ${k + 1}">Gun ${k + 1}</button>`).join('')}<button data-drop="${i}" aria-label="Drop">✕</button></div>`).join('');
-  show($('carried'), pockets().map(([kind, label, nk]) => {
-    const i = kept.findIndex(e => e.kind === kind && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (kind === 'gear' ? GEAR[nk].max : nk ? nadeMax(nk) : { ammo: MAX.ammo, plate: MAX.plates, med: MAX.meds }[kind]);
+  show($('carried'), kept.map((e, i) => e.worn ? `<button class="card k-${e.kind}" data-drop="${i}">${itemIcon(e.kind, e.v)}<span>${e.name}</span></button>` : '').join('') + pockets().map(([kind, label, nk]) => {
+    const i = kept.findIndex(e => e.kind === kind && !e.worn && (!nk || e.v === nk)), e = kept[i], n = e?.n ?? 0, max = e?.max ?? (kind === 'gear' ? GEAR[nk].max : G.cap(kind, nk));
     const inside = `${itemIcon(kind, nk)}<b>${kind === 'cash' ? '$' + n : max ? `${n}<small>/${max}</small>` : n}</b><span>${label}</span>${max ? `<em><u style="width:${Math.min(1, n / max) * 100}%"></u></em>` : ''}`;
     return e ? `<button class="card k-${kind}" data-drop="${i}">${inside}</button>` : `<div class="card k-${kind} empty">${inside}</div>`;
   }).join('') + Object.keys(me.gear).map(gk => { const i = kept.findIndex(e => e.kind === 'goggle' && e.v === gk); return `<button class="card k-goggle" data-drop="${i}">${itemIcon('goggle', gk)}<span>${GOGGLES[gk].name}</span></button>`; }).join('') + kept.map((e, i) => e.kind !== 'wear' ? '' : `<button class="card k-wear" data-drop="${i}" aria-label="Take off the ${e.name}">${icon(e)}<span>${e.name}</span></button>`).join('') + parts);

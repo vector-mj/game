@@ -6,7 +6,7 @@ import { dress } from './guns.js';
 
 const shots = {};
 export function itemIcon(kind, v) { // seen from a little above and to one side
-  const what = kind === 'att' ? 'att_' + v : kind === 'nade' || kind === 'wear' || kind === 'goggle' || kind === 'gear' ? v : kind;
+  const what = kind === 'helmet' || kind === 'plate' || kind === 'pack' ? kind + (v ?? 2) : kind === 'att' ? 'att_' + v : kind === 'nade' || kind === 'wear' || kind === 'goggle' || kind === 'gear' ? v : kind;
   if (!(what in shots)) {
     const obj = makeItem(what);
     if (!obj) return '';

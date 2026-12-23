@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { WEAR, wearParts } from './wear.js';
 import { OBJECTS, makeObject } from './objects.js';
 import { makeGun } from './guns.js';
+import './gearmodels.js';
 import './melee.js'; // the throwables are made with the close weapons
 
 const THROWS = ['rock', 'brick', 'pan'];

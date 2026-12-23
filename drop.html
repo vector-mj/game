@@ -37,9 +37,23 @@ canvas { display: block; }
 #feed div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 1s; }
 #feed .mine { color: #ffd56a; } #feed .mate { color: #8cc8ff; } #feed em { font-style: normal; opacity: .7; padding: 0 4px; }
 #vitals { position: fixed; left: 20px; bottom: 20px; width: 230px; }
-#armor { display: flex; gap: 4px; margin-bottom: 4px; }
-#armor i { flex: 1; height: 7px; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .25); }
-#armor i b { display: block; height: 100%; background: #8fd0ff; }
+#armor { display: flex; gap: 5px; margin-bottom: 5px; align-items: flex-end; }
+#armor i { position: relative; width: 36px; height: 44px; font-style: normal; }
+#armor i.helmet { width: 42px; margin-right: 6px; }
+#armor svg, .shard svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#armor .back { fill: rgba(0, 0, 0, .55); } #armor .fill, .shard .fill { fill: #8fd0ff; } #armor .rim { fill: none; stroke: #e8eef2; stroke-width: 2; }
+#armor .crack { fill: none; stroke: #10151a; stroke-width: 1.8; } #armor .cut { fill: none; stroke: rgba(10, 14, 18, .75); stroke-width: 2; }
+#armor .lv1 .fill, .shard .lv1 { fill: #b9c6a8; } #armor .lv3 .fill { fill: #ffd56a; }
+#armor .low .fill { fill: #e8663d; }
+#armor .none .rim { stroke-dasharray: 3 3; opacity: .3; }
+#armor b { position: absolute; right: -2px; bottom: -3px; font-size: 10px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.shard { position: fixed; z-index: 5; pointer-events: none; animation: shard .75s cubic-bezier(.2, .6, .6, 1) forwards; }
+.shard .back { fill: none; } .shard .rim { fill: none; stroke: #fff; stroke-width: 2; }
+.shard.q1 { clip-path: polygon(0 0, 60% 0, 45% 55%, 0 40%); --x: -30px; --y: -18px; --r: -70deg; }
+.shard.q2 { clip-path: polygon(60% 0, 100% 0, 100% 55%, 45% 55%); --x: 34px; --y: -10px; --r: 60deg; }
+.shard.q3 { clip-path: polygon(100% 55%, 100% 100%, 40% 100%, 45% 55%); --x: 24px; --y: 30px; --r: 110deg; }
+.shard.q4 { clip-path: polygon(40% 100%, 0 100%, 0 40%, 45% 55%); --x: -26px; --y: 28px; --r: -100deg; }
+@keyframes shard { to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
 #hpbar { height: 10px; background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .3); }
 #hp { display: block; height: 100%; background: #f1ede2; transition: width .15s; }
 #hp.low { background: #e0453a; }
@@ -109,7 +123,7 @@ body.touch #ammo { font-size: 24px; }
 #bagbox button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; background: rgba(0, 0, 0, .38); }
 #bagbox button:hover, #bagbox button:active { border-color: #c9a24a; background: rgba(201, 162, 74, .2); }
 #bagbox .t1 { --c: #a9aca6; } #bagbox .t2 { --c: #63c57a; } #bagbox .t3 { --c: #58a6ff; } #bagbox .t4 { --c: #b783ff; } #bagbox .t5 { --c: #f0b43c; }
-.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; } .k-gear { --c: #c9a24a; } .k-wear { --c: #8d9a6a; } .k-goggle { --c: #7fe08a; } .k-att { --c: #c4cbd1; }
+.k-ammo { --c: #e0a93c; } .k-plate { --c: #7fb0d8; } .k-helmet { --c: #7fb0d8; } .k-pack { --c: #c9a24a; } .k-med { --c: #ec6b5e; } .k-nade { --c: #a5c45c; } .k-cash { --c: #6fcf8a; } .k-gear { --c: #c9a24a; } .k-wear { --c: #8d9a6a; } .k-goggle { --c: #7fe08a; } .k-att { --c: #c4cbd1; }
 #bagbox .slot.blade { min-height: 56px; } #bagbox .slot.blade img.gun { height: 30px; }
 #bagbox svg.item { width: 40px; height: 40px; flex: none; } #bagbox .part svg.item { width: 28px; height: 28px; } .k-att { --c: #c4cbd1; }
 #bagbox img.item { width: 100%; height: 46px; object-fit: contain; pointer-events: none; } #bagbox img.gun { width: 100%; height: 36px; object-fit: contain; pointer-events: none; filter: brightness(1.45) drop-shadow(0 0 2px rgba(255, 255, 255, .35)); }
@@ -173,7 +187,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <canvas id="map"></canvas>
   <div id="info" class="shade"><div id="alive"></div><div id="zone"></div><div id="sky"></div></div>
   <div id="flash"></div><div id="feed" class="shade"></div>
-  <div id="vitals" class="shade"><div id="armor"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hpbar"><i id="hp"></i></div>
+  <div id="vitals" class="shade"><div id="armor"></div><div id="hpbar"><i id="hp"></i></div>
     <div id="kit"><span id="plates"></span><span id="meds"></span><span id="cash"></span></div></div>
   <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
   <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>

@@ -434,6 +434,11 @@ export function makeFx(scene, { low = false } = {}) {
       }
       if (what !== 'tree') mark(at, n, dark, Math.min(size * (0.8 + Math.random() * 0.45), Math.max(0.035, room + 0.02)), cell, 0, box);
     },
+    // a helmet or plate giving way: dark bits and a spray of sparks
+    armorBreak(at, dir) {
+      burst(at, low ? 8 : 16, 0x4a4e46, { dir, speed: 3.2, spread: 0.9, size: 0.024, life: 0.9 });
+      burst(at, low ? 5 : 12, 0xffd890, { dir, speed: 6, spread: 1, size: 0.006, life: 0.25, g: 8, long: 4, into: streaks });
+    },
     // what a blast does to a wall it reaches: soot, pits and dust. size 1 is a grenade close by
     scar(at, box, size) {
       const room = face(at, box), n = nrm, mat = box[6], [dust, chip, cell, dark] = STUFF[mat] ?? STUFF.concrete;

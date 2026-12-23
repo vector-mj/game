@@ -29,6 +29,7 @@ import { into, out } from './js/drop/places.js';
 import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
+import { protect, absorb, strip, insert, stow, cap, canPlate, fresh, lootLevel, HELMET, PLATE, PACK } from './js/drop/protect.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -772,7 +773,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     clear(); stand(me); me.armor = 20; me.cash = 9999;
     assert.equal(T.buy('repair'), 'ok'); assert(me.kit.repair === 1 && me.kitPick === 'repair' && T.carried().some(e => e.kind === 'gear'));
     pc.gear = true; tick(1); pc.gear = false; assert(me.armor === 20, 'it takes a while'); tick(100);
-    assert(me.armor === 150 && me.kit.repair === 0, `repaired: ${me.armor} ${me.kit.repair}`);
+    assert(me.armor === 50 && me.kit.repair === 0, `repaired: ${me.armor} ${me.kit.repair}`);
   }
   { // the claymore: only what walks in front of it, and a bot that sees it goes round
     const set = () => { clear(); stand(me); me.kit.mine = 1; me.kitPick = 'mine'; me.yaw = 0; pc.yaw = 0; pc.gear = true; tick(1); pc.gear = false; tick(90); return T.placed[0]; };
@@ -1087,7 +1088,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     me.s.pos.set(w.field.x, w.field.y, w.field.z); foe.s.pos.set(w.field.x + 30, w.field.y, w.field.z);
     Object.assign(foe, { state: 'ground', hp: 100, armor: 100, burn: { left: 6, t: 0.5, by: me, kind: 'rifle' } });
     foe.bot = null; for (let i = 0; i < 120; i++) H5.tick(1 / 30, pc);
-    assert(!foe.burn && foe.armor === 88 && foe.hp === 100, `burnt: ${foe.armor} ${foe.hp}`);
+    assert(!foe.burn && Math.round(foe.armor * 10) === 916 && Math.round(foe.hp * 10) === 964, `burnt: ${foe.armor} ${foe.hp}`);
     H5.dispose();
   }
   { // a second pistol goes in the other hand; it can be put away again, and bots never get the pair
@@ -1315,7 +1316,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert.deepEqual([me.guns, me.slot, me.rockets, D.nearby().length], [['rifle', null], 0, 0, 1]);
     assert.equal(drop('Kestrel'), false, 'the last gun stays');
     assert(take('Launcher') && me.rockets === 2, `no free rockets from dropping it: ${me.rockets}`);
-    assert(drop('Armor plate') && drop('Ammo')); tick(10);
+    assert(drop('Composite plate') && drop('Ammo')); tick(10);
     assert.deepEqual([me.plates, me.ammo, D.items.length], [1, 30, 2], 'what you dropped is not picked up again by walking');
     D.items.push({ kind: 'crate', pos: me.s.pos.clone(), base: me.s.pos.y + 0.12, mesh: new THREE.Group(), cash: 300, ammo: 40, plates: 0, meds: 1, nades: { frag: 1, smoke: 0, stun: 0 } }); tick(10);
     assert.equal(me.cash, 0, 'a box is not emptied by walking over it');
@@ -1780,4 +1781,41 @@ console.log('deadzone nature ok');
     for (let f = 0; f < 300 && a < 20; f++) { drive(R, 1 / 30, { az: 0.6, ax: 0 }, w); a = (b.alongX ? R.pos.x - b.x : R.pos.z - b.z) * dir; }
     assert(a >= 20, `stuck on a bridge at ${a.toFixed(1)}`);
   }
+}
+
+// Deadzone gear: helmets meet head hits, plates the rest, both drain and break, the backpack sets what you carry
+{
+  const made = () => protect({});
+  const a = made();
+  assert(a.armor === 0 && !a.helmet && !a.pack && !a.plates, 'you start with nothing');
+  const taken = lv => { const b = made(); b.vest = [fresh(PLATE, lv)]; return absorb(b, 20, false).flesh; };
+  assert(20 > taken(1) && taken(1) > taken(2) && taken(2) > taken(3), 'a better plate stops more');
+  const head = lv => { const b = made(); b.helmet = fresh(HELMET, lv); return absorb(b, 40, true).flesh; };
+  assert(40 > head(1) && head(1) > head(2) && head(2) > head(3), 'a better helmet stops more');
+  a.vest = [fresh(PLATE, 3)]; assert.equal(absorb(a, 40, true).flesh, 40, 'a plate does nothing for the head');
+  a.helmet = fresh(HELMET, 1); assert.equal(absorb(a, 40, false).broke.length, 0); assert.equal(a.helmet.hp, 40, 'nor a helmet for the body');
+  const r = absorb(a, 500, false); assert(!a.vest.length && r.broke[0].kind === 'plate' && Math.abs(r.flesh - (500 - PLATE[3].hp + 40 * 0.85)) < 1e-9, 'a plate breaks, and the rest goes through');
+  assert.equal(absorb(a, 200, true).broke[0].kind, 'helmet'); assert.equal(a.helmet, null);
+  a.vest = [fresh(PLATE, 1), fresh(PLATE, 2)]; assert.equal(strip(a, 40).length, 1, 'a blast tears them off in turn');
+  a.vest = [fresh(PLATE, 1), fresh(PLATE, 3), fresh(PLATE, 3)]; stow(a, 1); assert(!canPlate(a), 'no point swapping like for like');
+  stow(a, 3); assert(canPlate(a) && insert(a).lv === 1 && a.vest[0].lv === 3, 'the best spare takes the place of the worst');
+  assert(PACK.every((p, k) => !k || (p.ammo > PACK[k - 1].ammo && p.plates >= PACK[k - 1].plates)), 'a bigger backpack holds more');
+
+  const w = makeWorld(7), scene = new THREE.Scene(), T = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui: new Proxy({}, { get: () => () => {} }) }), me = T.me;
+  assert(T.agents.every(b => !b.helmet && !b.pack && !b.armor && !b.plates), 'bots too');
+  assert.deepEqual([0.3, 0.7, 0.95].map(r => lootLevel(r)), [1, 2, 3]);
+  for (const k of ['helmet', 'plate', 'pack']) {
+    const n = [1, 2, 3].map(lv => T.items.filter(it => it.kind === k && it.lv === lv).length);
+    assert(n[0] + n[1] > n[2] * 2 && n[0] > n[2], `${k} on the island, the best is the rarest: ${n}`);
+  }
+  for (const it of T.items.splice(0)) scene.remove(it.mesh);
+  const t = w.towns[0]; me.s.pos.set(t.x, w.floor(t.x, t.z, w.height(t.x, t.z) + 1.5), t.z); me.state = 'ground';
+  const take = (kind, lv) => { T.addItem(kind, me.s.pos.x, me.s.pos.y, me.s.pos.z, { lv }); return T.nearby().find(e => e.kind === kind && e.v === lv).take(); };
+  const lying = kind => T.items.filter(it => it.kind === kind).map(it => it.lv);
+  assert(take('helmet', 1) !== false && take('helmet', 3) !== false); assert.equal(me.helmet.lv, 3); assert.deepEqual(lying('helmet'), [1], 'the old one is left');
+  assert.equal(cap(me, 'ammo'), PACK[0].ammo); take('pack', 3); assert.equal(cap(me, 'ammo'), PACK[3].ammo);
+  me.ammo = 300; me.plates = 5; take('pack', 1); assert.deepEqual([me.pack, me.ammo, me.plates], [1, PACK[1].ammo, PACK[1].plates], 'what does not fit is left');
+  assert(lying('pack').includes(3) && lying('ammo').length === 1 && lying('plate').length === 3);
+  T.dispose();
+  console.log('deadzone gear ok');
 }

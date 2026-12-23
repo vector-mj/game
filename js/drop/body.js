@@ -438,6 +438,10 @@ export function boots(M, P, look, lod, s) {
 // ---------- the whole of one ----------
 export function buildBody(look, seed, lod) {
   const P = person(seed), M = builder(lod), { grid, blob, sweep, done } = M, F = P.female, hi = !lod, far = lod > 1;
+  if (look.bare) { // in a match the helmet and the backpack are things you find
+    if (['helmet', 'highcut', 'goggled', 'boonie', 'cap'].includes(P.head)) P.head = ['beanie', 'wrap', 'bare'][seed % 3];
+    P.pack = 'none'; if (P.vest === 'armour') P.vest = 'carrier';
+  }
   const B = { slim: [0.93, 0.9, 0.93], medium: [1, 1, 1], muscular: [1.07, 1.15, 1.06], heavy: [1.09, 1.09, 1.11] }[P.build], [wide, limb, thick] = B, muscle = P.build === 'muscular' ? 1 : P.build === 'medium' ? 0.4 : 0.15, fat = P.build === 'heavy' ? 1 : 0;
   const skin = look.skin, shirt = [look.shirt, P.camo], pants = [look.pants, P.camo], vestC = [look.vest, P.camo === 3 ? 1 : 5], pouch = [look.pouch, 5], belt = [look.belt, 5], dark = [0x1c1d1b, 5];
   const n = [26, 14, 8][lod], round = n => [n, max(6, n * 0.55 | 0), max(4, n * 0.4 | 0)][lod];
@@ -628,7 +632,7 @@ export function buildBody(look, seed, lod) {
   }
 
   const H = head(M, P, { ...look, skin }, lod);
-  hairdo(M, P, H, lod, P.head !== 'bare');
+  hairdo(M, P, H, lod, P.head !== 'bare' || look.bare);
   headgear(M, P, look, lod);
   return done(P.offset);
 }
