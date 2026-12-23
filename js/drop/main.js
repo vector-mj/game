@@ -197,7 +197,7 @@ function controls(dt) {
   const m = Math.hypot(x, z);
   if (m > 1) { x /= m; z /= m; }
   if (m < 0.3) padRun = false;
-  const car = G?.me.state === 'ride' && G.me.seat === 0 && G.me.ride.kind === 'car' ? G.me.ride : null;
+  const car = G?.me.state === 'ride' && G.me.seat === 0 && G.me.ride.T.ground ? G.me.ride : null;
   if (touch && car && look.id === null && car.speed > 4) yaw += Math.atan2(Math.sin(car.yaw - yaw), Math.cos(car.yaw - yaw)) * Math.min(1, dt * 2); // no finger on the view: it follows the car round
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   // the grenade: first press shows where it would go, then throw or fire sends it, aim puts it away
@@ -247,10 +247,11 @@ function view(dt) {
       if (k === 0) { piv.copy(S.pos); piv.y += 3; camera.position.copy(piv).addScaledVector(cf, -32); camera.position.y += 7; camera.lookAt(dir.copy(piv).addScaledVector(cf, 14)); }
       else { piv.copy(p); piv.y += k === 3 ? -1.5 : 1.5; if (k < 3) { piv.x += Math.cos(S.yaw) * sd; piv.z -= Math.sin(S.yaw) * sd; } camera.position.copy(piv); camera.lookAt(dir.copy(piv).add(cf)); fov = mine && pc.aim ? 30 : 62; }
       camY = null;
-    } else if (st === 'ride' && mine && w.seat === 0 && pov === 'third') { // behind the car or the helicopter you drive
+    } else if (st === 'ride' && mine && ((w.seat === 0 && pov === 'third') || (w.ride.T.gun !== undefined && w.seat < 2))) { // the gun is always worked from outside // behind the car or the helicopter you drive
       const R = w.ride, heli = R.kind === 'heli';
-      piv.copy(R.pos); piv.y += heli ? 2.4 : 1.7;
-      camera.position.copy(piv).addScaledVector(cf, heli ? -13 : -7.5); camera.position.y += heli ? 2.5 : 1.4;
+      const big = R.T.gun !== undefined;
+      piv.copy(R.pos); piv.y += heli ? 2.4 : big ? 3.6 : 1.7;
+      camera.position.copy(piv).addScaledVector(cf, heli ? -13 : big ? -11 : -7.5); camera.position.y += heli ? 2.5 : big ? 2 : 1.4;
       camera.position.y = Math.max(camera.position.y, world.floor(camera.position.x, camera.position.z, camera.position.y) + 0.5, 0.9); // nor under the sea
       camera.lookAt(dir.copy(piv).addScaledVector(cf, 6));
       fov = 70 + Math.min(14, Math.abs(R.speed) * 0.35); camY = null;
@@ -398,7 +399,7 @@ function hud(dt) {
   if ((bannerT -= dt) <= 0) $('banner').textContent = '';
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
   const ads = w === me ? me.s.ads : 0, ground = w.state === 'ground';
-  $('cross').hidden = !ground || ads > 0.5 || w.swim;
+  $('cross').hidden = (!ground || ads > 0.5 || w.swim) && !(st === 'ride' && w.ride.T.gun !== undefined && w.seat < 2);
   if (ground && ads <= 0.5) { const gap = 4 + (g.spread * (Math.hypot(w.s.vel.x, w.s.vel.z) > 1 ? 1.6 : 1) * (w.prone ? 0.5 : w.crouch ? 0.75 : 1)) * innerHeight * 0.9; [...$('cross').children].forEach((el, i) => { if (i < 4) el.style.transform = i === 0 ? `translateY(${-gap - 8}px)` : i === 1 ? `translateY(${gap}px)` : i === 2 ? `translateX(${-gap - 8}px)` : `translateX(${gap}px)`; }); }
   $('scope').hidden = !(g.zoom && ads > 0.85); if (g.zoom) $('scope').style.setProperty('--r', clamp(48 - g.zoom * 3, 22, 42) + 'vmin'); // the stronger the glass, the less you see round it
   $('gas').hidden = !w.outside;
@@ -425,10 +426,10 @@ function hud(dt) {
   lootHud();
   if (st === 'ship' && G.ship) { const S = G.ship, k = me.seat; show($('gunname'), k === 3 ? (S.bomb === 'napalm' ? 'Napalm' : 'Cluster bomb') : 'Cannon'); show($('ammo'), k === 3 ? String(S.ammo[S.bomb]) : '∞'); show($('gun2'), SEATS[k] + (touch ? '' : ` (${K('seat')} to move)`)); show($('nade'), k === 3 ? (touch ? 'BOMB changes it' : `${K('reload')} changes bomb`) : ''); show($('gearline'), ''); }
   if (touch) { // only the buttons that do something here, named for what they do
-    const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
+    const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0, armed = ride && me.ride.T.gun !== undefined && me.seat < 2;
     const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
     const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
-    set('fire', !driver, aiming ? (w.cook || NADES[w.nk].thrown ? 'THROW' : 'PULL PIN') : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
+    set('fire', !driver || armed, armed ? 'FIRE' : aiming ? (w.cook || NADES[w.nk].thrown ? 'THROW' : 'PULL PIN') : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && !armed && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !armed && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
     set('plate', !driver && !ship); set('med', !driver && !ship);
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
@@ -444,7 +445,7 @@ function hud(dt) {
     set('throw', any && mine && !driver && !ship); set('kind', hands && Object.values(w.nades).filter(Boolean).length > 1, g.melee ? 'NEXT' : 'NADE TYPE');
     if (w.swim) for (const id of ['fire', 'aim', 'reload', 'plate', 'med', 'throw', 'kind', 'gear', 'gearNext', 'swap', 'prone']) $(id).hidden = true;
     if (w.swim && mine && st === 'ground') { set('jump', true, 'UP'); set('crouch', true, 'DIVE'); }
-    if (driver || w.swim) fireHeld = false;
+    if ((driver && !armed) || w.swim) fireHeld = false;
   }
   const M = G.M, z = G.zone;
   const H = G.horde;
@@ -454,7 +455,7 @@ function hud(dt) {
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
   const tossLine = aiming && !touch && !me.hand ? `${K('fire')} or ${K('nade')} ${me.cook || NADES[me.nk].thrown ? 'throws' : 'pulls the pin'} · ${K('aim')} cancels` : ''; // phones: the buttons say it
-  const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
+  const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.T.ground ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + (R.T.gun !== undefined && me.seat < 2 ? ` · ${K('fire')} cannon, ${R.shells} shells` : '') + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
   show($('prompt'), wet && !pr ? (touch ? 'Swimming: hold DIVE to go under, UP to rise' : `Swimming: hold ${K('crouch')} to dive, ${K('jump')} to rise`) : tossLine ? tossLine : boxed ? boxed : line ? line + (pr && !touch ? ` · <kbd>${K('use')}</kbd>${pr}` : '') : pr ? (touch ? '' : `<kbd>${K('use')}</kbd>${pr}`) : hint);

@@ -10,3 +10,6 @@ Licence: CC0 (public domain) for both sources.
 https://github.com/buddingmonkey/FreeFirearmsSFXLibrary, "Prepared SFX" takes F_47P, V_27P, D_32P, W_29P, K_22P
 5.5 to 10.0 s, footsteps of 0.3 s each on grass, concrete and wood: from Impact Sounds by Kenney (kenney.nl),
 mirrored at https://github.com/Boyquotes/kenney-impact-sounds-for-godot, footstep_<surface>_000 to 004
+
+js/drop/armour-hi.js, armour-lo.js: reduced and recoloured from a model by Jeyhun1985
+(https://sketchfab.com/Jeyhun1985), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/

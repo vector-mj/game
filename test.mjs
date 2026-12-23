@@ -2074,3 +2074,27 @@ console.log('deadzone fuses ok');
   assert(c.shore.length > 400 && c.thin.length > c.thick.length && c.thick.length, 'contours');
   assert(w.plans.length > 100 && [...w.trees.values()].some(t => t.list.some(i => i.kind === 'oak')), 'buildings and trees');
 }
+
+// Deadzone armoured car: it swims, climbs, takes little harm, and its gun works
+{
+  const { makeWorld, HALF } = await import('./js/drop/world.js'), { makeFx } = await import('./js/drop/fx.js'), { makeGame } = await import('./js/drop/game.js'), THREE = await import('./vendor/three.js');
+  const w = makeWorld(7), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), ui = new Proxy({}, { get: () => () => {} });
+  const D = makeGame({ world: w, scene, fx: makeFx(scene), cam, mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = D.me;
+  const R = D.rides.find(r => r.kind === 'armor'), car = D.rides.find(r => r.kind === 'car');
+  assert(R && R.mesh.userData.turrets.length === 2, 'it is on the map, with a near and a far model');
+  const pc = { mx: 0, mz: 0, ax: 0, az: 0, aimD: new THREE.Vector3(0, 0, 1), aimO: new THREE.Vector3() }, tick = n => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+  for (const o of D.agents) if (o !== me) { o.state = 'out'; o.s.pos.set(9999, -50, 9999); }
+  D.judgeT = 1e9;
+  me.state = 'ground'; D.enter(me, R);
+  D.rideHurt(R, 500, null); assert.equal(R.hp, R.T.hp - 200, 'armour takes most of it');
+  D.hurt(me, me, 500, pc.aimD, me.s.pos, false, 'Gun'); assert.equal(me.hp, 100, 'the crew inside is safe');
+  pc.aimO.set(R.pos.x, R.pos.y + 3, R.pos.z); pc.aimD.set(1, -0.1, 0).normalize(); pc.fire = true; tick(2); pc.fire = false;
+  assert.equal(R.shells, R.T.shells - 1, 'the driver fires the gun');
+  assert(Math.abs(R.mesh.userData.turrets[0].rotation.y - (Math.PI / 2 - R.yaw)) < 0.1, 'and the turret turns to the aim');
+  let x = HALF - 60; while (w.height(x, 0) > -4) x += 2;
+  R.pos.set(x, 0, 0); R.yaw = Math.PI / 2; tick(90);
+  assert(R.pos.y >= -1.55 && R.hp > 0, `it floats: ${R.pos.y}`);
+  pc.az = 1; const from = R.pos.x; tick(90); assert(R.pos.x - from > 5, `and paddles: ${R.pos.x - from}`);
+  D.dispose();
+  console.log('deadzone armoured car ok');
+}

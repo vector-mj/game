@@ -3,17 +3,26 @@
 import * as THREE from '../../vendor/three.js';
 import { time } from './look.js';
 import { paintLivery, DECAL } from './livery.js';
+import { makeArmour, turnWheels, PIVOT } from './armour.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const KINDS = {
   car: {
-    name: 'car', hp: 700, seats: ['Driver', 'Front seat', 'Back left', 'Back right'],
+    name: 'car', ground: true, hp: 700, seats: ['Driver', 'Front seat', 'Back left', 'Back right'],
     seatAt: [[0.42, 0.95, 0.2], [-0.42, 0.95, 0.2], [0.42, 0.98, -0.85], [-0.42, 0.98, -0.85]], seatYaw: [0, 0, 0, 0],
     hands: [0.42, 1.28, 0.66], // the wheel
     engine: [0, 1.3, 1.5], // where it smokes and burns
     hull: [0.45, -0.45].flatMap(x => [-1.45, 0, 1.45].map(z => [x, 0.55, z, 0.66])), // the body below the windows: people above it can be shot
     rings: [[0, 1.1, 1.1], [0, -1.1, 1.1]], // circles that bump into walls, trees and people: x, z, r
+  },
+  armor: { // swims, climbs, shrugs off most fire, and has a gun
+    name: 'armoured car', ground: true, hp: 1800, take: 0.4, gun: PIVOT, shells: 40, swims: true, top: 24, pull: 0.3, step: 1.6, half: [2.2, 1.15], base: 4.2,
+    seats: ['Driver', 'Gunner', 'Left hatch', 'Right hatch'],
+    seatAt: [[0.5, 1.15, 1.7], [-0.5, 1.2, PIVOT], [0.75, 2.25, -2.4], [-0.75, 2.25, -2.4]], seatYaw: [0, 0, 0, 0],
+    hands: [0.5, 1.45, 2.1], engine: [0, 2.2, -2.6],
+    hull: [0.6, -0.6].flatMap(x => [-2.5, -1.25, 0, 1.25, 2.5].map(z => [x, 1.4, z, 1.05])),
+    rings: [[0, 2.4, 1.5], [0, 0, 1.6], [0, -2.4, 1.5]],
   },
   heli: {
     name: 'helicopter', hp: 900, seats: ['Pilot', 'Front seat', 'Left door', 'Right door'],
@@ -660,13 +669,13 @@ function copy(t) {
   t.traverse(o => from.push(o)); g.traverse(o => to.push(o));
   const of = o => o && to[from.indexOf(o)];
   for (const m of [D.skin, ...D.more]) of(m).geometry = m.geometry.clone();
-  g.userData = { ...u, wheels: of(u.wheels), steer: of(u.steer), rotor: of(u.rotor), tail: of(u.tail), disc: of(u.disc), dmg: { ...D, skin: of(D.skin), more: D.more.map(of), glass: of(D.glass), cracks: of(D.cracks), lamps: of(D.lamps), decals: D.decals.map(of) } };
+  g.userData = { ...u, turrets: u.turrets?.map(of), tyres: u.tyres?.map(of), wheels: of(u.wheels), steer: of(u.steer), rotor: of(u.rotor), tail: of(u.tail), disc: of(u.disc), dmg: { ...D, skin: of(D.skin), more: D.more.map(of), glass: of(D.glass), cracks: of(D.cracks), lamps: of(D.lamps), decals: D.decals.map(of) } };
   return g;
 }
 export function makeRide(kind, x, y, z, yaw, k = 0, low = false) {
   materials(low).ready();
   const colours = kind === 'car' ? PAINT : kind === 'boat' ? [0x8a3f2a, 0x2f4f5c, 0xd8d2c0] : [0x55604a, 0x4c5358, 0x7a6b52], paint = colours[k % colours.length], key = kind + paint + low;
-  if (!BUILT.has(key)) BUILT.set(key, (kind === 'car' ? makeCar : kind === 'boat' ? makeBoat : makeHeli)(paint, low));
+  if (!BUILT.has(key)) BUILT.set(key, kind === 'armor' ? makeArmour(low) : (kind === 'car' ? makeCar : kind === 'boat' ? makeBoat : makeHeli)(paint, low));
   const T = KINDS[kind], mesh = copy(BUILT.get(key));
   mesh.traverse(m => { if (m.isMesh) m.userData.paint = m.material; });
   const R = { kind, T, mesh, home: { x, y, z, yaw }, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw, speed: 0, slip: 0, steer: 0, vy: 0, pv: 0, rv: 0, turning: 0, ax: 0, az: 0, hp: T.hp, crew: [null, null, null, null], dead: 0, wait: 0, landed: true, spin: 0, smoke: 0, stage: 0, burn: 0, by: null, pitch: 0, roll: 0, hull: T.hull.map(() => new THREE.Vector3()) };
@@ -682,6 +691,8 @@ export function reset(R) { // back home, as new
   wear(R.mesh, 0);
   const u = R.mesh.userData;
   if (u.wheels) wheelsAt(u, 0, 0);
+  if (u.tyres) { turnWheels(u, 0, 0); for (const t of u.turrets) t.rotation.y = 0; }
+  R.shells = R.T.shells ?? 0; R.cool = 0;
   if (u.rotor) { u.rotor.scale.set(1, 1, 1); u.rotor.rotation.set(0, 0, 0); u.tail.visible = true; u.disc.visible = false; }
   place(R);
 }
@@ -716,24 +727,26 @@ const BRAKE = 12, GRIP = 11; // m/s², what the tyres can do stopping and corner
 // speed is along the nose, slip is sideways, to the left.
 export function drive(R, dt, c, world) {
   const p = R.pos, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), lx = fz, lz = -fx;
-  const at = (f, l) => world.floor(p.x + fx * f + lx * l, p.z + fz * f + lz * l, p.y + 1.2);
-  const hf = at(1.35, 0), hb = at(-1.35, 0), hl = at(0, 0.9), hr = at(0, -0.9), on = p.y - Math.max(hf, hb, world.floor(p.x, p.z, p.y + 1.2)) < 0.25;
-  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = p.y < -0.2 && world.height(p.x, p.z) < -1.2; // on a bridge the water is only underneath
+  const T = R.T, [long, wide] = T.half ?? [1.35, 0.9], sea = T.swims ? -1.5 : -1e9; // a swimmer floats this deep
+  const floorAt = (x, z, y) => Math.max(sea, world.floor(x, z, y)), at = (f, l) => floorAt(p.x + fx * f + lx * l, p.z + fz * f + lz * l, p.y + 1.2);
+  const hf = at(long, 0), hb = at(-long, 0), hl = at(0, wide), hr = at(0, -wide), on = p.y - Math.max(hf, hb, floorAt(p.x, p.z, p.y + 1.2)) < 0.25;
+  const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = !T.swims && p.y < -0.2 && world.height(p.x, p.z) < -1.2, afloat = T.swims && p.y < -0.8 && world.height(p.x, p.z) < -1.7; // on a bridge the water is only underneath
   const was = R.speed, v = Math.abs(was), stop = a => -Math.sign(was) * Math.min(v / dt, a);
   let acc = 0;
   if (on && !wet) {
     if (hand) acc = stop(BRAKE);
-    else if (gas > 0.1) acc = was < -0.5 ? BRAKE * gas : 8.5 * gas * (1 - (was / (c.run ? 46 : 40)) ** 2); // the pull fades near the top speed
+    else if (gas > 0.1) acc = was < -0.5 ? BRAKE * gas : 8.5 * gas * (1 - (was / (T.top ?? (c.run ? 46 : 40))) ** 2); // the pull fades near the top speed
     else if (gas < -0.1) acc = was > 0.5 ? BRAKE * gas : 5 * gas * (1 + was / 11);
     else acc = stop(1.2 + 0.0015 * v * v); // rolling and the air
-    if (!hand || v > 1) acc -= clamp((hf - hb) / 2.7, -0.8, 0.8) * 9.8; // uphill slows, downhill pulls; the handbrake holds it still
+    if (!hand || v > 1) acc -= clamp((hf - hb) / (long * 2), -0.8, 0.8) * 9.8 * (T.pull ?? 1); // uphill slows, downhill pulls; the handbrake holds it still
   }
   if (wet) { R.speed *= Math.exp(-dt * 3); R.slip *= Math.exp(-dt * 3); }
-  R.speed = clamp(R.speed + acc * dt, -11, 46);
+  R.speed = clamp(R.speed + acc * dt, -11, T.top ?? 46);
+  if (afloat) R.speed = clamp(R.speed, -4, 8); // paddling
   const want = turn * 0.6 / (1 + v / 35);
   R.steer += (want - R.steer) * ease(turn ? 7 : 10, dt);
   if (on) { // the nose turns as fast as the tyres allow; the handbrake lets the tail come round
-    const most = (hand && c ? 1.7 : 1) * GRIP / Math.max(3, Math.abs(R.speed)), dy = -clamp(R.speed * Math.tan(R.steer) / 2.7, -most, most) * dt, cy = Math.cos(dy), sy = Math.sin(dy), f = R.speed;
+    const most = (hand && c ? 1.7 : 1) * GRIP / Math.max(3, Math.abs(R.speed)), dy = -clamp(R.speed * Math.tan(R.steer) / (T.base ?? 2.7), -most, most) * dt, cy = Math.cos(dy), sy = Math.sin(dy), f = R.speed;
     R.yaw += dy; R.speed = f * cy + R.slip * sy; R.slip = R.slip * cy - f * sy;
     R.slip -= Math.sign(R.slip) * Math.min(Math.abs(R.slip), (hand && c ? 4 : GRIP * 1.3) * dt);
     R.turning = dy / dt;
@@ -751,20 +764,21 @@ export function drive(R, dt, c, world) {
     p.x += dx; p.z += dz; bump = Math.max(bump, bounce(V, dx, dz));
     R.yaw += clamp((dx * cos - dz * sin) * z * 0.25, -0.08, 0.08); // a knock on a corner swings it away
   }
-  if (world.floor(p.x, p.z, oy + 0.8) - oy > Math.max(0.8, Math.hypot(p.x - ox, p.z - oz))) { p.x = ox; p.z = oz; bump = Math.max(bump, Math.abs(R.speed)); V.multiplyScalar(-0.25); } // a step too high: like a wall
+  if (world.floor(p.x, p.z, oy + (T.step ?? 0.8)) - oy > Math.max(T.step ?? 0.8, Math.hypot(p.x - ox, p.z - oz))) { p.x = ox; p.z = oz; bump = Math.max(bump, Math.abs(R.speed)); V.multiplyScalar(-0.25); } // a step too high: like a wall
   if (bump) { R.speed = V.x * sin + V.z * cos; R.slip = V.x * cos - V.z * sin; }
-  const floor = world.floor(p.x, p.z, p.y + 0.8);
+  const floor = floorAt(p.x, p.z, p.y + (T.step ?? 0.8));
   let fall = 0;
   if (p.y > floor + 0.05) { R.vy -= 17 * dt; p.y += R.vy * dt; } // over a crest, or off a ledge
   if (p.y <= floor + 0.05) { fall = Math.max(0, -R.vy - 9); p.y = floor; R.vy = clamp((floor - oy) / dt, -6, 6); } // a fast crest throws it
   // the body on its springs: the nose dips under the brakes and lifts with the gas, and it leans out of a turn
-  const gp = -Math.atan2(hf - hb, 2.7) - clamp(acc, -BRAKE, BRAKE) * 0.006, gr = Math.atan2(hl - hr, 1.8) + clamp(R.turning * R.speed, -GRIP, GRIP) * 0.009;
+  const gp = -Math.atan2(hf - hb, long * 2) - clamp(acc, -BRAKE, BRAKE) * 0.006, gr = Math.atan2(hl - hr, wide * 2) + clamp(R.turning * R.speed, -GRIP, GRIP) * 0.009;
   const h = Math.min(dt, 1 / 30);
   R.pv += ((gp - R.pitch) * 90 - R.pv * 12) * h; R.pitch += R.pv * h;
   R.rv += ((gr - R.roll) * 90 - R.rv * 12) * h; R.roll += R.rv * h;
   V.y = R.vy;
-  wheelsAt(R.mesh.userData, R.speed / 0.42 * dt, R.steer);
-  R.mesh.userData.steer.rotation.y = -R.steer * 3;
+  const u = R.mesh.userData;
+  if (u.tyres) turnWheels(u, R.speed / 0.58 * dt, R.steer);
+  else { wheelsAt(u, R.speed / 0.42 * dt, R.steer); u.steer.rotation.y = -R.steer * 3; }
   place(R);
   return Math.max(bump > 7 ? bump : 0, fall);
 }
