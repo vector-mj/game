@@ -55,7 +55,7 @@ scene.add(world.group, world.water);
 for (const st of world.stations) { const m = makeObject('station'); m.position.set(st.x, st.y, st.z); scene.add(m); } // the shells round the buy stations
 fx.blood = localStorage.getItem('drop-blood') !== 'off';
 $('loading').hidden = true;
-const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world, vis: Q.vis });
+const night = makeNight({ scene, renderer, sun, hemi, canvas: renderer.domElement, world, vis: Q.vis, fx });
 
 let G = null, mode = 'solo', yaw = 0, pitch = 0, paused = false, buying = false, looting = false, debt = 0, shake = 0, flashT = 0, bigMap = false;
 const map = makeMap({ world, canvas: $('map'), coarse: touch, toggle: openMap });
@@ -581,7 +581,7 @@ function frame(dt) {
   }
   view(dt);
   if (G) markView(camera, G.marks, G.me);
-  night.update(G ?? lobby.night, weather);
+  night.update(G ?? lobby.night, weather, camera);
   underwater();
   drawArc();
   fx.update(dt);

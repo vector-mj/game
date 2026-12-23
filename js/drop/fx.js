@@ -417,6 +417,7 @@ export function makeFx(scene, { low = false } = {}) {
     floorAt: null, clouds: null, time: 0, // the floor under a point; the smoke grenade clouds to draw
     get drawn() { return drawn; }, get rubble() { return { bits: bits.live + streaks.live, chunks: chunks.live, shards: shards.live, cases: cases.live }; },
     tracer(a, b, color = 0xffe0a0, w = 0.012) { const i = trNext++ % TR, t = tr[i]; t.a.copy(a); t.b.copy(b); t.len = a.distanceTo(b); t.t = 0; t.w = w; t.on = true; trails.setColorAt(i, c.set(color)); trails.instanceColor.needsUpdate = true; },
+    firing: () => flashes.filter(f => f.visible).map(f => f.position), // for the night goggles' bloom
     flash(at, quat, near, size = 1) {
       const f = flashes[fNext++ % flashes.length];
       f.position.copy(at); f.quaternion.copy(quat).multiply(q.setFromEuler(e.set(0, 0, Math.random() * TAU))); const k = size * (0.75 + Math.random() * 0.55); f.scale.set(k, k, k * (0.8 + Math.random() * 0.5)); f.visible = true; f.userData.t = 0.045;

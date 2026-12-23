@@ -32,6 +32,7 @@ import * as THREE from './vendor/three.js';
 import { ACTIONS, usual, load, bind, keyName } from './js/drop/controls.js';
 import { protect, absorb, strip, insert, stow, cap, canPlate, fresh, lootLevel, HELMET, PLATE, PACK } from './js/drop/protect.js';
 import { drawMarks, clickMarks, sector, WHEEL } from './js/drop/marks.js';
+import { makeGlows, warmth, sunk, HEAT_RANGE } from './js/drop/heat.js';
 
 const order = game => [...Array(13).keys()].map(i => i + 1)
   .sort((a, b) => T.POWER[game](b) - T.POWER[game](a))
@@ -1833,6 +1834,25 @@ const marks = scene.children.find(o => o.geometry?.attributes.cell), shown = () 
 assert(shown() > 0, 'soot on the wall'); box[1] = box[4] = -1e4; run(1); assert.equal(shown(), 0, 'gone with the wall');
 console.log('deadzone effects ok');
 }
+// Deadzone goggles: far warm things show, but not through walls, hills or water
+{
+  assert.equal(warmth(HEAT_RANGE + 1, 1.8, 70, 720, 1, false), null, 'really far: nothing');
+  assert.equal(warmth(30, 1.8, 70, 720, 1, true), null, 'near: the drawn body is enough');
+  const a = warmth(150, 1.8, 70, 720, 1, false), b = warmth(1000, 1.8, 70, 720, 1, false);
+  assert(a.px >= 11 && b.px === 11 && b.glow < a.glow && b.glow > 0.5, 'fainter with distance, never too small to find');
+  assert(sunk({ swim: 1, s: { pos: { y: -2.5 } } }) && !sunk({ swim: 1, s: { pos: { y: -1.2 } } }) && !sunk({ s: { pos: { y: 5 } } }), 'under water or not');
+  let wall = false;
+  const world = { ray: (o, d, max) => ({ what: wall ? 'wall' : null, t: max }) }, renderer = { getDrawingBufferSize: v => v.set(1280, 720), getPixelRatio: () => 1 };
+  const glows = makeGlows({ scene: new THREE.Scene(), renderer, world }), cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 100);
+  cam.position.set(0, 2, 0); cam.lookAt(0, 2, 10);
+  const foe = { state: 'ground', vis: false, s: { pos: new THREE.Vector3(0, 0, 500) } }, G = { me: {}, agents: [foe] };
+  const shown = () => { for (let f = 0; f < 3; f++) glows.update(G, cam, 'heat', 0); return glows.warm.count; };
+  assert.equal(shown(), 1, 'past the far plane it still shows');
+  wall = true; assert.equal(shown(), 0, 'not through a wall');
+  wall = false; foe.swim = 1; foe.s.pos.y = -2.5; assert.equal(shown(), 0, 'not under water');
+  glows.update(G, cam, null, 0); assert.equal(glows.warm.count, 0, 'goggles off');
+}
+
 // Deadzone nature: trunks and rocks are drawn where they stop bullets
 {
   const { makeNature } = await import('./js/drop/nature.js'), ray = new THREE.Raycaster(), solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
