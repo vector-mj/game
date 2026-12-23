@@ -174,7 +174,7 @@ tap('gear', () => { edge.gear = true; }); tap('gearNext', () => { edge.gearNext 
 tap('leanl', () => { tilt = tilt < 0 ? 0 : -1; }); tap('leanr', () => { tilt = tilt > 0 ? 0 : 1; }); tap('crouch', toggleCrouch); tap('pov', switchView); tap('flare', () => { edge.flare = true; }); tap('strike', () => { edge.strike = true; }); tap('goggles', () => { edge.goggles = true; }); tap('melee', () => { edge.melee = true; }); tap('aim', () => { if (aiming) edge.aim = true; else aimTap = !aimTap; }); if (touch) { tap('weapon', () => { edge.swap = true; }); }
 // ---------- marks: the button, the wheel, the signs and the map ----------
 let pingTouch = null;
-const pinger = makePinger($('wheel'), () => [pc.aimO.clone(), pc.aimD.clone()], (ray, kind) => { if (!G.marking.ping(G.me, ...ray, kind)) ui.toast('Nothing there to mark'); }), markView = makeMarkView($('hud'));
+const pinger = makePinger($('wheel'), () => [pc.aimO.clone(), pc.aimD.clone()], (ray, kind) => { if (!G.marking.ping(G.me, ...ray, kind)) ui.toast(kind === 'remove' ? 'You have no mark' : 'Nothing there to mark'); }), markView = makeMarkView($('hud'));
 tap('use', () => { edge.use = true; useHeld = true; });
 for (const [id, set] of [['jump', v => { jumpHeld = v; }], ['crouch', v => { downHeld = v; }]]) { $(id).addEventListener('pointerdown', () => set(true)); for (const ev of ['pointerup', 'pointercancel']) $(id).addEventListener(ev, () => set(false)); } tap('throw', () => { edge.nade = true; }); tap('nade', () => { edge.nadeNext = true; });
 for (const ev of ['pointerup', 'pointercancel']) $('use').addEventListener(ev, () => { useHeld = false; });
@@ -336,7 +336,7 @@ const ui = {
   mark(m) {
     if (m.team !== G?.me.team) return;
     fx.play('beep', null, 0.3, { rate: m.kind === 'enemy' || m.kind === 'danger' ? 0.9 : 1.35 });
-    ui.toast(`${m.by === G.me ? 'You' : m.by.name}: ${m.text === KINDS[m.kind][0] ? m.text : `${KINDS[m.kind][0]}, ${m.text}`}`);
+    ui.toast(`${m.by === G.me ? 'You' : m.by.name}: ${m.text === KINDS[m.kind][0] ? m.text : `${KINDS[m.kind][0]}, ${m.text}`}${m.by === G.me ? ' (mark it again to remove)' : ''}`);
   },
   shake(k) { shake = Math.min(3, shake + k); },
   seat(k) { const S = G.ship; if (k === 0) { yaw = S.yaw; pitch = -0.15; } else if (k === 3) pitch = -1.25; else { yaw = S.yaw + (k === 1 ? 1 : -1) * Math.PI / 2; pitch = -0.45; } },
