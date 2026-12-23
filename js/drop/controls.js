@@ -8,7 +8,7 @@ export const ACTIONS = [ // id, name, usual keys
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Change grenade', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Med kit', ['Digit5', 'KeyH']],
   ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Change gear', ['Digit6']],
   ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['CapsLock']], ['strike', 'Air strike', ['KeyB']], ['goggles', 'Goggles on and off', ['KeyN']], ['melee', 'Swing your close weapon', ['KeyT']],
-  ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']],
+  ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']], ['ping', 'Mark for your team (hold for more)', ['Mouse1', 'KeyJ']],
 ];
 export const usual = () => Object.fromEntries(ACTIONS.map(([id, , k]) => [id, [...k]]));
 export function load(saved) { // what was saved over the usual keys
@@ -58,7 +58,7 @@ export function editKeys(done) {
 }
 
 // phone buttons: each can be anywhere, any size, more or less see-through. Places are parts of the screen
-const PADS = { goggles: 'VISION', melee: 'MELEE',  fire: 'FIRE', aim: 'AIM', jump: 'JUMP', crouch: 'CROUCH', prone: 'PRONE', leanl: 'LEAN ◀', leanr: 'LEAN ▶', reload: 'RELOAD', swap: 'SWAP', throw: 'THROW', kind: 'NADE TYPE', plate: 'PLATE', med: 'MED', gear: 'GEAR', gearNext: 'GEAR TYPE', use: 'USE', bag: 'BAG', seat: 'SEAT', flare: 'FLARE', strike: 'STRIKE', pov: 'VIEW', pause: 'II' };
+const PADS = { goggles: 'VISION', melee: 'MELEE',  fire: 'FIRE', aim: 'AIM', jump: 'JUMP', crouch: 'CROUCH', prone: 'PRONE', leanl: 'LEAN ◀', leanr: 'LEAN ▶', reload: 'RELOAD', swap: 'SWAP', throw: 'THROW', kind: 'NADE TYPE', plate: 'PLATE', med: 'MED', gear: 'GEAR', gearNext: 'GEAR TYPE', use: 'USE', bag: 'BAG', seat: 'SEAT', flare: 'FLARE', strike: 'STRIKE', pov: 'VIEW', ping: 'MARK', pause: 'II' };
 let layout = {};
 function place(id) {
   const p = layout[id];

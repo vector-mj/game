@@ -59,6 +59,13 @@ canvas { display: block; }
 #lock { position: fixed; width: 46px; height: 46px; margin: -25px 0 0 -25px; border: 2px dashed #ffd84a; pointer-events: none; font: 700 10px system-ui; color: #ffd84a; text-align: center; line-height: 110px; } #lock.ok { border: 2px solid #ff4b3a; color: #ff4b3a; }
 #warn { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font: 800 20px system-ui; color: #ff4b3a; pointer-events: none; letter-spacing: 1px; }
 .tag { position: fixed; transform: translate(-50%, -100%); font: 600 11px system-ui; color: #9fd0ff; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
+.mark { position: fixed; width: 0; height: 0; pointer-events: none; white-space: nowrap; font: 600 11px system-ui; text-align: center; }
+.mark b, .mark i, .mark span { position: absolute; left: -60px; width: 120px; }
+.mark b { top: -9px; font: 800 16px/18px system-ui; } .mark i { top: -6px; font: 10px/12px system-ui; font-style: normal; } .mark span { top: 9px; color: #fff; }
+#wheel { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 7; pointer-events: none; }
+#wheel div { position: absolute; width: 76px; height: 48px; margin: -24px -38px; border: 2px solid rgba(255, 255, 255, .3); border-radius: 12px; background: rgba(0, 0, 0, .6); font: 600 12px/1.3 system-ui; text-align: center; }
+#wheel b { display: block; font-size: 17px; } #wheel div.on { border-color: #fff; background: rgba(90, 100, 80, .9); }
+#ping { right: 154px; top: 8px; width: 44px; height: 44px; font-size: 10px; }
 #strike { right: 238px; bottom: 112px; width: 50px; height: 50px; font-size: 9px; }
 #flare { right: 178px; bottom: 172px; width: 50px; height: 50px; font-size: 10px; }
 #prompt { position: fixed; top: 60%; left: 0; right: 0; text-align: center; font-weight: 700; pointer-events: none; }
@@ -178,11 +185,12 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <div id="weapon" class="shade"><div id="gunname"></div><span id="ammo"></span><div id="gun2"></div><div id="nade"></div><div id="gearline"></div></div>
   <div id="banner" class="shade"></div><div id="lock" hidden></div><div id="warn" class="shade" hidden></div><div id="prompt" class="shade"></div><div id="toast" class="shade"></div><div id="bar" hidden><i></i></div>
   <div id="loot" hidden><div></div></div>
+  <div id="wheel" class="shade" hidden></div>
   <div class="pad"><div id="stickzone"></div><div id="stick"><div id="knob"></div></div>
     <button class="btn" id="fire">FIRE</button><button class="btn" id="aim">AIM</button><button class="btn" id="jump">JUMP</button><button class="btn" id="crouch">CROUCH</button>
     <button class="btn" id="reload">RELOAD</button><button class="btn" id="plate">PLATE</button><button class="btn" id="med">MED</button><button class="btn" id="use" hidden></button><button class="btn" id="throw" hidden>THROW</button>
     <button class="btn" id="gear" hidden>GEAR</button><button class="btn" id="gearNext" hidden>GEAR TYPE</button><button class="btn" id="leanl" aria-label="Lean left" hidden>◀</button><button class="btn" id="leanr" aria-label="Lean right" hidden>▶</button><button class="btn" id="bag">BAG</button><button class="btn" id="prone">PRONE</button><button class="btn" id="swap" hidden>SWAP</button><button class="btn" id="seat" hidden>SEAT</button><button class="btn" id="kind" hidden>NADE TYPE</button>
-    <button class="btn" id="melee" hidden>MELEE</button><button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
+    <button class="btn" id="melee" hidden>MELEE</button><button class="btn" id="goggles" aria-label="Goggles on and off" hidden>VISION</button><button class="btn" id="ping" aria-label="Mark for your team">MARK</button><button class="btn" id="pov" aria-label="First or third person">VIEW</button><button class="btn" id="flare" aria-label="Drop flares" hidden>FLARE</button><button class="btn" id="strike" aria-label="Call the air strike" hidden>STRIKE</button><button class="btn" id="pause" aria-label="Pause">II</button></div>
 </div>
 <div id="bagbox" hidden>
   <section><h3>Around you</h3><div id="nearby"></div></section>
@@ -206,7 +214,7 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <section id="ctl" class="panel" hidden><h2>Controls<button class="shut" aria-label="Close">×</button></h2>
     <p><button class="link" id="controls"><span class="pc">Change keys</span><span class="phone">Move and resize buttons</span></button><button class="link pc" id="mouse"></button></p>
     <p class="keys pc" id="keyhelp"></p>
-    <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big.</p>
+    <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big, then tap it to mark a place. MARK points out what is in the sight: hold and drag for more.</p>
     <p class="keys">Bots take every place that no one else is in.</p></section>
   <div id="armory" hidden>
     <aside><button id="armoryback">Back</button><div id="guns"></div></aside>
