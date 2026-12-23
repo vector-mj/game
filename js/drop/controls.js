@@ -8,7 +8,7 @@ export const ACTIONS = [ // id, name, usual keys
   ['blade', 'Close weapon in hand', ['Digit7']], ['medhold', 'Med kit in hand', ['Digit5']],
   ['nade', 'Aim and throw grenade', ['KeyG']], ['nadeNext', 'Grenade in hand, change kind', ['Digit3']], ['plate', 'Armor plate', ['Digit4']], ['med', 'Use a med kit', ['KeyH']],
   ['gear', 'Place or use gear', ['KeyY']], ['gearNext', 'Gear in hand, change kind', ['Digit6']],
-  ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['CapsLock']], ['strike', 'Air strike', ['KeyB']], ['goggles', 'Goggles on and off', ['KeyN']], ['melee', 'Swing your close weapon', ['KeyT']],
+  ['use', 'Pick up, get in, revive, buy', ['KeyF']], ['bag', 'Bag: take and drop', ['Tab']], ['seat', 'Change seat', ['KeyX']], ['flare', 'Flares', ['KeyE', 'CapsLock']], ['strike', 'Air strike', ['KeyB']], ['goggles', 'Goggles on and off', ['KeyN']], ['melee', 'Swing your close weapon', ['KeyT']],
   ['view', 'First or third person', ['KeyV']], ['map', 'Big map', ['KeyM']], ['ping', 'Mark for your team (again to remove, hold for more)', ['Mouse1', 'KeyJ']],
 ];
 export const usual = () => Object.fromEntries(ACTIONS.map(([id, , k]) => [id, [...k]]));
@@ -17,6 +17,8 @@ export function load(saved) { // what was saved over the usual keys
   for (const id in b) if (Array.isArray(saved?.[id])) b[id] = saved[id].filter(c => typeof c === 'string');
   const taken = new Set(Object.keys(b).filter(id => Array.isArray(saved?.[id])).flatMap(id => b[id])); // a key you chose is not also a newer usual one
   for (const id in b) if (!Array.isArray(saved?.[id])) b[id] = b[id].filter(c => !taken.has(c));
+  // E is shared with leaning on purpose: nobody leans in a seat. Older saved keys had flares on Caps Lock only
+  if (['', 'CapsLock'].includes(b.flare.join()) && !Object.keys(b).some(a => a !== 'leanr' && b[a].includes('KeyE'))) b.flare = ['KeyE', 'CapsLock'];
   return b;
 }
 export function bind(binds, id, code) { // a key does one thing: take it from whoever had it

@@ -197,6 +197,8 @@ function controls(dt) {
   const m = Math.hypot(x, z);
   if (m > 1) { x /= m; z /= m; }
   if (m < 0.3) padRun = false;
+  const car = G?.me.state === 'ride' && G.me.seat === 0 && G.me.ride.kind === 'car' ? G.me.ride : null;
+  if (touch && car && look.id === null && car.speed > 4) yaw += Math.atan2(Math.sin(car.yaw - yaw), Math.cos(car.yaw - yaw)) * Math.min(1, dt * 2); // no finger on the view: it follows the car round
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   // the grenade: first press shows where it would go, then throw or fire sends it, aim puts it away
   const me = G?.me, able = on && !me.swim && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && (!!me.cook || Object.values(me.nades).some(Boolean));
@@ -597,7 +599,7 @@ function frame(dt) {
       if (R.dead) continue;
       const mine = G.me.ride === R, k = mine ? 0.5 : 0.65 / (1 + R.pos.distanceTo(camera.position) / 50);
       const e = mine ? k : k * far(R.pos, 120) * (0.4 + 0.6 * Math.min(1, Math.abs(R.speed) / 10)); // idling is quiet
-      if (R.kind !== 'heli' && R.crew[0] && R.hp > 0 && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 28; }
+      if (R.kind !== 'heli' && R.crew[0] && R.hp > 0 && e > car) { car = e; carRate = 0.75 + Math.abs(R.speed) / 34; }
       if (R.kind === 'heli') rotor = Math.max(rotor, (mine ? k : k * far(R.pos, 350)) * 1.3 * R.spin);
     }
     fx.loop('engine', car, carRate); fx.loop('rotor', rotor, 0.7 + 0.3 * Math.min(1, rotor * 3));
