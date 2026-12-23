@@ -4,17 +4,19 @@
 import { makeChute } from './parachute.js';
 import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
-import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
+import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes, KICK, heft } from './guns.js';
 import { WEAR, wearParts } from './wear.js';
 import { dressGear, PACK_DEPTH } from './gearmodels.js';
 import { makeObject, haveObject } from './objects.js';
 import { buildBody, BODYMAT, GRIPQ as GRIP, person } from './body.js';
-export { GUNS, makeGun, person };
+export { GUNS, makeGun, person, heft };
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const eul = new THREE.Euler(), rot = (q, yaw, pitch = 0, roll = 0) => q.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ')); // pitch > 0 tips forward
+// how low the gun still is, v of the way through drawing it: up fast, a little past, then settled
+const raising = (v, h) => v >= 1 ? 0 : v < 0.7 ? (1 - v / 0.7) ** 2 : -(0.04 + 0.05 * h) * Math.sin(Math.PI * (v - 0.7) / 0.3);
 const spring = (s, to, k, c, dt) => { for (let n = Math.ceil(dt / 0.02), h = dt / n; n-- > 0;) { s.v += (k * (to - s.x) - c * s.v) * h; s.x += s.v * h; } return s.x; }; // in small steps: one long one blows up
 export const SPRINT_HEAD = 0.2; // how far a sprinter's head is out in front, for the hit boxes too
 export const PEEK = { hips: 0.06, chest: 0.16, head: 0.28 }; // how far out each gets in a full lean, for the hit boxes too
@@ -222,7 +224,7 @@ export class Soldier {
     // memory of the animation
     Object.assign(this, { t: 0, phase: 0, legYaw: 0, turning: false, moving: false, blend: 0, mw: 0, wasGrounded: true, fallSpeed: 0, lastSpeed: 0, lastYaw: 0, lastPitch: 0, placed: false, deadT: 0, downT: 0, landT: 0, fallDir: new V(0, 0, 1), sounded: 0, low: 0, stroke: 0, strokeMove: 0, strokeFast: 0, strokePitch: 0, breath: 0 });
     this.feet = [0, 1].map(() => ({ at: new V(), rest: new V(), yaw: 0, restYaw: 0, pitch: 0, step: null, was: 0 }));
-    for (const k of ['dip', 'lean', 'swayX', 'swayY', 'kick', 'rise', 'hitX', 'hitY', 'hitZ', 'bank', 'cant']) this[k] = { x: 0, v: 0 };
+    for (const k of ['dip', 'lean', 'swayX', 'swayY', 'kick', 'rise', 'roll', 'hitX', 'hitY', 'hitZ', 'bank', 'cant']) this[k] = { x: 0, v: 0 };
     this.tail = TAILS.map(at => { const n = new THREE.Bone(); n.position.copy(at); return n; });
     bones[1].add(this.tail[0]); this.tail[0].add(this.tail[1]);
     this.suit = this.mask = null; this.worn = []; this.kitted = []; this.kitKey = '00'; this.packDepth = 0;
@@ -268,6 +270,7 @@ export class Soldier {
     return lod;
   }
   setGun(kind) {
+    if (this.gun?.kind !== kind) { this.raise = GUNS[kind].swing ? 1 : 0; this.fired = 1; } // a blade is out at once
     if (this.gun) this.obj.remove(this.gun.obj);
     this.gun = this.guns[kind] ??= this.adorn(makeGun(kind));
     this.obj.add(this.gun.obj); this.cycle = null;
@@ -289,7 +292,11 @@ export class Soldier {
     g.obj.quaternion.copy(this.Wq[b]).multiply(pistol ? HOLSTER : SLUNG);
     g.obj.position.copy(pistol ? _c.set(-0.13, -0.13, 0.01) : _c.set(0, 0.03, -0.27 - this.packDepth)).applyQuaternion(this.Wq[b]).add(this.Wp[b]).sub(this.pos);
   }
-  fire(kick = 0.01) { this.kick.v += 0.35 + kick * 5; this.rise.v += 0.5 + kick * 40; }
+  fire(kick = 0.01) { // only what is seen: the camera and the aim are the game's business
+    const [flip, back, k, usual] = KICK[GUNS[this.gun.kind].cls] ?? KICK.rifle, a = clamp(kick / usual, 0.6, 1.8) * (1 - 0.6 * this.ads) * Math.sqrt(k) / 0.45;
+    this.rise.v += flip * a; this.kick.v += back * a; this.side = -(this.side ?? 1); this.roll.v += this.side * flip * a * 0.3;
+    this.fired = 0; this.raise = 1;
+  }
   hit(dir, head) { // pushed by a bullet going along dir
     const f = Math.sin(this.legYaw) * dir.x + Math.cos(this.legYaw) * dir.z, s = Math.cos(this.legYaw) * dir.x - Math.sin(this.legYaw) * dir.z;
     this.hitX.v += f * (head ? 9 : 5); this.hitZ.v -= s * 5;
@@ -381,7 +388,7 @@ export class Soldier {
     const { Wq, Wp, pos, vel, feet } = this, mode = this.mode, dead = mode === 'dead', down = mode === 'down', air = mode === 'fall' || mode === 'chute', sit = mode === 'sit', climb = !!this.climb && !dead && !down; // sit: in a seat, set by the game: seatYaw, and wheel for the driver's hands
     const speed = air || sit || climb ? 0 : Math.hypot(vel.x, vel.z), kneel = this.downT += ((down ? 1 : 0) - this.downT) * Math.min(1, dt * 4.5), crouch = down ? lerp(this.crouch, 1, kneel) : this.crouch, g = gait(speed);
     const swim = air || sit ? 0 : this.swim, prone = down || air || sit || climb ? 0 : this.prone, lie = prone, flat = lie > 0.5, sliding = this.slide > 0.3 && this.grounded, stride = flat ? 0.8 : g[1] * (1 - 0.25 * crouch), duty = g[2], lift = g[3] * (1 - 0.3 * crouch), moving = this.grounded && speed > 0.3 && !sliding && swim < 0.5;
-    this.t += dt;
+    this.t += dt; this.fired += dt;
     if (dead) { this.deadT += dt; return this.limp(dt, world); }
     this.rag = null; if (this._slung) this._slung.obj.visible = true;
     if (this.grab && (this.grab.t += dt / 0.55) >= 1) this.grab = null;
@@ -566,19 +573,13 @@ export class Soldier {
     this.low += (((this.act && !thr && this.act.kind !== 'swap' && this.act.kind !== 'swing') || down || this.help || this.grab || V_ ? 0.7 : 0) - this.low) * Math.min(1, dt * 8);
     const run = this.sprint * (1 - this.low) * (1 - slung), pump = -Math.cos(2 * Math.PI * ph); // pump: the left arm, -1 back and 1 forward
     if (run > 0.01) { // sprinting: the gun up in the right hand alone, muzzle to the sky, pumping against the free arm
-      const sq = _s.copy(this.first ? this.viewQ : Wq[3]).multiply(rot(_t, 0.2, -1.25, -0.2)), jolt = 0.03 * Math.cos(4 * Math.PI * ph);
+      const sq = _s.copy(this.first ? this.viewQ : Wq[3]).multiply(rot(_t, 0.2, -1.25, -0.2)), jolt = 0.03 * Math.cos(4 * Math.PI * ph) * (1 + 0.6 * heft(G.kind)); // a heavy gun jolts more
       if (this.first) this.seen([-0.34, -0.27 + jolt, 0.5 - 0.04 * pump], _e); else _e.set(-0.27, 0.13 + jolt, 0.17 - 0.07 * pump).applyQuaternion(Wq[3]).add(Wp[3]);
       gp.lerp(_g.copy(G.wrist[1]).applyQuaternion(sq).negate().add(_e), run); gq.slerp(sq, run);
     }
     if (this.low > 0.01) {
       const sq = _s.copy(Wq[3]).multiply(rot(_t, 0.9, 0.5, 0.3));
       gp.lerp(_e.set(-0.06, 0.02, 0.24).applyQuaternion(Wq[3]).add(Wp[3]), this.low); gq.slerp(sq, this.low);
-    }
-    const swap = this.act?.kind === 'swap' ? Math.sin(Math.PI * this.act.t) ** 0.6 : 0;
-    if (swap) { // changing guns: this one goes down by the hip, muzzle low, and the other comes up
-      const sq = this.first ? _s.copy(this.viewQ).multiply(rot(_t, 0.5, 0.75, 0.3)) : _s.copy(Wq[3]).multiply(rot(_t, 0.25, 1.25, 0));
-      if (this.first) this.seen([-0.15, -0.3, 0.4], _e); else _e.set(-0.22, -0.3, 0.14).applyQuaternion(Wq[3]).add(Wp[3]); // from the eyes it stays in sight
-      gp.lerp(_g.copy(G.wrist[1]).applyQuaternion(sq).negate().add(_e), swap); gq.slerp(sq, swap);
     }
     if (this.act?.kind === 'swing') { // a blow: back, then through. Chop from over the head, slash across, stab ahead
       const u = this.act.t, up = u < 0.4 ? ease(u / 0.4) : u < 0.6 ? 1 - ease((u - 0.4) / 0.2) : 0, down = u < 0.4 ? 0 : u < 0.6 ? ease((u - 0.4) / 0.2) : 1 - ease((u - 0.6) / 0.4);
@@ -592,16 +593,37 @@ export class Soldier {
       if (this.first) this.seen([-0.1, -0.62, 0.3], _e); else if (flat) _e.copy(Wp[3]).addScaledVector(left, 0.34).setY(pos.y + 0.1); else _e.set(-0.02, -0.14, 0.2).applyQuaternion(Wq[3]).add(Wp[3]);
       gp.lerp(_e, slung); gq.slerp(sq, slung);
     }
+    // changing guns: the old one goes down and away, the new one is drawn up and settles; the same for one just picked up
+    const h = heft(G.kind), A = this.act?.kind === 'swap' ? this.act : null;
+    if (A) this.raise = Math.max(0, A.t * 2 - 1); else this.raise = Math.min(1, this.raise + dt / (0.3 + 0.35 * h));
+    const swap = A && A.t < 0.5 ? (A.t * 2) ** 2 : raising(this.raise, h);
+    if (swap) {
+      gq.multiply(rot(_t, 0.7 * swap, -0.15 * swap, 0.35 * swap));
+      gp.add(_c.set(-0.05, -0.3, -0.08).multiplyScalar(swap).applyQuaternion(this.first ? this.viewQ : Wq[3]));
+    }
     if (flat) gp.y = Math.max(gp.y, pos.y + 0.12); // not into the ground
     const r = this.reload, tilt = r === null ? 0 : Math.sin(Math.PI * clamp(r * 1.1 - 0.05, 0, 1));
     if (tilt) { gq.multiply(rot(_t, 0.15 * tilt, -0.25 * tilt, 0.55 * tilt)); if (this.first) gp.add(_c.set(0.06, 0.08, 0.04).multiplyScalar(tilt).applyQuaternion(this.viewQ)); else gp.y -= 0.05 * tilt; } // from the eyes, brought up where you see it
     const yawRate = wrap(aim - this.lastYaw) / dt, pitchRate = (pitch - this.lastPitch) / dt, k = 1 - 0.75 * this.ads;
     this.lastYaw = aim; this.lastPitch = pitch;
-    const sx = spring(this.swayX, clamp(-yawRate * 0.025, -0.15, 0.15), 140, 14, dt), sy = spring(this.swayY, clamp(pitchRate * 0.025, -0.12, 0.12), 140, 14, dt);
+    // a heavy gun lags further behind the view and comes to rest later
+    const stiff = 160 - 90 * h, damp = 1.2 * Math.sqrt(stiff), loose = 1 + 0.8 * h;
+    const sx = spring(this.swayX, clamp(-yawRate * 0.025, -0.15, 0.15) * loose, stiff, damp, dt), sy = spring(this.swayY, clamp(pitchRate * 0.025 - (this.vy || 0) * 0.008, -0.12, 0.12) * loose, stiff, damp, dt);
     const cant = spring(this.cant, clamp(-(vel.x * Math.cos(aim) - vel.z * Math.sin(aim)) * 0.025, -0.12, 0.12), 60, 11, dt); // strafing tilts the gun
-    const kick = spring(this.kick, 0, 300, 22, dt), rise = spring(this.rise, 0, 160, 15, dt), jog = Math.sin(4 * Math.PI * ph) * 0.008 * this.mw * k;
-    gq.multiply(rot(_t, sx * k, sy * k - rise, (sx * 0.6 + cant) * k));
-    gp.add(_c.set(sx * 0.04 * k, jog, -kick).applyQuaternion(gq));
+    const [, , hard] = KICK[GUNS[G.kind]?.cls] ?? KICK.rifle, give = 1.3 * Math.sqrt(hard);
+    const kick = spring(this.kick, 0, hard, give, dt), rise = spring(this.rise, 0, hard, give, dt), roll = spring(this.roll, 0, hard, give, dt);
+    // breathing when still; the steps swing it, further and lower when it is heavy
+    const still = (1 - this.mw) * k, br = Math.sin(this.t * 1.6), step = this.mw * k * (1 + 0.8 * h) * (1 - this.sprint);
+    const jog = Math.sin(4 * Math.PI * ph) * 0.008 * step, stride_ = Math.sin(2 * Math.PI * ph) * step;
+    _g.copy(G.wrist[1]).applyQuaternion(gq); gp.add(_g); // the muzzle turns about the hand that holds it
+    gq.multiply(rot(_t, sx * k + stride_ * 0.012, sy * k - rise + Math.sin(this.t * 1.6 - 0.7) * 0.008 * still, (sx * 0.6 + cant) * k + roll + stride_ * 0.03));
+    gp.sub(_g.copy(G.wrist[1]).applyQuaternion(gq));
+    gp.add(_c.set(sx * 0.04 * k * loose + stride_ * 0.009 + Math.sin(this.t * 0.73) * 0.003 * still, jog + br * 0.004 * still, -kick).applyQuaternion(gq));
+    if (G.slide) { // the slide, the bolt or the pump
+      const act = GUNS[G.kind].action, u = this.cycle;
+      const back = act === 'pump' ? (u === null ? 0 : Math.sin(Math.PI * clamp(u * 1.6, 0, 1))) : act === 'bolt' ? (u > 0.25 && u < 0.7 ? Math.sin(Math.PI * (u - 0.25) / 0.45) : 0) : this.fired < 0.03 ? this.fired / 0.03 : Math.max(0, 1 - (this.fired - 0.03) / 0.07);
+      G.slide.position.z = -back * (act === 'pump' ? 0.1 : act === 'bolt' ? 0.075 : 0.04);
+    }
     this.gq.copy(gq);
 
     // arms: on the gun; the left hand does the reload, the plates and the med kit; in the air they spread or hold the lines
@@ -636,7 +658,7 @@ export class Soldier {
       }
       if (free && !s && holding && !run && !V_) pole.set(0.5, -0.4, -0.6).applyQuaternion(Wq[3]); // the elbow out and back
       else if (!s && ACTS[this.act?.kind]) { this.actHand(this.act, at); free = this.act.t > 0.08 && this.act.t < 0.93; }
-      else if (!s && swap) { at.lerp(this.first ? this.seen([0.12, -0.3, 0.38], _g) : _g.set(0.2, -0.26, 0.08).applyQuaternion(Wq[3]).add(Wp[3]), swap); free = swap > 0.5; }
+      else if (!s && swap > 0) { at.lerp(this.first ? this.seen([0.12, -0.3, 0.38], _g) : _g.set(0.2, -0.26, 0.08).applyQuaternion(Wq[3]).add(Wp[3]), swap * 0.6); } // the left hand leaves it on the way down
       else if (this.help || (!s && this.grab)) { // both hands pumping on the mate or working the desk; one down to the loot
         const w = this.help ? 1 : Math.sin(Math.PI * this.grab.t), push = this.help ? 0.05 * Math.sin(this.t * 9) : 0, k2 = s ? -1 : 1;
         _g.copy(this.help ?? this.grab.at);

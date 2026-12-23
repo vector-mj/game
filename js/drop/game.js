@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos, clear, keepIn } from './moves.js';
 import { WEAR, conceal } from './wear.js';
 import { makeTransport } from './transport.js';
-import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden, THROW } from './soldier.js';
+import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, heft, skipHidden, THROW } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { AIR, FLOAT, breathe, headUnder, rise } from './swim.js';
@@ -1569,7 +1569,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   // ---------- each person, each frame ----------
   function equip(a, slot) { // the gun goes down, the other comes up: it changes halfway
     if (!a.guns[slot] || slot === a.slot) return;
-    a.s.reload = null; a.s.act = { kind: 'swap', t: 0, dur: 0.6, slot };
+    a.s.reload = null; a.s.act = { kind: 'swap', t: 0, dur: 0.4 + 0.2 * heft(a.guns[slot]), slot }; // light guns come up sooner
     if (a.near) fx.play('pickup', a.s.pos, 0.35, { far: 5 });
   }
   function actions(a, dt, c) {

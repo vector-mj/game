@@ -52,6 +52,11 @@ export function recoilOf(kind, n) { // shot n of a burst: [up, to the side], as 
   return [0.85 + climb * Math.min(n, 8) / 8, drift + Math.sin(n * 2 * Math.PI / swing) * 0.8];
 }
 
+// what is seen at a shot: [muzzle flip (radians), push back (m), spring stiffness, the usual kick of the class]
+export const KICK = { pistol: [0.17, 0.025, 500, 0.022], smg: [0.04, 0.022, 450, 0.01], shotgun: [0.14, 0.08, 200, 0.05], rifle: [0.055, 0.035, 320, 0.014], dmr: [0.09, 0.05, 240, 0.03], sniper: [0.13, 0.08, 180, 0.07], lmg: [0.045, 0.03, 300, 0.013], launcher: [0.1, 0.08, 150, 0.1] };
+const HEFT = { pistol: 0, smg: 0.3, shotgun: 0.7, rifle: 0.65, dmr: 0.8, sniper: 0.9, lmg: 1, launcher: 1 };
+export const heft = kind => HEFT[GUNS[kind]?.cls] ?? 0.2; // 0 a pistol, 1 the heaviest: how slowly it is drawn and swung
+
 // the sounds of a reload: [how far through it, sound]
 export const RELOADS = {
   mag: [[0.2, 'magOut'], [0.78, 'magIn'], [0.9, 'bolt']],
@@ -107,17 +112,19 @@ export const haveShapes = (kind, sets) => { if (!geos.has(kind)) geos.set(kind, 
 export function gunShapes(kind) {
   if (!geos.has(kind)) {
     const m = MODELS[kind], s = m.sight;
-    const parts = m.optic === 'dot' ? [...m.parts, ...fit.dot([0, s[1] - 0.032, s[2]]).parts.map(p => ({ ...p, sight: true }))] : m.parts, full = levels(parts);
-    geos.set(kind, [full, levels(m.mag), parts.some(p => p.sight) ? levels(parts.filter(p => !p.sight)) : null]);
+    const parts = m.optic === 'dot' ? [...m.parts, ...fit.dot([0, s[1] - 0.032, s[2]]).parts.map(p => ({ ...p, sight: true }))] : m.parts, full = parts.some(p => p.slide) ? null : levels(parts);
+    const slide = parts.filter(p => p.slide), still = parts.filter(p => !p.slide), bare = still.filter(p => !p.sight);
+    geos.set(kind, [slide.length ? levels(still) : full, levels(m.mag), bare.length < still.length ? levels(bare) : null, slide.length ? levels(slide) : null]);
   }
   return geos.get(kind);
 }
 export function makeGun(kind) {
   const m = MODELS[kind], s = m.sight, V = THREE.Vector3;
-  const [g, mg] = gunShapes(kind), obj = lodMesh(g), mag = m.mag.length ? lodMesh(mg) : new THREE.Object3D();
+  const [g, mg, , sg] = gunShapes(kind), slide = sg && lodMesh(sg), obj = lodMesh(g), mag = m.mag.length ? lodMesh(mg) : new THREE.Object3D();
   mag.position.fromArray(m.magAt); obj.add(mag); mag.visible = !GUNS[kind].feed; // rounds are seen only while they go in
   if (m.optic === 'dot') { const dot = new THREE.Mesh(RED, DOT); dot.position.set(0, s[1], s[2] + 0.012); dot.userData.dot = true; obj.add(dot); }
-  return { obj, mag, kind, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
+  if (slide) obj.add(slide);
+  return { obj, slide, mag, kind, up: m.up ? -1 : 1, sight: new V(...s), butt: new V(...m.butt), muzzle: new V(...m.muzzle), wrist: [new V(...m.wl), new V(...m.wr)], magAt: new V(...m.magAt) };
 }
 
 // ---------- attachments: found as loot, fitted in the backpack, seen on the gun ----------

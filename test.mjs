@@ -2176,3 +2176,18 @@ console.log('deadzone fuses ok');
   }
   console.log('deadzone flying: take-off, landing, stall, fuel and autopilot ok');
 }
+
+// Deadzone gun handling: a heavy gun is drawn slower than a pistol, a shot flips the muzzle and settles, the slide goes back and shuts
+{
+  const { Soldier } = await import('./js/drop/soldier.js'), flat = { floor: () => 0, height: () => 0, push() {} };
+  const s = new Soldier(), run = n => { for (let i = 0; i < n; i++) s.update(1 / 60, flat); }, up = () => s.muzzle.y - s.pos.y;
+  const drawn = kind => { s.setGun(kind); let n = 0; while (s.raise < 1) { run(1); n++; } return n; };
+  const lmg = drawn('lmg'), pistol = drawn('pistol');
+  assert(pistol < 24 && lmg > pistol + 12, `drawn in ${pistol} and ${lmg} frames`);
+  run(90);
+  const rest = up(); s.fire(0.02); run(3);
+  assert(up() > rest + 0.012 && s.gun.slide.position.z < -0.02, `flip ${up() - rest}, slide ${s.gun.slide.position.z}`);
+  run(30);
+  assert(Math.abs(up() - rest) < 0.01 && Math.abs(s.gun.slide.position.z) < 1e-9, `left at ${up() - rest}`);
+  console.log('deadzone gun handling: draw by weight, kick and slide ok');
+}
