@@ -12,7 +12,7 @@ const any = (a, id) => Object.values(a[TYPES[id][0]]).some(n => n > 0);
 export function has(a, id) { // is there a slot for it now
   const passenger = a.state === 'ride' && a.seat > 0;
   if (id === 'gun1' || id === 'gun2') return !!a.guns[id === 'gun1' ? 0 : 1] && (foot(a) || passenger);
-  if (id === 'nade') return any(a, id) && (foot(a) || passenger);
+  if (id === 'nade') return (any(a, id) || !!a.cook) && (foot(a) || passenger);
   if (id === 'gear') return any(a, id) && foot(a);
   return foot(a) && (id === 'med' ? a.meds > 0 : !!a.blade);
 }
@@ -34,7 +34,7 @@ export function swapGuns(a) {
   if (a.s?.act?.kind === 'swap') a.s.act = null;
 }
 export const slotOf = e => e.kind === 'gun' ? 'gun' + (e.slot + 1) : ['nade', 'gear', 'med', 'blade'].includes(e.kind) ? e.kind : null; // for a thing in the backpack
-export const handHint = (a, fire) => !a.hand ? '' : `${fire} to ${a.hand === 'nade' ? 'throw' : a.hand === 'blade' ? 'swing' : a.hand === 'gear' && a.kitPick !== 'repair' ? 'place' : 'use'}`;
+export const handHint = (a, fire) => !a.hand ? '' : `${fire} to ${a.hand === 'nade' ? (a.cook || ['rock', 'brick', 'pan'].includes(a.nk) ? 'throw' : 'pull the pin') : a.hand === 'blade' ? 'swing' : a.hand === 'gear' && a.kitPick !== 'repair' ? 'place' : 'use'}`;
 
 // ---------- the page: the bar itself, dragging onto it, and the menu of a thing ----------
 // api: me(), entry(i) a backpack card, pick(slot), use(kind), closeBag(), refresh(), bagOpen()

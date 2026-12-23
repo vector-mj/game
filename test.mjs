@@ -1185,15 +1185,15 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(n && me.nades.frag === 0, 'a frag is thrown');
     for (let f = 0; f < 40 && !n.rest; f++) tick(false);
     assert(n.rest && Math.abs(n.pos.y - w.floor(n.pos.x, n.pos.z, n.pos.y + 0.3)) < 0.2 && n.pos.z - s.z > 3, `the frag lies on the ground: ${n.rest} ${n.pos.z - s.z}`);
-    put(foe2, n.pos.z + 1.5); foe2.s.pos.x = n.pos.x;
-    for (let f = 0; f < 60 && C.nades.length; f++) tick(false);
+    n.t = Math.max(n.t, 3.8); put(foe2, n.pos.z + 1.5); foe2.s.pos.x = n.pos.x;
+    for (let f = 0; f < 150 && C.nades.length; f++) tick(false);
     assert(!C.nades.length && (foe2.state === 'dead' || foe2.hp < 60), `the frag hurts: ${foe2.state} ${foe2.hp}`);
     const foe3 = C.agents[13]; put(foe3, s.z + 9); foe3.yaw = Math.PI;
     n = throwOne('stun', -0.3);
-    for (let f = 0; f < 50 && C.nades.length; f++) tick(false);
+    for (let f = 0; f < 150 && C.nades.length; f++) tick(false);
     assert(foe3.slow > 1, `stunned for ${foe3.slow}`);
     n = throwOne('smoke', 0);
-    for (let f = 0; f < 150; f++) tick(false);
+    for (let f = 0; f < 210; f++) tick(false);
     const back = C.agents[14], front = C.agents[15]; put(back, s.z - 20); put(front, n.pos.z + 20); front.s.pos.x = back.s.pos.x = me.s.pos.x;
     assert(C.smokes.length === 1 && C.smokes[0].r > 5 && C.los(me, back) && !C.los(me, front), `smoke: ${C.smokes[0]?.r} back ${C.los(me, back)} front ${C.los(me, front)}`);
     const R = C.rides[0], driver = C.agents[16]; put(driver, s.z); C.enter(driver, R); R.hp = 1e6; C.explode(driver.s.pos.clone(), { by: me, dmg: 900 });
@@ -1910,6 +1910,43 @@ console.log('deadzone nature ok');
   D.dispose();
 }
 console.log('deadzone hotbar ok');
+// Deadzone fuses: four seconds from the pin, in the hand, in the air or on the ground; the pin can go back
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), ui = new Proxy({}, { get: () => () => {} });
+  const D = makeGame({ world: w, scene, fx: makeFx(scene), cam, mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = D.me, foe = D.agents[5], t0 = w.towns[0];
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, yaw: 0, pitch: 0, aimD: new THREE.Vector3(0, 0, 1), aimO: new THREE.Vector3() }, tick = (s, set = {}) => { for (let f = 0; f < Math.round(s * 30); f++) { Object.assign(pc, { pin: false, nade: false, unpin: false }, set); cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
+  const stand = (a, nk) => { a.s.pos.set(t0.x, w.floor(t0.x, t0.z, w.height(t0.x, t0.z) + 1.5), t0.z); Object.assign(a, { state: 'ground', hp: 100, armor: 0, slow: 0, burn: null, cook: null, nk, nades: { frag: 0, smoke: 0, stun: 0, flash: 0, fire: 0, [nk]: 1 } }); a.s.mode = 'stand'; a.s.act = null; a.p.grounded = true; };
+  const clear = () => { for (const a of D.agents) if (a !== me) { a.state = 'out'; a.s.pos.set(9999, -50, 9999); } D.nades.length = D.fires.length = 0; for (const s of D.smokes.splice(0)) s.r = 0; };
+  D.judgeT = 1e9;
+  for (const nk of ['frag', 'fire', 'smoke', 'stun', 'flash']) { // held too long
+    clear(); stand(me, nk); tick(0.1, { pin: true }); tick(3.7);
+    assert(me.cook && me.nades[nk] === 0 && me.hp === 100 && !D.nades.length, `${nk} still in hand`);
+    tick(0.5); assert(!me.cook, `${nk} has gone off`);
+    if (nk === 'frag') assert(me.hp < 30, `frag in hand: ${me.hp}`);
+    if (nk === 'fire') { tick(1); assert(me.state !== 'ground' || me.hp < 30, `fire in hand: ${me.hp}`); }
+    if (nk === 'smoke') assert(me.hp < 100 && me.hp > 70 && D.smokes.length === 1, `smoke in hand: ${me.hp}`);
+    if (nk === 'stun') assert(me.slow > 1, 'stunned by your own');
+  }
+  clear(); stand(me, 'frag'); tick(0.1, { pin: true }); tick(1); tick(0.1, { unpin: true });
+  assert(!me.cook && me.nades.frag === 1, 'the pin goes back in'); tick(5); assert(me.hp === 100 && !D.nades.length, 'and it stays safe');
+  clear(); stand(me, 'smoke'); tick(0.1, { pin: true }); tick(2); tick(1 / 30, { nade: true }); tick(1);
+  assert(D.nades.length === 1 && !D.smokes.length, 'thrown late, still flying'); tick(1); assert(D.smokes.length === 1, 'it goes off four seconds after the pin');
+  clear(); stand(me, 'frag'); tick(0.1, { pin: true }); tick(1); me.state = 'down'; me.downHp = 1e4; me.timer = 30; tick(0.1);
+  assert(!me.cook && D.nades.length === 1 && me.downHp === 1e4, 'going down drops it'); tick(3); assert(!D.nades.length && me.downHp < 1e4, 'and it still goes off');
+  clear(); stand(me, 'frag'); tick(0.1, { pin: true }); D.enter(me, D.rides[0], 0); tick(0.2);
+  assert(!me.cook && me.nades.frag === 1, 'at the wheel the pin is back in');
+  for (const nk of ['frag', 'fire']) { // bots throw at once, and the fuse they started does not catch them
+    clear(); stand(me, 'frag'); stand(foe, nk); me.hp = foe.hp = 1000;
+    for (let k = 0; k < 16; k++) { const x = t0.x + Math.sin(k * 0.4) * 14, z = t0.z + Math.cos(k * 0.4) * 14; me.s.pos.set(x, w.floor(x, z, w.height(x, z) + 1.5), z); if (D.los(foe, me)) break; }
+    tick(0.2);
+    Object.assign(foe.bot, { target: me, vis: true, react: 9, think: 99, lost: 0, stun: 0 });
+    for (let f = 0; f < 90 && !foe.cook; f++) { Object.assign(foe.bot, { nadeT: 0, vis: true, think: 99, react: 9 }); tick(1 / 30); } // it throws one chance in three
+    assert(foe.cook && foe.s.act?.kind === 'throw', `a bot pulls the pin of its ${nk} and throws`);
+    tick(1); assert(!foe.cook && D.nades.length === 1, 'and lets it go'); tick(5); assert(foe.hp === 1000, `unhurt by its own ${nk}: ${foe.hp}`);
+  }
+  D.dispose();
+}
+console.log('deadzone fuses ok');
 // Deadzone marks: what is under the sight, three each, only your side reacts, loot marks go with the loot, the map toggles
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), said = [], Q = { vis: 200, anim: 90, items: 60 };
