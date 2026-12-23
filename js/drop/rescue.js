@@ -51,7 +51,7 @@ export function makeRescue({ G, agents, me, ui }) {
   function smoke(a, c, t) {
     const b = a.bot, v = b.aid, from = t ?? (v.downBy?.state === 'ground' ? v.downBy : null);
     if (!from || !a.nades.smoke || a.s.act || b.smokeT > G.t || gap(a, v) > 10 || Math.min(a.hurtT, v.hurtT) > 3) return;
-    b.smokeT = G.t + 15; b.throwPitch = -0.7;
+    b.smokeT = G.t + 15; b.throwPitch = -0.7; b.throwV = 8;
     a.nk = 'smoke'; c.nade = true;
     a.yaw = Math.atan2(from.s.pos.x - a.s.pos.x, from.s.pos.z - a.s.pos.z);
   }

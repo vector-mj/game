@@ -314,17 +314,28 @@ function underwater() { // after the night, which sets the haze afresh every fra
   fx.underwater(under); fx.loop('deep', under && !paused && !G.over ? 0.5 : 0);
 }
 
-// ---------- the grenade's way through the air: dots, and a big one where it ends ----------
-const dots = (n, size) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe14a, size: size * devicePixelRatio, sizeAttenuation: false, depthTest: false, transparent: true, fog: false })); p.frustumCulled = false; p.visible = false; p.renderOrder = 9; scene.add(p); return p; };
-const arcLine = dots(80, 4), arcEnd = dots(1, 10);
+// ---------- the grenade's way through the air: a line and dots, a dot at the first bounce, a ring and the distance where it ends up ----------
+const marked = o => { o.frustumCulled = false; o.visible = false; o.renderOrder = 9; scene.add(o); return o; };
+const paint = { color: 0xffe14a, depthTest: false, transparent: true, fog: false };
+const along = n => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+const dots = (n, size) => marked(new THREE.Points(along(n), new THREE.PointsMaterial({ ...paint, size: size * devicePixelRatio, sizeAttenuation: false })));
+const path = along(260), arcLine = marked(new THREE.Line(path, new THREE.LineBasicMaterial({ ...paint, opacity: 0.6 }))), arcDots = marked(new THREE.Points(path, dots(1, 4).material)), arcHit = dots(1, 9);
+const arcEnd = marked(new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 32), new THREE.MeshBasicMaterial({ ...paint, side: THREE.DoubleSide })));
+const arcFar = $('hud').appendChild(Object.assign(document.createElement('div'), { hidden: true })), onScreen = new THREE.Vector3();
+arcFar.style.cssText = 'position:fixed;transform:translate(-50%,-160%);color:#ffe14a;font-weight:700;text-shadow:0 0 3px #000,0 1px 2px #000;pointer-events:none';
 function drawArc() {
-  arcLine.visible = arcEnd.visible = !!(G && aiming);
+  arcLine.visible = arcDots.visible = arcHit.visible = arcEnd.visible = !!(G && aiming);
+  arcFar.hidden = true;
   if (!arcLine.visible) return;
-  const pts = G.arc(pc.aimD), end = pts.pop(), a = arcLine.geometry.attributes.position;
-  const n = Math.min(pts.length, a.count);
+  const pts = G.arc(pc.aimD), a = path.attributes.position, n = Math.min(pts.length, a.count), hit = pts.hit ?? pts.at(-1), end = NADES[G.me.nk].thrown ? hit : pts.at(-1);
   for (let i = 0; i < n; i++) a.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
-  a.needsUpdate = true; arcLine.geometry.setDrawRange(0, n);
-  arcEnd.geometry.attributes.position.setXYZ(0, end.x, end.y, end.z); arcEnd.geometry.attributes.position.needsUpdate = true;
+  a.needsUpdate = true; path.setDrawRange(0, n);
+  arcHit.geometry.attributes.position.setXYZ(0, hit.x, hit.y, hit.z); arcHit.geometry.attributes.position.needsUpdate = true;
+  arcEnd.position.copy(end).y += 0.1; arcEnd.quaternion.copy(camera.quaternion); arcEnd.scale.setScalar(Math.max(0.4, camera.position.distanceTo(end) * 0.028)); // the same size to the eye, near or far
+  onScreen.copy(end).project(camera);
+  if (onScreen.z > 1) return;
+  arcFar.hidden = false; arcFar.textContent = Math.round(Math.hypot(end.x - G.me.s.pos.x, end.z - G.me.s.pos.z)) + ' m';
+  arcFar.style.left = (onScreen.x + 1) * 50 + '%'; arcFar.style.top = (1 - onScreen.y) * 50 + '%';
 }
 
 // ---------- the screen: health, armor, gun, zone, kills, prompts ----------

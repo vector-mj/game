@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.js';
 import { findLedge, ledgePos, clear, keepIn } from './moves.js';
 import { WEAR, conceal } from './wear.js';
 import { makeTransport } from './transport.js';
-import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden } from './soldier.js';
+import { Soldier, PEEK, SPRINT_HEAD, GUNS, LOOKS, SKINS, makeGun, skipHidden, THROW } from './soldier.js';
 import { piercing, recoilOf, PARTS, BURN, TWIN, pairs, fits, fitted, dress } from './guns.js';
 import { HALF, STEP } from './world.js';
 import { AIR, FLOAT, breathe, headUnder, rise } from './swim.js';
@@ -31,7 +31,13 @@ export const PLANE_Y = 420, WAR_KILLS = 100, WAR_TIME = 600, MAX = { plates: 5, 
 export const NADES = { frag: { name: 'Frag', fuse: 2.6, col: 0x4b5a30 }, smoke: { name: 'Smoke', fuse: 1.8, col: 0xc9c9c0 }, stun: { name: 'Stun', fuse: 1.6, col: 0x2f3338 }, flash: { name: 'Flash', fuse: 1.5, col: 0xd8d8d0 }, fire: { name: 'Incendiary', fuse: 2, col: 0x8a3a26 } };
 export const nadeName = k => NADES[k].thrown ? NADES[k].name : NADES[k].name + ' grenade', nadeMax = k => NADES[k].max ?? MAX.nades;
 Object.assign(NADES, THROWN);
-const NV = 17, none = () => Object.fromEntries(Object.keys(NADES).map(k => [k, 0]));
+// throwing: the hardest throw and gravity (m/s, m/s2); for each kind, how fast its weight lets it leave the hand and how soon it stops rolling
+const TOP = 20.5, FALL = 9.81, HEFT = { frag: [1, 2.6], smoke: [0.92, 3], stun: [0.97, 2.8], flash: [1, 2.8], fire: [0.88, 4], rock: [1.02, 3], brick: [0.82, 7], pan: [0.76, 7] };
+const hardest = (a, nk) => TOP * HEFT[nk][0] * (a.prone ? 0.65 : lerp(1, 0.82, a.s.crouch));
+const lowThrow = (a, aim) => !a.prone && (aim ? aim.y < -0.12 : a.bot.throwV < 11);
+// the speed that lands a throw d metres off, thrown at this angle from h above the mark
+const lob = (d, up, h) => Math.sqrt(FALL * d * d / (2 * Math.cos(up) ** 2 * Math.max(0.3, d * Math.tan(up) + h)));
+const none = () => Object.fromEntries(Object.keys(NADES).map(k => [k, 0]));
 // the zone's wall: blue, thickest near the sea, with slow bands of light drifting up
 const zoneSkin = () => new THREE.ShaderMaterial({
   transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: { t: { value: 0 } },
@@ -760,15 +766,18 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
 
   // ---------- grenades: thrown, they bounce, then blow up, smoke or stun ----------
   function nextNade(a) { const ks = Object.keys(NADES), i = ks.indexOf(a.nk); for (let j = 1; j <= ks.length; j++) { const k = ks[(i + j) % ks.length]; if (a.nades[k] > 0) return k; } return a.nk; }
-  function toss(a, aim) { // where a grenade starts and how fast
-    const o = eyeOf(a, new V()), d = new V(), p = a.bot ? a.bot.throwPitch : 0;
+  function toss(a, aim, nk = a.nk) { // where a grenade leaves the hand and how fast
+    const eye = eyeOf(a, new V()), o = eye.clone(), d = new V(), p = aim ? Math.asin(clamp(aim.y, -1, 1)) : a.bot.throwPitch, low = lowThrow(a, aim), fx_ = Math.sin(a.yaw), fz = Math.cos(a.yaw);
     if (aim) d.copy(aim).add(_u.set(0, 0.15, 0)).normalize();
-    else d.set(Math.sin(a.yaw) * Math.cos(p), Math.sin(p), Math.cos(a.yaw) * Math.cos(p));
-    keepIn(world, o, _u.copy(o).addScaledVector(d, 0.4), 0.07); o.copy(_u); // not started on the far side of a door or a thin wall
-    return { o, vel: d.multiplyScalar(NV).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)) };
+    else d.set(fx_ * Math.cos(p), Math.sin(p), fz * Math.cos(p));
+    o.x += fx_ * 0.45 - fz * 0.08; o.z += fz * 0.45 + fx_ * 0.08; o.y += low ? -0.7 : 0.3;
+    keepIn(world, eye, _u.copy(o), 0.07); o.copy(_u); // not started on the far side of a door or a thin wall
+    // the higher you look, the harder you throw (rocks and pans go hard even when level); running adds to it
+    const speed = aim ? lerp(NADES[nk].thrown && !low ? 16 : 9, TOP, clamp((p + 0.25) / 0.7, 0, 1)) * hardest(a, nk) / TOP : Math.min(a.bot.throwV, hardest(a, nk));
+    return { o, vel: d.multiplyScalar(speed).add(_u.set(a.p.vx * 0.5, 0, a.p.vz * 0.5)) };
   }
   function launch(a, nk, aim) {
-    const { o, vel } = toss(a, aim);
+    const { o, vel } = toss(a, aim, nk);
     const mesh = nadeMesh(nk); mesh.position.copy(o); scene.add(mesh);
     G.nades.push({ nk, by: a, pos: mesh.position, vel, t: 0, mesh, rest: false });
     if (a.near) fx.play('toss', a.s.pos, 0.5, { far: 6 });
@@ -776,21 +785,29 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function flyNade(n, dt, loud) { // one step of a grenade's flight
     const p = n.pos, v = n.vel;
     const oy = p.y, hs = Math.hypot(v.x, v.z) * dt;
-    v.y -= 14 * dt;
+    v.y -= FALL * dt;
     const h = hs > 1e-4 ? world.ray(p, _u.set(v.x, 0, v.z).normalize(), hs + 0.07) : null;
     if (h && h.what && h.what !== 'ground' && h.t < hs + 0.07) { // off a wall or a tree
-      n.hit = true;
+      n.hit ??= p.clone();
       if (world.ray(p, _r.set(Math.sign(v.x) || 1, 0, 0), 0.35).t < 0.35) v.x *= -0.45; else v.z *= -0.45;
       if (loud && p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.7, { far: 8 });
     } else { p.x += v.x * dt; p.z += v.z * dt; }
     if (v.y > 0 && world.ray(p, UP, v.y * dt + 0.07).what === 'wall') v.y *= -0.3; // a ceiling
     p.y += v.y * dt;
-    const fl = Math.max(world.floor(p.x, p.z, oy + 0.3), -1.3) + 0.06;
+    const at = (x, z) => Math.max(world.floor(x, z, oy + 0.3), -1.3), fl = at(p.x, p.z) + 0.06;
     if (p.y <= fl) {
-      n.hit = true; p.y = fl;
-      if (v.y < -2.5) { v.y *= -0.35; v.x *= 0.55; v.z *= 0.55; if (loud && p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.6, { far: 8 }); } else v.y = 0;
-      v.x *= Math.exp(-dt * 6); v.z *= Math.exp(-dt * 6);
-      if (v.lengthSq() < 0.25) n.rest = true;
+      p.y = fl; n.hit ??= p.clone();
+      let gx = (at(p.x + 0.25, p.z) - at(p.x - 0.25, p.z)) * 2, gz = (at(p.x, p.z + 0.25) - at(p.x, p.z - 0.25)) * 2;
+      if (Math.hypot(gx, gz) > 1.2) gx = gz = 0; // an edge, not a slope
+      const up = _r.set(-gx, 1, -gz).normalize(), into = v.dot(up);
+      v.addScaledVector(up, -into);
+      if (into < -2.5) { // it bounces, and loses most of its way
+        v.multiplyScalar(0.45).addScaledVector(up, -into * 0.3);
+        if (loud && p.distanceTo(cam.position) < 60) fx.play('clink', p, 0.6, { far: 8 });
+      } else { // it rolls, downhill on a slope
+        v.multiplyScalar(Math.exp(-dt * HEFT[n.nk][1]));
+        if (v.lengthSq() < 0.25 && Math.hypot(gx, gz) < 0.35) n.rest = true;
+      }
     }
   }
   function nadesTick(dt) {
@@ -1583,10 +1600,11 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (a.mag[kind] === 0) c.reload = true;
       if ((b.nadeT -= dt) <= 0 && !a.s.act && a.state === 'ground') {
         b.nadeT = 2 + rnd() * 3;
-        const tk = M.throws && dist > 4 && dist < 22 ? ['pan', 'brick', 'rock'].find(k => a.nades[k] > 0) : null;
-        if (tk) { a.nk = tk; c.nade = true; b.throwPitch = 0.5 * Math.asin(Math.min(1, 14 * dist / (NV * NV))) + (rnd() - 0.5) * 0.12 * (1.4 - b.skill); }
-        const nk = a.hp < 45 && a.nades.smoke ? 'smoke' : a.nades.fire && dist > 8 && dist < 20 ? 'fire' : a.nades.frag && dist > 8 && dist < 20 ? 'frag' : a.nades.flash && dist > 5 && dist < 15 ? 'flash' : a.nades.stun && dist > 5 && dist < 15 ? 'stun' : null;
-        if (nk && rnd() < 0.35) { a.nk = nk; c.nade = true; b.nadeT = 8 + rnd() * 8; b.throwPitch = nk === 'smoke' ? -0.7 : 0.5 * Math.asin(Math.min(1, 14 * dist / (NV * NV))) + (rnd() - 0.5) * 0.08; }
+        const tk = M.throws && dist > 4 && dist < 30 ? ['pan', 'brick', 'rock'].find(k => a.nades[k] > 0) : null;
+        const rise = p.y + 1.6 - b.seenAt.y, loft = dist < 9 ? 0.3 : 0.6; // grenades are thrown a little short: they roll on
+        if (tk) { a.nk = tk; c.nade = true; b.throwPitch = loft + (rnd() - 0.5) * 0.08 * (1.4 - b.skill); b.throwV = lob(dist, loft, rise - 1); }
+        const nk = a.hp < 45 && a.nades.smoke ? 'smoke' : a.nades.fire && dist > 9 && dist < 32 ? 'fire' : a.nades.frag && dist > 10 && dist < 40 ? 'frag' : a.nades.flash && dist > 6 && dist < 24 ? 'flash' : a.nades.stun && dist > 6 && dist < 24 ? 'stun' : null;
+        if (nk && rnd() < 0.35) { a.nk = nk; c.nade = true; b.nadeT = 8 + rnd() * 8; b.throwPitch = nk === 'smoke' ? -0.7 : loft + (rnd() - 0.5) * 0.04; b.throwV = nk === 'smoke' ? 8 : lob(dist * 0.84, loft, rise); }
       }
     } else {
       b.track = 0; b.burst = 0;
@@ -1633,7 +1651,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (s.reload !== null && (s.reload += dt / g.reload) >= 1) { s.reload = null; const pool = g.rocket ? 'rockets' : 'ammo', n = g.sidearm ? g.mag - a.mag[kind] : Math.min(g.mag - a.mag[kind], a[pool]); a.mag[kind] += n; if (!g.sidearm) a[pool] -= n; }
     if (s.act) {
       s.act.t += dt / s.act.dur;
-      if (s.act.kind === 'throw' && !s.act.out && s.act.t >= 0.62) { s.act.out = true; launch(a, s.act.nk, s.act.aim); }
+      if (s.act.kind === 'throw' && !s.act.out && s.act.t >= THROW.rel) { s.act.out = true; launch(a, s.act.nk, s.act.aim); }
       if (s.act.kind === 'swing' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; strike(a, s.act.w); }
       if (s.act.kind === 'swap' && !s.act.out && s.act.t >= 0.5) { s.act.out = true; a.slot = s.act.slot; s.setGun(a.guns[a.slot]); if (a.near) fx.play('bolt', s.pos, 0.3, { far: 5 }); }
       if (s.act.t >= 1) { if (s.act.gear) gear.finish(a, s.act.gear); else if (s.act.kind === 'plate') { if (a.stock.length) { const old = insert(a); if (old) shed(a, 'plate', old); } } else if (s.act.kind === 'heal') { a.hp = 100; a.meds--; } s.act = null; }
@@ -1642,7 +1660,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const shown = a.hand === 'blade' ? a.blade : gunOf(a), used = id => a.hand === id && c.firePressed; // what the bar put in your hand is used by firing
     if (!s.act && s.gun.kind !== shown) s.setGun(shown); // the gun comes back after a blow
     if (c.nadeNext || (c.nade && !a.nades[a.nk])) a.nk = nextNade(a);
-    if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; s.act = { kind: 'throw', t: 0, dur: 0.8, nk: a.nk, aim: a === me ? c.aimD.clone() : null }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
+    if (c.nade && !s.act && a.nades[a.nk] > 0) { s.reload = null; a.nades[a.nk]--; const aim = a === me ? c.aimD.clone() : null, under = lowThrow(a, aim); s.act = { kind: 'throw', t: 0, dur: under ? THROW.under : THROW.over, nk: a.nk, aim, under }; if (!a.nades[a.nk]) a.nk = nextNade(a); if (a.near) fx.play('pin', s.pos, 0.5, { far: 5 }); }
     if (c.gearNext || (c.gear && !a.kit[a.kitPick])) a.kitPick = nextGear(a);
     if ((c.gear || used('gear')) && !s.act && a.kit[a.kitPick] > 0) gear.start(a);
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
@@ -1953,8 +1971,9 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   G.dispose = () => { G.horde?.dispose(); gear.dispose(); for (const m of [...G.rides.map(R => R.mesh), ...(S ? [S.mesh] : [])]) { scene.remove(m); m.traverse(o => o.geometry?.dispose()); } for (const r of G.rockets) scene.remove(r.mesh); for (const f of G.flares) scene.remove(f.m); for (const d of G.drops) scene.remove(d.mesh, d.mesh.userData.smoke); for (const a of agents) scene.remove(a.s.obj); for (const it of items.slice()) removeItem(it); if (G.plane) scene.remove(G.plane.mesh); if (G.zone) scene.remove(G.zone.wall); for (const n of G.nades) scene.remove(n.mesh); for (const b of G.bombs) scene.remove(b.mesh); for (const t of G.tanks) scene.remove(t.mesh); if (S) { scene.remove(S.mesh); fx.loop('alarm', 0); } };
   G.arc = aim => { // the way your grenade would go if thrown now
     const { o, vel } = toss(me, aim), n = { pos: o, vel, rest: false }, pts = [o.clone()], fuse = NADES[me.nk].fuse;
-    for (let i = 1; i / 60 < fuse && !n.rest && !(n.hit && NADES[me.nk].thrown); i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }
-    pts.push(n.pos.clone());
+    n.nk = me.nk;
+    for (let i = 1; i / 60 < fuse && !n.rest; i++) { flyNade(n, 1 / 60, false); if (i % 3 === 0 || n.rest) pts.push(n.pos.clone()); }
+    pts.push(n.pos.clone()); pts.hit = n.hit;
     return pts;
   };
   // ---------- zombie mode: a squad in a town, the horde, and what comes between rounds ----------
