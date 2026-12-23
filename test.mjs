@@ -1213,6 +1213,9 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     pc.up = true; tick(90); pc.up = false; tick(10);
     const g0 = w.height(S.pos.x, S.pos.z);
     assert(!S.landed && S.pos.y - g0 > 20 && S.fuel < 88, `flying: ${S.pos.y - g0}`);
+    const had = S.flares, onE = Object.entries(load(null)).filter(([, codes]) => codes.includes('KeyE')).map(([id]) => id);
+    for (const id of onE) pc[id] = true; tick(); for (const id of onE) delete pc[id];
+    assert(had > 0 && S.flares === had - 1 && D.flares.length > 0, `E drops the gunship's flares: ${S.flares}`);
     const foe = D.agents[9]; stand(foe, S.pos.x + 25, S.pos.z); foe.bot.skill = 0.3;
     D.eyeOf(me, pc.aimO); pc.aimD.set(foe.s.pos.x, foe.s.pos.y + 1, foe.s.pos.z).sub(pc.aimO).normalize();
     pc.fire = true; tick(); pc.fire = false;
@@ -1330,7 +1333,8 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     pc.up = false;
     assert(fired && fired.T === heli && warned, `the bot locks on and fires at your helicopter: ${!!fired} warned ${warned} slot ${bot.slot}`);
     tick(); assert.equal(D.warn, 'Missile', 'a missile warning');
-    const hp0 = heli.hp; pc.flare = true; tick(); pc.flare = false;
+    const hp0 = heli.hp, onE = Object.entries(load(null)).filter(([, codes]) => codes.includes('KeyE')).map(([id]) => id), pressE = on => { for (const id of onE) pc[id] = on; };
+    pressE(true); tick(); pressE(false);
     assert(heli.flares === 2 && D.flares.length === 8, 'flares out');
     for (let f = 0; f < 120 && D.rockets.includes(fired); f++) tick();
     assert(fired.T === null && heli.hp > hp0 - 150, `the rocket goes for the flares: ${heli.hp}/${hp0}`);
@@ -1677,7 +1681,10 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
 
 { // Deadzone controls: one key does one thing, saved keys survive junk, no usual key is shared
   const codes = ACTIONS.flatMap(a => a[2]), b = usual();
-  assert.equal(new Set(codes).size, codes.length);
+  assert.deepEqual(codes.filter((c, i) => codes.indexOf(c) !== i), ['KeyE'], 'only E is shared: lean on foot, flares in the air');
+  for (const saved of [null, b, { ...b, flare: ['CapsLock'] }, { ...b, flare: ['KeyE'], leanr: [] }]) assert(load(saved).flare.includes('KeyE'), 'E drops flares, whatever was saved before');
+  assert.deepEqual(load({ ...b, flare: ['KeyK'] }).flare, ['KeyK'], 'your own flare key stays');
+  assert.deepEqual(load({ ...b, flare: ['CapsLock'], use: ['KeyE'], leanr: [] }).flare, ['CapsLock'], 'E given to something else stays there');
   bind(b, 'jump', 'KeyF');
   assert.deepEqual([b.jump, b.use], [['KeyF'], []]);
   assert.deepEqual(load(JSON.parse(JSON.stringify(b))), b);
