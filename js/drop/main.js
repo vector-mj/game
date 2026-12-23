@@ -71,7 +71,7 @@ const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false
 const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, gear: false, gearNext: false, seat: false, flare: false, strike: false, goggles: false, melee: false, aim: false };
 let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
 const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
-let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0, handWas = null, tilt = 0; // tilt: the lean held on by the phone buttons, -1 left, 1 right
+let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, pinWas = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0, handWas = null, tilt = 0; // tilt: the lean held on by the phone buttons, -1 left, 1 right
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
@@ -105,6 +105,7 @@ function press(code) { // a key, mouse button or wheel step goes down
 function pick(id) {
   if (!active()) return;
   const me = G.me;
+  if (id === 'nade' && me.cook) return; // the one in hand has its pin out
   if (id === 'nade' && aiming && has(me, id)) me.hand = id; // already aiming: this changes the kind
   if (!choose(me, id)) return;
   if (id.startsWith('gun')) edge.slot = +id[3] - 1;
@@ -198,23 +199,27 @@ function controls(dt) {
   if (m < 0.3) padRun = false;
   const s = Math.sin(yaw), c = Math.cos(yaw), on = active();
   // the grenade: first press shows where it would go, then throw or fire sends it, aim puts it away
-  const me = G?.me, able = on && !me.swim && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && Object.values(me.nades).some(Boolean);
+  const me = G?.me, able = on && !me.swim && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && (!!me.cook || Object.values(me.nades).some(Boolean));
   const fireIn = fireHeld || held('fire') || b(7), aimIn = aimHeld || held('aim') || b(6);
-  let toss = false;
+  let toss = false, pin = false;
+  // one press pulls the pin, the next throws; rocks and the like have none
+  const press = () => { noFire = true; if (me.cook || NADES[me.nk].thrown) { aiming = false; toss = true; } else pin = true; };
   if (on && me.hand && (edge.swap || edge.slot >= 0 || edge.reload || edge.aim)) { me.hand = null; aiming = edge.swap = false; noAim = noFire = true; } // back to the gun
   if (me) settle(me);
   if (handWas && !me?.hand) noFire = true; // the last one is gone: the held trigger does not fire the gun
   handWas = me?.hand;
   if (!able) aiming = false;
-  else if (me.hand === 'nade') { aiming = !me.s.act; if (aiming && (edge.nade || edge.fire)) { aiming = false; toss = noFire = true; } }
-  else if (!aiming) { if (edge.nade) { aiming = true; if (!me.nades[me.nk]) edge.nadeNext = true; } }
+  else if (me.hand === 'nade' && !(me.cook && (edge.plate || edge.med || edge.gear))) { aiming = !me.s.act; if (aiming && (edge.nade || edge.fire)) press(); }
+  else if (!aiming) { if (edge.nade) { aiming = pin = true; if (!me.nades[me.nk]) edge.nadeNext = true; } }
   else if (edge.aim || edge.swap || edge.slot >= 0 || edge.reload || edge.plate || edge.med || edge.gear) { aiming = false; noAim = noFire = true; }
-  else if ((edge.nade || edge.fire) && !me.s.act) { aiming = false; toss = noFire = true; }
+  else if ((edge.nade || edge.fire) && !me.s.act) press();
+  if (pinWas && !me?.cook && me?.s.act?.kind !== 'throw') aiming = false; // it went off
+  pinWas = !!me?.cook;
   if (!fireIn) noFire = false;
   if (!aimIn) noAim = false;
   Object.assign(pc, {
     mx: on ? s * z - c * x : 0, mz: on ? c * z + s * x : 0, ax: on ? x : 0, az: on ? z : 0, seat: on && edge.seat, lean: on ? held('leanr') - held('leanl') || tilt : 0, flare: on && edge.flare, strike: on && edge.strike, goggles: on && edge.goggles, melee: on && !aiming && edge.melee, run: held('sprint') || stick.run || padRun, aim: on && !aiming && !noAim && (aimIn || aimTap), crouch, prone,
-    fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, nade: toss, nadeNext: edge.nadeNext, gear: on && edge.gear, gearNext: on && edge.gearNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
+    fire: on && !aiming && !noFire && fireIn, firePressed: on && !aiming && !toss && edge.fire, jump: on && edge.jump, reload: edge.reload, swap: edge.swap, slot: edge.slot, plate: edge.plate, med: edge.med, use: on && (useHeld || held('use') || b(2)), usePressed: on && edge.use, pin, unpin: !aiming && !toss, nade: toss, nadeNext: edge.nadeNext, gear: on && edge.gear, gearNext: on && edge.gearNext, up: on && (held('jump') || jumpHeld || b(0)), down: on && (held('crouch') || downHeld || b(1)), yaw, pitch,
   });
   Object.assign(edge, { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, gear: false, gearNext: false, seat: false, flare: false, strike: false, goggles: false, melee: false, aim: false });
   return pc;
@@ -397,7 +402,7 @@ function hud(dt) {
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name + (w.att[gun]?.ammo ? ' · ' + PARTS[w.att[gun].ammo].name : '')); show($('ammo'), g.melee ? '' : `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
   show($('gun2'), '');
-  const any = Object.values(w.nades).some(Boolean); show($('nade'), w.strikes ? `Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
+  const any = !!w.cook || Object.values(w.nades).some(Boolean); show($('nade'), w.strikes ? `Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
   show($('gearline'), '');
   if (w === me) barDraw(); else bar.hide();
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
@@ -410,7 +415,7 @@ function hud(dt) {
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
     const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
     const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
-    set('fire', !driver, aiming ? 'THROW' : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
+    set('fire', !driver, aiming ? (w.cook || NADES[w.nk].thrown ? 'THROW' : 'PULL PIN') : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
     set('plate', !driver && !ship); set('med', !driver && !ship);
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
@@ -435,7 +440,7 @@ function hud(dt) {
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? me.helper ? `Downed. ${me.helper.name} ${me.helper.reviving === me ? 'is helping you' : `is coming to help: ${Math.round(me.helper.s.pos.distanceTo(me.s.pos))} m`} · ${Math.ceil(me.timer)} s` : `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
-  const tossLine = aiming && !touch && !me.hand ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
+  const tossLine = aiming && !touch && !me.hand ? `${K('fire')} or ${K('nade')} ${me.cook || NADES[me.nk].thrown ? 'throws' : 'pulls the pin'} · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
