@@ -2,6 +2,7 @@
 import { METAL } from './gunkit.js';
 import * as THREE from '../../vendor/three.js';
 import { gloom } from './look.js';
+import { makeGlows, sunk } from './heat.js';
 
 export const DAY = 150, DUSK = 60, DARKNESS = 240, DAWN = 60, CYCLE = 600; // seconds: day, dusk, night, dawn, day again
 export function darkAt(t) { // 0 by day, 1 in the night
@@ -18,11 +19,13 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('* 0.6);
 
 const NIGHT_SKY = new THREE.Color(0x9db4e8), NIGHT_GROUND = new THREE.Color(0x56607a), NIGHT_FOG = new THREE.Color(0x1d2a44), HOT_FOG = new THREE.Color(0x1c1c1c), NV_FOG = new THREE.Color(0x30343a);
 const SUNLIGHT = new THREE.Color(0xffe4bc), MOONLIGHT = new THREE.Color(0x7f9be0), lerp = (a, b, t) => a + (b - a) * t;
-export const HOT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), WARM = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, toneMapped: false });
-function paint(mesh, hot) { // swap a body's skin, and give its own back
+export const HOT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), WARM = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, toneMapped: false, fog: false });
+function paint(mesh, hot) { // swap a skin, and give its own back
   if (hot) { mesh.userData.cold ??= mesh.material; mesh.material = hot; }
   else if (mesh.userData.cold) mesh.material = mesh.userData.cold;
 }
+// every level of detail of a body, its suit and its mask
+const paintBody = (s, hot) => { for (const c of s.obj.children) if (c.isLOD) for (const l of c.levels) paint(l.object, hot); };
 
 // lamps are faked: a glow at the bulb and a pool of light under it, two draws for the whole island, no real lights
 function lampLight(world) {
@@ -43,27 +46,37 @@ function lampLight(world) {
   return { group, set(d) { group.visible = d > 0.05; halo.material.opacity = d; pool.material.opacity = d * 0.45; } };
 }
 
-export function makeNight({ scene, renderer, sun, hemi, canvas, world, vis }) {
-  const SUN = sun.intensity, HEMI = hemi.intensity, SKY = hemi.color.clone(), GROUND = hemi.groundColor.clone(), lamps = lampLight(world);
+let noise = null;
+function grain() { // one tile of speckle for the night goggles
+  if (noise) return noise;
+  const c = document.createElement('canvas'), n = 128; c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) { const v = Math.random() * 255; img.data.set([v, v, v, 255], i * 4); }
+  g.putImageData(img, 0, 0);
+  return noise = `url(${c.toDataURL()})`;
+}
+
+export function makeNight({ scene, renderer, sun, hemi, canvas, world, vis, fx }) {
+  const SUN = sun.intensity, HEMI = hemi.intensity, SKY = hemi.color.clone(), GROUND = hemi.groundColor.clone(), lamps = lampLight(world), glows = makeGlows({ scene, renderer, world, fx });
   scene.add(lamps.group);
   const EXPOSE = renderer.toneMappingExposure, DAY_FOG = scene.fog.color.clone();
   const over = typeof document === 'undefined' ? null : document.getElementById('vision');
   let shown = null, set = EXPOSE, bright = 1; // bright: the Brightness slider, as a share of the usual
   return {
-    update(G, weather) { // after the camera: it has set how far the haze is
+    update(G, weather, camera) { // after the camera: it has set how far the haze is
       if (renderer.toneMappingExposure !== set) bright = renderer.toneMappingExposure / EXPOSE; // the lobby's slider writes it there
       const jail = !!G?.me.inJail, d = jail ? 0 : G?.dark ?? 0, v = G?.me.vision ?? null; // the jail is under a roof with its own lamps: no hour, no weather
       if (v !== shown) {
         shown = v;
-        canvas.style.filter = v === 'nv' ? 'grayscale(1) sepia(1) hue-rotate(55deg) saturate(3.2) contrast(1.15)' : v === 'heat' ? 'grayscale(1) contrast(1.3)' : '';
-        if (over) { over.hidden = !v; over.className = v ?? ''; }
+        canvas.style.filter = v === 'nv' ? 'grayscale(1) sepia(1) hue-rotate(58deg) saturate(2.6) contrast(1.1) brightness(1.05)' : v === 'heat' ? 'grayscale(1) contrast(1.3)' : '';
+        if (over) { over.hidden = !v; over.className = v ?? ''; if (v === 'nv') over.style.setProperty('--grain', grain()); }
       }
-      renderer.toneMappingExposure = v === 'nv' ? lerp(2.4, 1.1, d) : v === 'heat' ? lerp(0.45, 0.6, d) : lerp(EXPOSE, 0.62, d);
+      renderer.toneMappingExposure = v === 'nv' ? lerp(1.6, 1, d) : v === 'heat' ? lerp(0.45, 0.6, d) : lerp(EXPOSE, 0.62, d);
       scene.fog.color.copy(DAY_FOG);
       weather?.haze(scene.fog.color); // night is laid over whatever weather it is
       scene.fog.color.lerp(v === 'nv' ? NV_FOG : v === 'heat' ? HOT_FOG : NIGHT_FOG, v ? Math.max(d, 0.5) : d);
       if (!v) { scene.fog.far *= lerp(1, 0.8, d); scene.fog.near *= lerp(1, 0.6, d); }
-      else { scene.fog.near = vis * 0.4; scene.fog.far = Math.max(scene.fog.far, vis * 3); } // goggles see far, fainter the farther
+      else { scene.fog.near = vis * 0.8; scene.fog.far = Math.max(scene.fog.far, vis * 3); } // goggles see far, fainter the farther
       sun.color.copy(SUNLIGHT).lerp(MOONLIGHT, d);
       lamps.set(d);
       METAL.envMapIntensity = lerp(1, 0.3, d); // the guns mirror less of a night sky
@@ -75,8 +88,13 @@ export function makeNight({ scene, renderer, sun, hemi, canvas, world, vis }) {
       if (jail) { sun.color.set(0xdfe6d8); sun.intensity = 1.1; hemi.color.set(0xc4d2c4); hemi.groundColor.set(0x4c4a40); hemi.intensity = 1.5; renderer.toneMappingExposure = 0.9; scene.fog.near = 300; scene.fog.far = 600; }
       set = renderer.toneMappingExposure *= bright;
       world.jail.room?.material.color.setScalar(bright); // its walls take no exposure
+      glows.update(G ?? {}, camera, G ? v : null, d);
       if (!G) return;
-      for (const a of G.agents) paint(a.s.mesh, v === 'heat' && a !== G.me ? a.state === 'dead' || a.state === 'out' ? WARM : HOT : null);
+      const wet = camera && camera.position.y < 0;
+      for (const a of G.agents) {
+        const hot = v === 'heat' && a !== G.me && !sunk(a) && !(wet && a.s.pos.distanceTo(camera.position) > 25);
+        paintBody(a.s, hot ? a.state === 'dead' || a.state === 'out' ? WARM : HOT : null);
+      }
       G.horde?.heat(v === 'heat');
     },
   };

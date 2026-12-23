@@ -67,7 +67,10 @@ canvas { display: block; }
 #ammo small { font-size: 16px; opacity: .7; }
 #gun2, #nade, #gearline { font-size: 12px; opacity: .6; }
 #vision { position: fixed; inset: 0; pointer-events: none; }
-#vision.nv { background: repeating-linear-gradient(rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .9) 100%); }
+#vision.nv { overflow: hidden; background: repeating-linear-gradient(rgba(0, 0, 0, .1) 0 1px, transparent 1px 3px), radial-gradient(circle at center, rgba(120, 255, 140, .05) 30%, transparent 48%, rgba(0, 0, 0, .45) 64%, rgba(0, 0, 0, .92) 86%); }
+#vision.nv::after { content: ''; position: absolute; inset: -128px; background: var(--grain); opacity: .13; mix-blend-mode: overlay; animation: grain .4s steps(1) infinite; }
+@keyframes grain { 25% { transform: translate(61px, -47px); } 50% { transform: translate(-33px, 79px); } 75% { transform: translate(92px, 28px); } }
+@media (prefers-reduced-motion: reduce) { #vision.nv::after { animation: none; } }
 #vision.heat { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .85) 100%); }
 #melee { right: 96px; bottom: 216px; width: 52px; height: 52px; }
 #goggles { right: 106px; top: 8px; width: 44px; height: 44px; font-size: 9px; }
