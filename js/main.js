@@ -675,10 +675,9 @@ function closeSheet() { if (sheetEl.open) sheetEl.close(); }
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
 // The front page: a shelf for each kind of game. A new kind is one more line here, and each game a cover in assets/covers.
-const SHELVES = [['Card games', [...CARD_GAMES, 'holdem']], ['Board games', ['chess', 'backgammon', 'go', 'othello']], ['Party games', ['spy', 'sketch']], ['Paper games', ['dots', 'tictactoe']], ['Action games', ['drop']]];
-const PAGES = { drop: { title: 'Deadzone', about: 'Parachute onto an island, find gear and be the last one standing.' } }; // games with their own page, id.html
+const SHELVES = [['Card games', [...CARD_GAMES, 'holdem']], ['Board games', ['chess', 'backgammon', 'go', 'othello']], ['Party games', ['spy', 'sketch']], ['Paper games', ['dots', 'tictactoe']]];
 $('shelves').replaceChildren(...SHELVES.map(([kind, ids]) => el('section', {}, el('h2', {}, kind), el('div', { className: 'row' }, ...ids.map(id => {
-  const { title, about } = PAGES[id] ?? GAMES[id], b = button('', () => PAGES[id] ? location.assign(id + '.html') : choose(id), 'tile');
+  const { title, about } = GAMES[id], b = button('', () => choose(id), 'tile');
   b.append(el('img', { src: `assets/covers/${id}.webp`, alt: '', width: 320, height: 240, loading: 'lazy' }), el('b', {}, title), el('small', {}, about));
   return b;
 })))));
