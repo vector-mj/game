@@ -1,7 +1,7 @@
 // Your own controls: keys and mouse buttons on a computer, the place and size of every button on a phone.
 export const ACTIONS = [ // id, name, usual keys
   ['forward', 'Forward', ['KeyW', 'ArrowUp']], ['back', 'Back', ['KeyS', 'ArrowDown']], ['left', 'Left', ['KeyA', 'ArrowLeft']], ['right', 'Right', ['KeyD', 'ArrowRight']],
-  ['sprint', 'Sprint, fly fast', ['ShiftLeft', 'ShiftRight']], ['jump', 'Jump, vault, climb, chute, brake', ['Space']], ['crouch', 'Crouch, descend', ['KeyC', 'ControlLeft']], ['prone', 'Lie down, crawl, dive at a run', ['KeyZ']],
+  ['sprint', 'Sprint, fly fast', ['ShiftLeft', 'ShiftRight']], ['jump', 'Jump, vault, climb, chute, brake, swim up', ['Space']], ['crouch', 'Crouch, descend, dive', ['KeyC', 'ControlLeft']], ['prone', 'Lie down, crawl, dive at a run', ['KeyZ']],
   ['leanl', 'Lean left', ['KeyQ']], ['leanr', 'Lean right', ['KeyE']],
   ['fire', 'Fire', ['Mouse0']], ['aim', 'Aim', ['Mouse2']], ['reload', 'Reload, change bomb', ['KeyR']],
   ['swap', 'Change gun', ['Backquote', 'WheelUp', 'WheelDown']], ['slot1', 'First gun', ['Digit1']], ['slot2', 'Second gun', ['Digit2']],

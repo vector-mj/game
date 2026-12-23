@@ -21,6 +21,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 
 const data = (px, w, h, more) => Object.assign(new THREE.DataTexture(px, w, h), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }, more);
 
+// the height of the water's waves here, as drawn
+export const waveAt = (x, z) => Math.sin(x * 0.045 + time.value * 0.9) * 0.3 + Math.cos(z * 0.06 + time.value * 1.2) * 0.22;
+
 // noise that repeats, read by the shaders instead of working it out
 const noiseTex = (() => {
   const N = 256, px = new Uint8Array(N * N * 4);
@@ -200,7 +203,15 @@ vec3 look = normalize(vWP - cameraPosition);
 float fres = 0.04 + 0.8 * pow(1.0 - max(dot(-look, wn), 0.0), 4.0);
 diffuseColor.rgb *= 1.0 - fres;
 diffuseColor.a = mix(diffuseColor.a, 1.0, fres);
-totalEmissiveRadiance += skyAt(reflect(look, wn).y) * fres * (1.0 - foam);`);
+totalEmissiveRadiance += skyAt(reflect(look, wn).y) * fres * (1.0 - foam);
+if (cameraPosition.y < 0.0) { // from below: a bright, moving ceiling, clearest straight up
+  float up = max(look.y, 0.0) + (w0 - 0.7) * 0.6;
+  normal = normalize(mat3(viewMatrix) * -wn);
+  diffuseColor = vec4(vec3(0.0), mix(0.95, 0.5, smoothstep(0.55, 0.85, up)));
+  totalEmissiveRadiance = mix(vec3(0.03, 0.17, 0.22), vec3(0.45, 0.75, 0.8), smoothstep(0.45, 0.95, up));
+}`);
+  water.side = THREE.DoubleSide;
+  water.forceSinglePass = true;
 
   return { prop, ground, water };
 }

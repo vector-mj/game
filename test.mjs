@@ -24,6 +24,7 @@ import { conceal } from './js/drop/wear.js';
 import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/drop/soldier.js';
 import { makeGame, STAGES } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
+import { AIR, FLOAT, headUnder, breathe } from './js/drop/swim.js';
 import { makeRide, sail } from './js/drop/rides.js';
 import { into, out } from './js/drop/places.js';
 import { mount, climb } from './js/drop/ladders.js';
@@ -1000,6 +1001,30 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   R.yaw += Math.PI;
   for (let f = 0; f < 60 * 20; f++) { sail(R, 1 / 60, { az: 1, ax: 0 }, w); assert(w.height(R.pos.x, R.pos.z) < -0.6, 'never onto the land'); }
 }
+// Deadzone diving: hold to go down, breath runs out and hurts, you come up by yourself or on the button; bots stay up
+{
+  const d = { air: AIR, choke: 0, swim: true, s: { pos: { y: -4 } } };
+  let lost = 0; for (let f = 0; f < 30 * (AIR + 3.5); f++) lost += breathe(d, 1 / 30);
+  assert(d.air === 0 && lost >= 30 && lost <= 50, `out of breath: ${lost}`);
+  d.s.pos.y = FLOAT; for (let f = 0; f < 120; f++) assert.equal(breathe(d, 1 / 30), 0);
+  assert(d.air === AIR, 'breath comes back at the top');
+  const w = makeWorld(7), scene = new THREE.Scene(), ui = new Proxy({}, { get: () => () => {} });
+  const G = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = G.me, bot = G.agents[9];
+  const pc = { mx: 0, mz: 0, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
+  let x = 0; while (w.height(x, 0) > -8) x += 8;
+  const put = (a, z) => { a.s.pos.set(x, FLOAT, z); Object.assign(a, { state: 'ground' }); a.s.mode = 'stand'; a.p.grounded = true; };
+  put(me, 0); put(bot, 20);
+  const step = (s, more) => { for (let f = 0; f < s * 30; f++) { Object.assign(pc, { down: false, up: false }, more); G.zone.t = 0; G.tick(1 / 30, pc); } };
+  step(1); assert(me.swim && !headUnder(me.s.pos.y) && me.air === AIR, 'afloat');
+  step(3, { down: true }); assert(headUnder(me.s.pos.y) && me.s.pos.y < -4 && me.air < AIR - 2 && me.s.gun.obj.visible === false, `dived to ${me.s.pos.y}`);
+  step(6, { up: true }); assert(!headUnder(me.s.pos.y) && me.air === AIR, `up again at ${me.s.pos.y}`);
+  step(AIR + 6, { down: true }); assert(me.air === 0 && me.hp < 100 && me.hp > 0, `drowning: ${me.hp}`);
+  let died = false; for (let k = 0; k < 14 * 30 && !died; k++) { step(1 / 30, { down: true }); died = me.state === 'dead'; }
+  assert(died && me.killedBy === null, 'no air left: ' + me.state);
+  assert(bot.swim ? !headUnder(bot.s.pos.y) && bot.air === AIR : true, 'a bot keeps its head up');
+  G.dispose();
+}
+
 // Deadzone matches: bots drop, loot, fight, go down and to the jail; the zone closes; your shot hits what the sight is on
 {
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), feed = [], Q = { vis: 200, anim: 90, items: 60 };
