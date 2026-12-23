@@ -893,6 +893,38 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   w.reset(); G.dispose();
   console.log(`deadzone sight: ${doors} shut doors tried`);
 }
+// Deadzone rescue: one teammate comes for the fallen from far off, another takes over, and nobody bleeds out while being picked up
+{
+  const w = makeWorld(7), scene = new THREE.Scene(), said = [], ui = new Proxy({}, { get: (_, n) => t => { if (n === 'toast') said.push(t); } });
+  const G = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'squad', Q: { vis: 200, anim: 90, items: 60 }, ui }), me = G.me;
+  const pc = { mx: 0, mz: 0, run: false, aim: false, jump: false, crouch: false, prone: false, lean: 0, fire: false, firePressed: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, usePressed: false, yaw: 0, pitch: 0 };
+  const open = (x, z) => { const p = { x, y: w.floor(x, z, w.height(x, z) + 1.5), z }, q = { ...p }; w.push(q, 0.4, 1.8); return p.y > 1 && p.y < w.height(x, z) + 0.3 && Math.hypot(q.x - x, q.z - z) < 0.01 ? p : null; };
+  const put = (a, p) => { a.s.pos.set(p.x, p.y, p.z); Object.assign(a, { state: 'ground', hp: 100, inJail: false }); a.s.mode = 'stand'; a.p.grounded = true; a.p.vx = a.p.vy = a.p.vz = 0; };
+  let at, from;
+  for (const t of w.towns) for (let k = 0; !from && k < 600; k++) {
+    const a = k * 2.4, p = open(t.x + Math.sin(a) * (t.r + k % 40), t.z + Math.cos(a) * (t.r + k % 40)), q = p && open(p.x + Math.sin(k) * 70, p.z + Math.cos(k) * 70);
+    if (q && Math.abs(q.y - p.y) < 6) { at = p; from = q; }
+  }
+  const mates = G.agents.filter(a => a !== me && a.team === me.team), run = (s, until) => { for (let f = 0; f < s * 30; f++) { G.tick(1 / 30, pc); if (until()) return true; } return false; };
+  for (const a of G.agents) if (a.team !== me.team) a.state = 'out';
+  Object.assign(G.zone, { x: 0, z: 0, r: 5000, wait: 1e9, t: 0 }); G.plane = null;
+  put(me, at); mates.forEach((a, i) => put(a, { ...from, x: from.x + i * 1.5 }));
+  G.hurt(me, null, 500, new THREE.Vector3(0, 0, 1), me.s.pos.clone(), false, 'rifle');
+  assert.equal(me.state, 'down');
+  run(1, () => false);
+  const first = me.helper;
+  assert(first && first.bot.aid === me && mates.filter(a => a.bot.aid).length === 1, 'one helper');
+  assert(said.some(t => t === first.name + ' is coming to help'), 'told: ' + said);
+  G.hurt(first, null, 500, new THREE.Vector3(0, 0, 1), first.s.pos.clone(), false, 'rifle');
+  run(1, () => false);
+  assert(me.helper && me.helper !== first && me.helper.state === 'ground', 'another takes over');
+  me.timer = 40;
+  assert(run(40, () => me.helper?.reviving === me), 'reached');
+  me.timer = 0.5;
+  assert(run(8, () => me.state !== 'down') && me.state === 'ground', 'picked up: ' + me.state);
+  w.reset(); G.dispose();
+  console.log('deadzone rescue: picked up from 70 m');
+}
 // Deadzone ladders: up a radio tower deck by deck in a real match, off at a floor, no climbing when down, a jump hurts
 {
   const w = makeWorld(7), scene = new THREE.Scene(), H = makeGame({ world: w, scene, fx: makeFx(scene), cam: new THREE.PerspectiveCamera(), mode: 'solo', Q: { vis: 200, anim: 90, items: 60 }, ui: new Proxy({}, { get: () => () => {} }) }), me = H.me;

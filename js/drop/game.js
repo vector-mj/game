@@ -18,6 +18,7 @@ import { darkAt, GOGGLES, indoor } from './night.js';
 import { THROWN, pickBlade, loadSounds } from './melee.js';
 import { settle } from './hotbar.js';
 import { makeHorde } from './zombies.js';
+import { makeRescue } from './rescue.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = Math.random, pick = l => l[Math.floor(rnd() * l.length)];
@@ -95,6 +96,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   const gear = makeGear({ G, M, MAX, me, ui, fx, world, scene, agents, explode });
   me.name = 'You'; me.bot = null;
+  const rescue = makeRescue({ G, agents, me, ui });
+  const upright = m => m.state === 'ground' || m.state === 'ride'; // one in a seat can still come for you
   for (const a of agents) a.s.mark.visible = a.team === me.team && a !== me;
 
   // ---------- where people are ----------
@@ -687,7 +690,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     const dead = v.state === 'down' ? v.downHp <= 0 : v.hp <= 0;
     if (by === me) { ui.marker(head, dead, stopped); fx.play(dead ? 'kill' : 'marker', null, 0.5, { rate: 1 }); }
     if (!dead) return;
-    if (v.state === 'ground' && squad && !v.inJail && agents.some(m => m.team === v.team && m !== v && m.state === 'ground')) down(v, by, kind);
+    if (v.state === 'ground' && squad && !v.inJail && agents.some(m => m.team === v.team && m !== v && upright(m))) down(v, by, kind);
     else kill(v, by, d, kind);
   }
   function down(v, by, kind) {
@@ -711,7 +714,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (v.inJail) return duelOver(v);
     dropLoot(v);
     if (v.near) fx.pool(v.s.pos);
-    if (squad && !agents.some(a => a.team === v.team && a.state === 'ground')) for (const a of agents) if (a.team === v.team && a.state === 'down') kill(a, a.downBy, null, null);
+    if (squad && !agents.some(a => a.team === v.team && upright(a))) for (const a of agents) if (a.team === v.team && a.state === 'down') kill(a, a.downBy, null, null);
   }
 
   // ---------- blasts: grenades, the gunship, fuel tanks ----------
@@ -1426,13 +1429,13 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (!b.anchor || (b.target && b.vis) || a.state !== 'ground' || p.distanceTo(b.anchor) > 8) { (b.anchor ??= new V()).copy(p); b.since = G.t; }
       else if (G.t - b.since > 15) { if (p.distanceTo(me.s.pos) > 120) return respawn(a); if (b.chase) b.bad.add(b.chase); laneGoal(a, b.goal); b.since = G.t; }
     }
-    if (a.state === 'down') { const f = nearestMate(a, 'ground'); if (f) b.goal.copy(f.s.pos); return; }
+    if (a.state === 'down') { const f = a.helper ?? nearestMate(a, 'ground'); if (f) b.goal.copy(f.s.pos); return; }
+    if (b.aid && rescue.plan(a)) return; // the pick-up comes before the fight, loot and the zone
     if (b.target && b.vis) { if (!M.throws && !M.zombie && !b.cover && (a.s.reload !== null || (a.hp + a.armor < 90 && a.hurtT < 2))) b.cover = findCover(a, b.target); return; }
     b.cover = null;
     if (b.target) { b.goal.copy(b.seenAt); return; }
     if (a.hurtT > 3) { if (a.hp < 75 && a.meds) b.want = 'med'; else if (canPlate(a)) b.want = 'plate'; }
-    const mate = squad ? nearestMate(a, 'down', 40) : null;
-    if (mate) { b.goal.copy(mate.s.pos); b.revive = p.distanceTo(mate.s.pos) < 1.7; return; }
+    if (rescue.plan(a)) return;
     if (a.inJail) { b.goal.copy(me.s.pos); return; }
     const z = G.zone, ring = z && z.t > z.wait - 20 ? z.to : z;
     if (z && Math.hypot(p.x - ring.x, p.z - ring.z) > ring.r * 0.85 - 10) {
@@ -1501,6 +1504,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     watchTarget(a, dt);
     const t = b.target && b.vis ? b.target : null, out = () => { c.usePressed = true; b.ride = null; };
     if (R.hp <= 0) return out(); // on fire: bail out
+    const v = rescue.near(a);
+    if (v) { b.dest.copy(v.s.pos); if (a.seat && p.distanceTo(v.s.pos) < 30) return out(); } // a friend is down: drive over, get out
     if (a.seat) { if (t) aimFire(a, dt, c, t); if (!D && still || R.hp < R.T.hp * 0.25 && still) out(); return; }
     const dx = b.dest.x - p.x, dz = b.dest.z - p.z, d = Math.hypot(dx, dz);
     if (!heli) {
@@ -1541,7 +1546,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     for (const n of G.nades) if (n.nk === 'frag' && b.skill > 0.45 && n.pos.distanceToSquared(p) < 49) { const dx = p.x - n.pos.x, dz = p.z - n.pos.z, d = Math.hypot(dx, dz) || 1; c.mx = dx / d; c.mz = dz / d; c.run = true; a.yaw = Math.atan2(dx, dz); return; }
     const acid = b.skill > 0.3 && G.horde?.threat(p);
     if (acid) { const dx = p.x - acid.x || 1, dz = p.z - acid.z, d = Math.hypot(dx, dz) || 1; c.mx = dx / d; c.mz = dz / d; c.run = true; a.yaw = Math.atan2(dx, dz); return; }
-    if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; perceive(a); plan(a); if (!b.target && a.state === 'ground' && !b.ride) b.ride = rideFor(a); }
+    if ((b.think -= dt) <= 0) { b.think = 0.3 + rnd() * 0.25; if (rescue.near(a)) b.heard = true; perceive(a); plan(a); if (!b.target && !b.aid && a.state === 'ground' && !b.ride) b.ride = rideFor(a); } // with a friend down they watch all round
     b.react -= dt;
     if (b.ride) { // a friend got to the wheel first: ride along
       const R = b.ride; if (R.crew[0]?.team === a.team) b.join = true;
@@ -1557,7 +1562,8 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     let mx = 0, mz = 0;
     c.crouch = b.crouch && a.state === 'ground';
     c.prone = !!(b.prone && t && b.vis && a.state === 'ground');
-    if (t && b.vis && a.state === 'ground') {
+    const aid = b.aid, fight = !!t && b.vis && a.state === 'ground';
+    if (fight && !aid) {
       const dist = aimFire(a, dt, c, t), dx = t.s.pos.x - p.x, dz = t.s.pos.z - p.z;
       const ux = dx / (dist || 1), uz = dz / (dist || 1);
       if ((b.strafeT -= dt) <= 0) { b.strafeT = 0.5 + rnd() * 1.1; b.strafe = rnd() < 0.5 ? -1 : 1; b.crouch = rnd() < 0.25; b.prone = dist > 45 && b.skill > 0.5 && rnd() < 0.25; }
@@ -1579,12 +1585,17 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       const to = b.ride?.pos ?? (a.inJail ? world.jail.way(p, b.goal) : world.way(p, b.goal)), gx = to.x - p.x, gz = to.z - p.z, gd = Math.hypot(gx, gz);
       if (gd > (to === b.goal || to === b.ride?.pos ? 1.2 : 0.1)) { mx = gx / gd; mz = gz / gd; c.run = gd > 15 && !t; }
       const look = t ? Math.atan2(b.seenAt.x - p.x, b.seenAt.z - p.z) : gd > 1.2 ? Math.atan2(mx, mz) : a.yaw;
-      a.yaw += wrap(look - a.yaw) * Math.min(1, dt * 4); a.pitch *= 1 - Math.min(1, dt * 3);
+      if (!aid || !fight) { a.yaw += wrap((aid && gd > 1.2 ? Math.atan2(mx, mz) : look) - a.yaw) * Math.min(1, dt * (aid ? 8 : 4)); a.pitch *= 1 - Math.min(1, dt * 3); }
       if (!t) {
         if (a.mag[kind] < g.mag * 0.5 && (a.ammo > 0 || g.sidearm)) c.reload = true;
         if (b.want === 'med') c.med = true; else if (b.want === 'plate') c.plate = true;
       }
       c.use = b.revive;
+      if (aid) { // on the way they only shoot at what is close; at the body they stay and shoot from there
+        if (fight && (b.revive || t.s.pos.distanceTo(p) < (M.zombie ? 8 : 25))) { aimFire(a, dt, c, t); if (a.mag[kind] === 0) c.reload = true; }
+        c.run = gd > 2 && !c.fire;
+        rescue.smoke(a, c, fight ? t : null);
+      }
     }
     if (mx || mz) world.open(p);
     if (b.detour > 0) { b.detour -= dt; const k = b.side; [mx, mz] = [mx * 0.3 - mz * k, mz * 0.3 + mx * k]; }
@@ -1635,7 +1646,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (c.melee || (c.fire && (a.hand ? a.hand === 'blade' : g.melee))) swing(a, g.melee && !a.hand ? kind : a.blade, c.melee);
     else if (!a.hand && c.fire && (g.auto || c.firePressed)) fire(a, c);
     const mate = c.use && M.size > 1 ? nearestMate(a, 'down', 1.8) : null;
-    if (mate && (mate.revive += dt / 3.5) >= 1) { Object.assign(mate, { state: 'ground', hp: 35, revive: 0 }); mate.s.mode = 'stand'; if (mate === me || a === me) ui.toast(a === me ? 'You picked up ' + mate.name : a.name + ' picked you up'); }
+    if (mate && (mate.aided = G.t + 0.2, mate.revive += dt / 3.5) >= 1) { Object.assign(mate, { state: 'ground', hp: 35, revive: 0 }); mate.s.mode = 'stand'; if (mate === me || a === me) ui.toast(a === me ? 'You picked up ' + mate.name : a.name + ' picked you up'); }
     a.reviving = mate;
     s.help = mate ? chestOf(mate, s.help ?? new V()) : S && S.taking === a ? (s.help ?? new V()).set(F.desk.x, F.desk.y + 0.95, F.desk.z) : null;
   }
@@ -1760,7 +1771,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (st === 'ship') return crewTick(a, dt, c);
     if (st === 'jail') { if ((a.timer -= dt) <= 0 || !G.jailOpen) { if (G.jailOpen && rnd() < 0.5) redeploy(a); else a.state = 'out'; } return; }
     if (st === 'dead') { s.vel.set(0, 0, 0); if ((a.timer += dt) > (M.br ? 3 : 5) && !a.inJail) afterDeath(a); return; }
-    if (st === 'down' && (a.timer -= dt) <= 0) return kill(a, a.downBy, null, null);
+    if (st === 'down' && !(a.aided > G.t) && (a.timer -= dt) <= 0) return kill(a, a.downBy, null, null);
     if (a.inJail && G.duel && G.duel.t > 0) c = IDLE;
     if (st === 'ground') { if (a.swim || a.climb) s.act = s.reload = null; else actions(a, dt, c); } // both arms are busy swimming
     if (st === 'ride') rideTick(a, dt, c); else if (st === 'fall' || st === 'chute') air(a, dt, c); else walk(a, dt, c);
@@ -1898,7 +1909,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.burning.length = 0;
     flyPlane(dt); zoneTick(dt); duelTick(dt); nadesTick(dt); blastsTick(dt); gear.tick(dt);
     if (S) shipTick(dt, pc);
-    G.horde?.tick(dt);
+    G.horde?.tick(dt); rescue.tick(dt);
     ridesTick(dt, pc); rocketsTick(dt); lockTick(dt, pc); dropsTick(dt); wantedTick(dt);
     if (pc.strike && me.strikes > 0 && me.state === 'ground') { const w = world.ray(pc.aimO, pc.aimD, 500); if (w.t > 499) ui.toast('Aim at the ground, nearer'); else callStrike(me, pc.aimO.clone().addScaledVector(pc.aimD, w.t)); }
     if (pc.flare) { const T = vehicleOf(me); if (T && me.seat === 0 && !popFlares(T)) ui.toast(T.flares ? 'Flares are out' : 'No flares'); }
@@ -1952,6 +1963,6 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     G.horde = makeHorde({ world, scene, fx, cam, ui, G, Q, town, agents, me, hurt, addItem, restock });
     me.yaw = 0;
   }
-  G.fire = fire; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.toss = toss; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
+  G.fire = fire; G.hurt = hurt; G.surface = surface; G.indoors = indoors; G.gunOf = gunOf; G.eyeOf = eyeOf; G.toss = toss; G.explode = explode; G.los = (a, t) => los(eyeOf(a, new V()), t); G.board = board; G.enter = enter; G.rideHurt = rideHurt; G.shipHurt = shipHurt;
   return G;
 }
