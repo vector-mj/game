@@ -1194,8 +1194,12 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(foe3.slow > 1, `stunned for ${foe3.slow}`);
     n = throwOne('smoke', 0);
     for (let f = 0; f < 150; f++) tick(false);
-    const back = C.agents[14], front = C.agents[15]; put(back, s.z - 20); put(front, n.pos.z + 20); front.s.pos.x = back.s.pos.x = me.s.pos.x;
+    const back = C.agents[14], front = C.agents[15]; put(me, n.pos.z - 16); put(back, n.pos.z - 30); put(front, n.pos.z + 20); // the watcher stands outside the wide cloud
+    front.s.pos.x = back.s.pos.x = me.s.pos.x;
     assert(C.smokes.length === 1 && C.smokes[0].r > 5 && C.los(me, back) && !C.los(me, front), `smoke: ${C.smokes[0]?.r} back ${C.los(me, back)} front ${C.los(me, front)}`);
+    const thick = C.smokes[0].r; n.t += 37; tick(false); assert(C.smokes[0].r >= thick && C.smokes[0].a > 0 && C.smokes[0].a < 1, `late smoke thins at full size: ${C.smokes[0].r} ${C.smokes[0].a}`);
+    n.t += 12; tick(false); assert(!C.smokes.length, 'then it is gone');
+    put(me, s.z);
     const R = C.rides[0], driver = C.agents[16]; put(driver, s.z); C.enter(driver, R); R.hp = 1e6; C.explode(driver.s.pos.clone(), { by: me, dmg: 900 });
     assert(driver.state === 'dead' && !R.crew[0] && !driver.ride, `a dead driver lets go of the wheel: ${driver.state} ${!!R.crew[0]}`);
     C.dispose();

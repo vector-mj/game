@@ -819,10 +819,10 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (n.nk === 'fire') { ignite(p, n.by); scene.remove(n.mesh); G.nades.splice(k, 1); continue; }
       if (!n.cloud) { n.cloud = { x: p.x, y: p.y + 1.5, z: p.z, r: 0 }; G.smokes.push(n.cloud); n.emit = 0; n.hiss = 0; }
       const e = n.t - N.fuse, cl = n.cloud;
-      cl.r = e < 13 ? Math.min(6.5, 1 + e * 2) : Math.max(0, 6.5 - (e - 13) * 3);
-      if (e < 13 && (n.emit -= dt) <= 0 && p.distanceTo(cam.position) < 350) { n.emit = 0.6; fx.smoke(_r.set(p.x, p.y + 0.2, p.z), 0xb8b8b0, 0.35); } // the can spits; the cloud itself is drawn from G.smokes
-      if (e < 8 && (n.hiss -= dt) <= 0) { n.hiss = 2; fx.play('hiss', p, 0.6, { far: 10 }); }
-      if (e > 15) { G.smokes.splice(G.smokes.indexOf(cl), 1); scene.remove(n.mesh); G.nades.splice(k, 1); }
+      cl.r = Math.min(11, 1 + e * 2.5); cl.a = clamp((45 - e) / 12, 0, 1); // it thins away, it does not shrink
+      if (e < 20 && (n.emit -= dt) <= 0 && p.distanceTo(cam.position) < 350) { n.emit = 0.6; fx.smoke(_r.set(p.x, p.y + 0.2, p.z), 0xb8b8b0, 0.35); } // the can spits; the cloud itself is drawn from G.smokes
+      if (e < 15 && (n.hiss -= dt) <= 0) { n.hiss = 2; fx.play('hiss', p, 0.6, { far: 10 }); }
+      if (e > 45) { G.smokes.splice(G.smokes.indexOf(cl), 1); scene.remove(n.mesh); G.nades.splice(k, 1); }
     }
   }
   function ignite(p, by) { // a burning patch: it stays a while and hurts whoever stands in it
@@ -835,7 +835,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   }
   function smoked(e, c) { // a smoke cloud between two points
     for (const m of G.smokes) {
-      if (m.r < 0.5) continue;
+      if (m.r < 0.5 || m.a < 0.4) continue; // thin smoke hides nothing
       const dx = c.x - e.x, dy = c.y - e.y, dz = c.z - e.z, l2 = dx * dx + dy * dy + dz * dz || 1, t = clamp(((m.x - e.x) * dx + (m.y - e.y) * dy + (m.z - e.z) * dz) / l2, 0, 1);
       if ((e.x + dx * t - m.x) ** 2 + (e.y + dy * t - m.y) ** 2 + (e.z + dz * t - m.z) ** 2 < m.r * m.r) return true;
     }

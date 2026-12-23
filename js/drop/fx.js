@@ -323,7 +323,7 @@ export function makeFx(scene, { low = false } = {}) {
         // the cloud that is drawn is the ball the bots cannot see through
         const t = fx.time * 0.25 + k, r = cl.r;
         p.x = cl.x + (p.ox + Math.sin(t) * 0.04) * r; p.y = Math.max(cl.y - 1.1, cl.y + (p.oy + Math.sin(t * 1.3) * 0.04) * r); p.z = cl.z + (p.oz + Math.cos(t) * 0.04) * r;
-        p.rot += p.spin * dt; p.ss = r * (low ? 0.62 : 0.52); p.sa = 0.93 * Math.min(1, r / 2); p.floor = cl.y - 1.5;
+        p.rot += p.spin * dt; p.ss = r * (low ? 0.62 : 0.52); p.sa = 0.93 * Math.min(1, r / 2) * (cl.a ?? 1) ** 2.2; p.floor = cl.y - 1.5;
         p.d = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
       }
     }
