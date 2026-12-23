@@ -29,8 +29,6 @@ canvas { display: block; }
 #scope::before, #scope::after { content: ''; position: absolute; background: #000; }
 #scope::before { left: 50%; top: 16vh; bottom: 16vh; width: 2px; margin-left: -1px; }
 #scope::after { top: 50%; left: 30vw; right: 30vw; height: 2px; margin-top: -1px; }
-#map { position: fixed; top: 10px; left: 10px; width: 160px; height: 160px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 8px; background: #29404a; }
-#map.big { top: 50%; left: 50%; width: min(80vmin, 560px); height: min(80vmin, 560px); transform: translate(-50%, -50%); z-index: 5; }
 #info { position: fixed; top: 176px; left: 12px; font-size: 13px; line-height: 1.5; }
 #info b { font-size: 16px; }
 #feed { position: fixed; top: 10px; right: 12px; text-align: right; font-size: 13px; line-height: 1.6; max-width: 46vw; }
@@ -118,8 +116,6 @@ body.touch .pc, body:not(.touch) .phone, body:not(.touch) .pad { display: none !
 #use { right: 34%; bottom: 46%; width: auto; min-width: 90px; height: 44px; border-radius: 22px; padding: 0 14px; background: rgba(60, 120, 70, .6); }
 #plate { left: calc(50% - 60px); bottom: 10px; width: 50px; height: 50px; } #med { left: calc(50% + 10px); bottom: 10px; width: 50px; height: 50px; }
 #pause { top: 8px; right: 10px; width: 40px; height: 40px; } #pov { top: 8px; right: 58px; width: 40px; height: 40px; font-size: 9px; } #throw { right: 178px; bottom: 112px; width: 50px; height: 50px; }
-body.touch #map { width: 104px; height: 104px; top: 6px; left: 6px; }
-body.touch #map.big { width: 80vmin; height: 80vmin; top: 50%; left: 50%; }
 body.touch #info { top: 114px; left: 8px; font-size: 12px; }
 body.touch #feed { top: 54px; font-size: 12px; }
 body.touch #vitals { left: 50%; bottom: auto; top: 8px; width: 200px; margin-left: -100px; }
@@ -258,7 +254,7 @@ body.editing #hotbar { display: none; }
   <section id="ctl" class="panel" hidden><h2>Controls<button class="shut" aria-label="Close">×</button></h2>
     <p><button class="link" id="controls"><span class="pc">Change keys</span><span class="phone">Move and resize buttons</span></button><button class="link pc" id="mouse"></button></p>
     <p class="keys pc" id="keyhelp"></p>
-    <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to make it big, then tap it to mark a place. MARK points out what is in the sight: hold and drag for more.</p>
+    <p class="keys phone">Left thumb moves: push it up to sprint. Right thumb looks around. Hold FIRE and drag it to aim while you shoot. Tap the map to open it: drag to move, pinch to zoom, tap to mark a place. MARK points out what is in the sight: hold and drag for more.</p>
     <p class="keys">Bots take every place that no one else is in.</p></section>
   <div id="armory" hidden>
     <aside><button id="armoryback">Back</button><div id="guns"></div></aside>

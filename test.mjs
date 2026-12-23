@@ -1954,3 +1954,15 @@ console.log('deadzone hotbar ok');
   G.dispose();
   console.log('deadzone marks ok');
 }
+// Deadzone map: a point goes to the screen and back, the full view stays on the island, and the chart has something to draw
+{
+  const { makeWorld, HALF } = await import('./js/drop/world.js'), M = await import('./js/drop/map.js'), w = makeWorld(7);
+  const v = { cx: 120, cz: -40, k: 1.7, w: 900 }, [x, z] = M.toWorld(v, ...M.toScreen(v, 333, -512));
+  assert(Math.abs(x - 333) < 1e-9 && Math.abs(z + 512) < 1e-9, 'there and back');
+  const s = M.clampView({ cx: 5000, cz: -5000, zoom: 4 });
+  assert(s.cx === HALF * 0.75 && s.cz === -HALF * 0.75 && M.clampView({ cx: 90, cz: 9, zoom: 0.2 }).cx === 0, 'clamped');
+  assert(M.square(-HALF, -HALF) === 'A1' && M.square(HALF, HALF) === 'H8', 'squares');
+  const c = M.contours(w.height);
+  assert(c.shore.length > 400 && c.thin.length > c.thick.length && c.thick.length, 'contours');
+  assert(w.plans.length > 100 && [...w.trees.values()].some(t => t.list.some(i => i.kind === 'oak')), 'buildings and trees');
+}

@@ -94,7 +94,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   }
 
   // things that block: boxes [x0, y0, z0, x1, y1, z1] and upright circles { x, z, r, y, top }
-  const boxes = new Map(), posts = new Map(), doorAt = new Map(), key = (i, j) => i * 4096 + j;
+  const plans = [], boxes = new Map(), posts = new Map(), doorAt = new Map(), key = (i, j) => i * 4096 + j;
   const cellsOf = (x0, z0, x1, z1, f) => { for (let i = Math.floor((x0 + HALF) / G); i <= Math.floor((x1 + HALF) / G); i++) for (let j = Math.floor((z0 + HALF) / G); j <= Math.floor((z1 + HALF) / G); j++) f(key(i, j)); };
   const file = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
   const solid = b => { boxes.last = b; b.low = b[1]; b.high = b[4]; cellsOf(b[0], b[2], b[3], b[5], k => file(boxes, k, b)); };
@@ -169,6 +169,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const block = (x0, y0, z0, x1, y1, z1, color, blocks = true, surf = S.concrete, seen, mat = MAT[surf] ?? 'concrete') => {
     cube(cur?.m ?? chunkOf((x0 + x1) / 2, (z0 + z1) / 2), x0, y0, z0, x1, y1, z1, color, surf, seen);
     if (!blocks) return;
+    if (y1 - height((x0 + x1) / 2, (z0 + z1) / 2) > 1.5 && Math.max(x1 - x0, z1 - z0) > 2) plans.push([x0, z0, x1, z1]); // for the map
     solid([x0, y0, z0, x1, y1, z1, mat, cur]); cur?.boxes.push(boxes.last);
   };
   // furniture, in its own mesh per chunk that throws no shadow: it stands indoors
@@ -244,7 +245,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
     ST.crate(K, x0, y0, z0, x1, y1, z1);
   }
   const box1 = (x, y, z, h, tall) => piece(x, z, y, 90, () => { block(x - h, y, z - h, x + h, y + tall, z + h, 0x8d6a44, true, S.planks); crate(x - h, y, z - h, x + h, y + tall, z + h); });
-  const ladders = [], moorings = [], K = { rich, shape, stop, soft, turn, hard, strut, ladder: L => ladders.push(L), block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
+  const ladders = [], moorings = [], K = { plans, rich, shape, stop, soft, turn, hard, strut, ladder: L => ladders.push(L), block, piece, pane, roof, spots, moorings, box1, shed: (...a) => shed(...a), containers: (...a) => containers(...a), enter: b => nav.add(b), door: (x, y, z, shut, ajar, open) => { const d = { x, y, z, shut, ajar, open, start: open }; shut.door = ajar.door = d; doors.push(d); file(doorAt, key(Math.floor((x + HALF) / G), Math.floor((z + HALF) / G)), d); } };
   function shed(r, cx, cz, w, d, y) {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, side = Math.floor(r() * 4);
     block(x0 - 0.2, y - 0.8, z0 - 0.2, x1 + 0.2, y, z1 + 0.2, 0x7d786e);
@@ -698,7 +699,7 @@ export function makeWorld(seed = 7, { grass: GRASS = 55, rich = true } = {}) { /
   const cell = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), grassy = (x, z) => grassAt[(cell(z) * N + cell(x)) * 4] > 0;
   nature.scatter(grassy, height, floor);
   return {
-    detail, cells, grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, lamps, field,
+    plans, trees: nature.items, detail, cells, grassy, rivers, bridges, moorings, sites, ladders, harbour: site, height, floor, push, ray, shot, blast, ram, watch, reset, door, swing, open, way: nav.way, doors, pieces, towns, roads, group, water, spots, stations, jail, lamps, field,
     spawn: { x: home.x, y: floor(home.x, home.z + 4, home.y + 1), z: home.z + 4 },
     show(x, z, dist, y = 0) {
       for (const ch of group.children) if (ch !== grass && ch !== stones && ch !== fineGroup && ch !== nature.group) { const far = Math.hypot(ch.userData.x - x, ch.userData.z - z); ch.visible = far < dist + 182; if (ch.userData.panes) ch.userData.panes.visible = far < (rich ? 420 : 240); if (ch.userData.inner) ch.userData.inner.visible = far < (rich ? 460 : 300); }

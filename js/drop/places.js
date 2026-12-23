@@ -17,6 +17,7 @@ export function building(K, r, o) {
   const b = { turn: 0, floors: 1, surf: S.plaster, trim: 0xe6e0d2, roof: 'gable', roofColor: 0x8a3f2a, furnish: true, loot: true, ...o };
   const { w, d, y, floors, wall, surf, trim, rich } = { ...b, rich: K.rich }, hw = w / 2, hd = d / 2, flat = b.roof === 'flat';
   b.flights = flat ? floors : floors - 1; // a flat roof has its own flight up
+  K.plans.push(span(b, -hw, -hd, hw, hd));
   const box = (u0, y0, v0, u1, y1, v1, color, blocks = true, sf = surf, mat) => { const [x0, z0, x1, z1] = span(b, u0, v0, u1, v1); K.block(x0, y0, z0, x1, y1, z1, color, blocks, sf, undefined, mat); };
   const centre = (u0, v0, u1, v1) => out(b, (u0 + u1) / 2, (v0 + v1) / 2);
   const thing = (u0, y0, v0, u1, y1, v1, color, sf, hp) => K.piece(...centre(u0, v0, u1, v1), y0, hp, () => box(u0, y0, v0, u1, y1, v1, color, true, sf));
