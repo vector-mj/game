@@ -5,6 +5,7 @@ import { makeChute } from './parachute.js';
 import * as THREE from '../../vendor/three.js';
 import { gunDetail } from './gunkit.js';
 import { GUNS, RELOADS, TWIN, makeGun, geometry, B, C, haveShapes } from './guns.js';
+import { gunPose, handKeys, handAt, magState, boltHand, silent } from './reload.js';
 import { WEAR, wearParts } from './wear.js';
 import { dressGear, PACK_DEPTH } from './gearmodels.js';
 import { makeObject, haveObject } from './objects.js';
@@ -108,9 +109,6 @@ function gait(v) {
   const a = GAIT[i - 1], b = GAIT[i], t = clamp((v - a[0]) / (b[0] - a[0]), 0, 1);
   return a.map((x, k) => lerp(x, b[k], t));
 }
-// where the left hand goes while reloading: [progress, place]
-const RELOAD = [[0, 'guard'], [0.15, 'well'], [0.3, 'out'], [0.48, 'pouch'], [0.7, 'out'], [0.8, 'well'], [0.88, 'top'], [1, 'guard']];
-const TOP = [[0, 'guard'], [0.2, 'pouch'], [0.4, 'over'], [0.52, 'seat'], [0.66, 'over'], [0.82, 'top'], [0.92, 'top'], [1, 'guard']]; // a clip, pressed in from above
 // where the left hand goes for a plate and for the med kit: [progress, place]. Places are in the chest's frame, but grip (on the gun) and thigh.
 // a throw: the share of its time when the grenade leaves the hand, and how long it takes (s)
 export const THROW = { rel: 0.56, over: 1.1, under: 0.9 };
@@ -593,8 +591,13 @@ export class Soldier {
       gp.lerp(_e, slung); gq.slerp(sq, slung);
     }
     if (flat) gp.y = Math.max(gp.y, pos.y + 0.12); // not into the ground
-    const r = this.reload, tilt = r === null ? 0 : Math.sin(Math.PI * clamp(r * 1.1 - 0.05, 0, 1));
-    if (tilt) { gq.multiply(rot(_t, 0.15 * tilt, -0.25 * tilt, 0.55 * tilt)); if (this.first) gp.add(_c.set(0.06, 0.08, 0.04).multiplyScalar(tilt).applyQuaternion(this.viewQ)); else gp.y -= 0.05 * tilt; } // from the eyes, brought up where you see it
+    const r = this.reload, how = GUNS[G.kind].how ?? (GUNS[G.kind].feed === 'top' ? 'clip' : 'mag');
+    if (r !== null) { // brought up and turned to the free hand; from the eyes, nearer to them
+      const [rx, ry, rz, x, y, z] = gunPose(how, r, this.dry), k = this.first ? 1 : 0.6;
+      gq.multiply(rot(_t, ry * k, rx * k, rz * k));
+      if (this.first) gp.add(_c.set(x, y, z).applyQuaternion(this.viewQ)); else gp.y -= 0.7 * Math.abs(y);
+      if (this.first) gp.add(_c.fromArray(G.sidearm ? [0.02, 0.05, -0.02] : [-0.02, 0, 0.06]).multiplyScalar(ease(clamp(Math.min(r, 1 - r) / 0.12, 0, 1))).applyQuaternion(this.viewQ)); // higher, and a pistol closer
+    }
     const yawRate = wrap(aim - this.lastYaw) / dt, pitchRate = (pitch - this.lastPitch) / dt, k = 1 - 0.75 * this.ads;
     this.lastYaw = aim; this.lastPitch = pitch;
     const sx = spring(this.swayX, clamp(-yawRate * 0.025, -0.15, 0.15), 140, 14, dt), sy = spring(this.swayY, clamp(pitchRate * 0.025, -0.12, 0.12), 140, 14, dt);
@@ -628,6 +631,7 @@ export class Soldier {
         if (flat) { at.y = Math.max(at.y, pos.y + 0.1); pole.set(s ? -1 : 1, -0.4, 0).applyQuaternion(Wq[3]); }
         else pole.set(s ? -1 : 0.5, s ? -0.35 : -1, s ? -0.1 : 0).applyQuaternion(Wq[3]); // the throwing elbow high and out
       } else if (free) ; else if (!s && r !== null) at.copy(this.reloadHand(r, gq, gp, Wq[3], Wp[3]));
+      else if (s && r !== null && boltHand(how, r, this.dry, G.kind)) { const [p, w] = boltHand(how, r, this.dry, G.kind); at.lerp(_g.fromArray(p).applyQuaternion(gq).add(gp), w); }
       else if (!s && run > 0.01) { // the free arm swings opposite the left leg, elbow bent
         const u = ease((pump + 1) / 2);
         if (this.first) this.seen([lerp(0.27, 0.15, u), lerp(-0.5, -0.13, u), lerp(0.2, 0.46, u)], _g); else _g.set(lerp(0.24, 0.08, u), lerp(-0.22, 0.2, u), lerp(-0.34, 0.33, u)).applyQuaternion(Wq[3]).add(Wp[3]);
@@ -677,16 +681,15 @@ export class Soldier {
     if (shows && this._prop?.userData.kind !== what) { if (this._prop) this.obj.remove(this._prop); this._prop = this.act.gear ? inHand(what, [0, -0.2, 0.03]) : inHand(what, prop[3], prop[4]); if (what === 'plate') this._prop.children[0].rotation.y = Math.PI; else if (what === 'syringe') this._prop.children[0].scale.setScalar(1.3); this._prop.userData.kind = what; this.obj.add(this._prop); }
     if (this._prop) { this._prop.visible = !!shows; if (shows) { this._prop.position.copy(Wp[8]).sub(pos); this._prop.quaternion.copy(this.act.kind === 'plate' ? Wq[3] : Wq[8]); } }
     this.sling();
-    const { feed, loads, how = 'mag' } = GUNS[G.kind];
+    const { feed, loads } = GUNS[G.kind];
     if (r !== null) {
-      let shown, held;
-      if (feed === 'hand') { const u = (r * loads) % 1; shown = held = u < 0.55 && r < 0.95; } // a few at a time from the pouch into the gun
-      else if (feed === 'top') shown = held = r > 0.2 && r < 0.55;
-      else { held = r > 0.2 && r < 0.8; shown = !(r > 0.3 && r < 0.5); } // the magazine leaves with the hand, and comes back with it
+      let shown, held = false, fall = 0;
+      if (feed === 'hand') { const u = (r * loads) % 1; shown = held = u < 0.52 && r < 0.95; } // a few at a time from the pouch into the gun
+      else { const m = magState(how, r, this.dry); shown = !!m; held = m?.[0] === 'hand'; fall = m?.[0] === 'fall' ? m[1] : 0; }
       G.mag.visible = shown;
-      if (held) G.mag.position.copy(Wp[8]).sub(gp).applyQuaternion(_u.copy(gq).invert()).add(_c.set(0, feed ? 0 : 0.06 * G.up, 0));
-      else G.mag.position.copy(G.magAt);
-      for (const [at, name] of RELOADS[how]) if (r >= at && this.sounded < at) this.onSound?.(name);
+      if (held) G.mag.position.copy(Wp[8]).sub(gp).applyQuaternion(_u.copy(gq).invert()).add(_c.set(0, feed ? 0.035 : 0.06 * G.up, feed === 'hand' ? 0.02 : 0));
+      else { G.mag.position.copy(G.magAt); if (fall) G.mag.position.add(_c.set(0, -0.05 * fall - 0.5 * fall * fall, -0.03 * fall).applyQuaternion(_u.copy(gq).invert())); }
+      for (const [at, name] of RELOADS[how]) if (r >= at && this.sounded < at && !silent(name, how, this.dry)) this.onSound?.(name);
       this.sounded = r;
     } else { G.mag.visible = !feed; G.mag.position.copy(G.magAt); this.sounded = 0; }
 
@@ -835,18 +838,14 @@ export class Soldier {
       _b.set(0.14, -0.16, 0.16).applyQuaternion(cq).add(cp).lerp(_e.copy(this.gun.magAt).add(_c.set(0.01, -0.04, 0.05)).applyQuaternion(gq).add(gp), e);
       return _b.lerp(_e.copy(this.gun.wrist[0]).applyQuaternion(gq).add(gp), 1 - w);
     }
-    let i = 0;
-    const path = feed === 'top' ? TOP : RELOAD;
-    while (i < path.length - 2 && r > path[i + 1][0]) i++;
-    const [a, pa] = path[i], [b, pb] = path[i + 1], t = ease(clamp((r - a) / (b - a), 0, 1)), G = this.gun;
+    const G = this.gun, how = GUNS[G.kind].how ?? (feed === 'top' ? 'clip' : 'mag');
+    const [from, to, t] = handAt(handKeys(how, this.dry, G), r);
     const place = (name, out) => {
       if (name === 'guard') return out.copy(G.wrist[0]).applyQuaternion(gq).add(gp);
-      if (name === 'pouch' && this.first) return this.seen(VIEW.pouch, out);
-      if (name === 'pouch') return out.set(0.1, -0.12, 0.18).applyQuaternion(cq).add(cp);
-      if (name === 'over' || name === 'seat') return out.copy(G.magAt).add(_c.set(0.01, name === 'over' ? 0.1 : 0.04, -0.02)).applyQuaternion(gq).add(gp);
-      return out.copy(G.magAt).add(_c.set(0.03, name === 'top' ? 0.12 : (name === 'out' ? -0.26 : -0.1) * G.up, name === 'top' ? -0.12 : 0)).applyQuaternion(gq).add(gp);
+      if (name === 'pouch') return this.first ? this.seen([0.15, -0.29, 0.32], out) : out.set(0.1, -0.12, 0.18).applyQuaternion(cq).add(cp);
+      return out.fromArray(name).applyQuaternion(gq).add(gp);
     };
-    return place(pa, _b).lerp(place(pb, _e), t);
+    return place(from, _b).lerp(place(to, _e), t);
   }
 
   rests(fwd, left, floorAt) { // where the feet stand when still: apart, the left one forward

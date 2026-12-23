@@ -542,7 +542,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
   function fire(a, c) {
     const kind = gunOf(a), g = statsOf(a), s = a.s;
     if (a.cool > 0 || s.reload !== null || s.act || a.sprinting) return;
-    if (a.mag[kind] <= 0) { if (a.near && c.firePressed) fx.play('dry', a === me ? null : s.muzzle, 0.5, { far: 4 }); if (spare(a, kind)) s.reload = 0; else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
+    if (a.mag[kind] <= 0) { if (a.near && c.firePressed) fx.play('dry', a === me ? null : s.muzzle, 0.5, { far: 4 }); if (spare(a, kind)) { s.reload = 0; s.dry = true; } else if (a === me) ui.toast('No ammo'); a.cool = 0.3; return; }
     a.cool = g.rate; a.mag[kind]--; a.shotT = G.t;
     if (g.rocket) { fireRocket(a, c); s.fire(g.kick); fx.play('launcher', a === me ? null : s.muzzle, 1, { far: 60, echo: 1, delay: true }); if (a === me) ui.recoil(g.kick, 0); return; }
     if (g.action && a.mag[kind] > 0) { s.cycle = 0; s.cycled = false; }
@@ -1595,7 +1595,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
     if (c.gearNext || (c.gear && !a.kit[a.kitPick])) a.kitPick = nextGear(a);
     if ((c.gear || used('gear')) && !s.act && a.kit[a.kitPick] > 0) gear.start(a);
     if (!s.act && (c.swap || c.slot >= 0)) equip(a, c.swap ? 1 - a.slot : c.slot);
-    if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) s.reload = 0;
+    if (c.reload && s.reload === null && !s.act && a.mag[kind] < g.mag && spare(a, kind)) { s.reload = 0; s.dry = a.mag[kind] <= 0; }
     if (g.rocket) s.gun.mag.visible = a.mag[kind] > 0 || (s.reload ?? 0) > 0.45; // the rocket's head shows when one is in
     if (c.plate && !s.act && canPlate(a)) { s.reload = null; s.act = { kind: 'plate', t: 0, dur: 1.1 }; if (a.near) fx.play('plate', s.pos, 0.6, { far: 6 }); }
     if (used('med') && a.hp >= 100) ui.toast('You are at full health');

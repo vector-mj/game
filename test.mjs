@@ -1552,6 +1552,26 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   }
 }
 
+// Deadzone reload: the magazine goes in as its sound plays, only an empty gun is racked, and it ends where it began
+{
+  const { GUNS, RELOADS, makeGun } = await import('./js/drop/guns.js'), R = await import('./js/drop/reload.js');
+  for (const [k, g] of Object.entries(GUNS)) {
+    if (g.melee) continue;
+    const how = g.how ?? (g.feed === 'top' ? 'clip' : 'mag'), G = makeGun(k);
+    for (const dry of [false, true]) {
+      for (const r of [0, 1]) assert(R.gunPose(how, r, dry).every(v => Math.abs(v) < 1e-6), `${k} at rest`);
+      if (g.feed === 'hand') continue;
+      const keys = R.handKeys(how, dry, G);
+      assert(keys.every(([t], i) => !i || t > keys[i - 1][0]) && keys[0][0] === 0 && keys.at(-1)[0] === 1, `${k}: hand times in order`);
+      if (g.feed === 'top') continue;
+      const into = RELOADS[how][how === 'belt' ? 2 : 1][0], [from, to, t] = R.handAt(keys, into), at = t < 0.5 ? from : to;
+      assert(Math.abs(at[1] - (G.magAt.y - 0.06 * G.up)) < 1e-9 && at[2] === G.magAt.z, `${k}: seated on the sound`);
+      if (how === 'mag' && k !== 'launcher') assert(dry !== R.silent('bolt', how, dry), k);
+    }
+  }
+  assert(R.magState('mag', 0.25, true)[0] === 'fall' && R.magState('mag', 0.25, false)[0] === 'hand', 'only the empty one is left to fall');
+}
+
 { // Deadzone sniper mode: every gun on anyone, on the ground, for sale or dropped is a sniper rifle
   const w = makeWorld(7), scene = new THREE.Scene(), fx = makeFx(scene), cam = new THREE.PerspectiveCamera(), Q = { vis: 200, anim: 90, items: 60 };
   const ui = new Proxy({}, { get: () => () => {} }), pc = { mx: 0, mz: 0, slot: -1, yaw: 0, pitch: 0, aimO: new THREE.Vector3(), aimD: new THREE.Vector3(0, 0, 1) };
