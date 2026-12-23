@@ -159,6 +159,29 @@ body.editing #hud > :not(.pad) { display: none !important; }
 .picked { outline: 2px solid #ffd84a; outline-offset: 2px; }
 #turn { display: none; position: fixed; inset: auto 0 40% 0; text-align: center; font-weight: 700; pointer-events: none; z-index: 30; }
 @media (orientation: portrait) { body.touch #turn { display: block; } }
+/* the hotbar: bottom middle, over the backpack too */
+#hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; text-align: center; white-space: nowrap; pointer-events: none; }
+#hotbar p { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+#hotbar div { display: flex; justify-content: center; gap: 4px; }
+#hotbar button { position: relative; width: 60px; height: 52px; padding: 2px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 8px; background: rgba(0, 0, 0, .35); pointer-events: auto; touch-action: none; }
+#hotbar button.on { border: 2px solid #ffd84a; background: rgba(201, 162, 74, .3); padding: 1px; }
+#hotbar img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#hotbar img:not(.item) { filter: brightness(1.6) drop-shadow(0 0 2px rgba(255, 255, 255, .4)); }
+#hotbar b, #hotbar em { position: absolute; font-size: 11px; line-height: 1; font-style: normal; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#hotbar b { right: 3px; bottom: 3px; } #hotbar em { left: 3px; top: 3px; opacity: .75; }
+body.touch #hotbar { bottom: 64px; } body.touch #hotbar button { width: 46px; height: 42px; }
+body.touch #weapon { bottom: 107px; } body.touch #gunname { display: none; } body.touch #ammo { font-size: 20px; }
+body.touch #hotbar p { margin-bottom: 28px; } body.touch #toast { top: 38%; }
+body.bagging #hotbar { z-index: 7; bottom: 6px; } body.bagging #bagbox { padding-bottom: 66px; } body.bagging #hotbar p { display: none; }
+body.editing #hotbar { display: none; }
+@media (max-width: 800px) { body:not(.touch) #hotbar { bottom: 92px; } body.bagging:not(.touch) #hotbar { bottom: 6px; } }
+@media (orientation: portrait) { body.touch #hotbar { bottom: 364px; } body.touch.bagging #hotbar { bottom: 6px; } }
+#bagbox button[data-drop] { -webkit-touch-callout: none; }
+.ghost { position: fixed !important; z-index: 9; width: 74px !important; min-height: 0 !important; margin: 0 !important; transform: translate(-50%, -50%); pointer-events: none; opacity: .85; background: #2c3022; border: 1px solid #c9a24a; border-radius: 6px; color: inherit; font-size: 10px; }
+.ghost img { width: 100%; height: 36px; object-fit: contain; } .ghost i, .ghost em, .ghost small { display: none; }
+#bagmenu { position: fixed; z-index: 9; display: flex; flex-direction: column; min-width: 140px; padding: 4px; border-radius: 8px; background: rgba(14, 18, 12, .96); border: 1px solid #c9a24a; }
+#bagmenu button { padding: 9px 12px; border: 0; border-radius: 5px; background: none; text-align: left; }
+#bagmenu button:hover, #bagmenu button:active { background: rgba(201, 162, 74, .3); }
 </style>
 <link rel="stylesheet" href="js/drop/lobby.css">
 </head>
@@ -188,8 +211,10 @@ body.editing #hud > :not(.pad) { display: none !important; }
   <section><h3>Around you</h3><div id="nearby"></div></section>
   <section class="pack"><h3>Backpack</h3><div id="carried"></div></section>
   <section><h3>Weapons</h3><div id="slots"></div></section>
-  <footer><span>Tap to take or drop</span><button id="autoloot"></button><button id="closebag">Close</button></footer>
+  <footer><span>Tap: take or drop. Hold: more.</span><button id="autoloot"></button><button id="closebag">Close</button></footer>
 </div>
+<div id="hotbar" class="shade" hidden><p></p><div></div></div>
+<div id="bagmenu" hidden></div>
 <div id="menu">
   <nav id="side" class="shade">
     <h1>Deadzone</h1>

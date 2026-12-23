@@ -13,6 +13,7 @@ import { makeGame, MODES, NADES, MAX, nadeName, nadeMax } from './game.js';
 import { keepIn } from './moves.js';
 import { SEATS } from './ship.js';
 import { GEAR } from './gear.js';
+import { SLOTS, makeHotbar, has, choose, settle, handHint } from './hotbar.js';
 import { makeNight, GOGGLES } from './night.js';
 import { LAST } from './zombies.js';
 import { ACTIONS, binds, keyName, editKeys, editLayout, loadLayout, stickLook } from './controls.js';
@@ -59,7 +60,7 @@ const keys = new Set(), stick = { id: null, x: 0, z: 0, ox: 0, oy: 0, run: false
 const edge = { jump: false, fire: false, reload: false, swap: false, slot: -1, plate: false, med: false, use: false, nade: false, nadeNext: false, gear: false, gearNext: false, seat: false, flare: false, strike: false, goggles: false, melee: false, aim: false };
 let pov = localStorage.getItem('drop-view') === 'first' ? 'first' : 'third'; // first or third person
 const switchView = () => { pov = pov === 'first' ? 'third' : 'first'; localStorage.setItem('drop-view', pov); camY = null; ui.toast(pov === 'first' ? 'First person' : 'Third person'); };
-let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0, tilt = 0; // tilt: the lean held on by the phone buttons, -1 left, 1 right
+let jumpHeld = false, downHeld = false, aimHeld = false, aimTap = false, crouch = false, prone = false, aiming = false, noFire = false, noAim = false, fireHeld = false, useHeld = false, padRun = false, padWas = [], wheelAt = 0, handWas = null, tilt = 0; // tilt: the lean held on by the phone buttons, -1 left, 1 right
 const canvas = renderer.domElement, locked = () => document.pointerLockElement === canvas, lock = () => { if (!touch) canvas.requestPointerLock()?.catch?.(() => {}); };
 const active = () => G && !paused && !buying;
 const toggleCrouch = () => { crouch = prone || !crouch; prone = false; }, toggleProne = () => { prone = !prone; crouch = false; };
@@ -76,7 +77,9 @@ function press(code) { // a key, mouse button or wheel step goes down
   if (!active()) return;
   if (loot.key(code)) return lootHud();
   for (const id in binds) if (binds[id].includes(code)) {
-    if (id === 'jump' && prone) prone = false; // get up first
+    const slot = SLOTS.find(s => s[1] === id && !id.startsWith('slot'));
+    if (slot && G.me.state !== 'ship') pick(slot[0]); // in the gunship the number keys are seats
+    else if (id === 'jump' && prone) prone = false; // get up first
     else if (id in edge) edge[id] = true;
     else if (id === 'slot1' || id === 'slot2') edge.slot = +id[4] - 1;
     else if (id === 'crouch') toggleCrouch();
@@ -86,6 +89,34 @@ function press(code) { // a key, mouse button or wheel step goes down
     else if (id === 'bag') showBag(!looting);
   }
 }
+// the bar at the bottom: a slot takes its thing in hand, a gun slot brings that gun up
+function pick(id) {
+  if (!active()) return;
+  const me = G.me;
+  if (id === 'nade' && aiming && has(me, id)) me.hand = id; // already aiming: this changes the kind
+  if (!choose(me, id)) return;
+  if (id.startsWith('gun')) edge.slot = +id[3] - 1;
+  aiming = aimTap = false;
+}
+function barSlots(me) {
+  return SLOTS.filter(([id]) => has(me, id)).map(([id, action]) => {
+    const gun = id.startsWith('gun') ? me.guns[+id[3] - 1] : id === 'blade' ? me.blade : null;
+    const on = me.hand ? me.hand === id : (aiming && id === 'nade') || id === 'gun' + (me.slot + 1);
+    return { id, on, key: touch ? '' : K(action),
+      img: gun ? `<img alt="" src="${gunIcon(gun, me.att[gun])}">` : itemIcon(id, id === 'nade' ? me.nk : id === 'gear' ? me.kitPick : 1),
+      n: id === 'nade' ? me.nades[me.nk] : id === 'gear' ? me.kit[me.kitPick] : id === 'med' ? me.meds : gun && !GUNS[gun].melee ? me.mag[gun] ?? 0 : '',
+      name: gun ? GUNS[gun].name : id === 'nade' ? nadeName(me.nk) : id === 'gear' ? GEAR[me.kitPick].name : 'Med kit' };
+  });
+}
+function barDraw() {
+  if (!G || G.over || G.me.state === 'dead') return bar.hide();
+  const me = G.me, slots = barSlots(me), held = slots.find(s => s.id === me.hand);
+  bar.show(slots, held ? `${held.name} · ${handHint(me, touch ? 'Fire' : K('fire'))}` : '');
+}
+const bar = makeHotbar($('hotbar'), $('bagbox'), $('bagmenu'), {
+  me: () => G.me, entry: i => kept[i], pick, use: k => { edge[k] = true; }, closeBag: () => showBag(false),
+  refresh: () => { if (looting) fillBag(); barDraw(); },
+});
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && buying) closeBuy();
   if (e.code === 'Escape' && looting) showBag(false);
@@ -154,7 +185,12 @@ function controls(dt) {
   const me = G?.me, able = on && !me.swim && (me.state === 'ground' || (me.state === 'ride' && me.seat > 0)) && Object.values(me.nades).some(Boolean);
   const fireIn = fireHeld || held('fire') || b(7), aimIn = aimHeld || held('aim') || b(6);
   let toss = false;
+  if (on && me.hand && (edge.swap || edge.slot >= 0 || edge.reload || edge.aim)) { me.hand = null; aiming = edge.swap = false; noAim = noFire = true; } // back to the gun
+  if (me) settle(me);
+  if (handWas && !me?.hand) noFire = true; // the last one is gone: the held trigger does not fire the gun
+  handWas = me?.hand;
   if (!able) aiming = false;
+  else if (me.hand === 'nade') { aiming = !me.s.act; if (aiming && (edge.nade || edge.fire)) { aiming = false; toss = noFire = true; } }
   else if (!aiming) { if (edge.nade) { aiming = true; if (!me.nades[me.nk]) edge.nadeNext = true; } }
   else if (edge.aim || edge.swap || edge.slot >= 0 || edge.reload || edge.plate || edge.med || edge.gear) { aiming = false; noAim = noFire = true; }
   else if ((edge.nade || edge.fire) && !me.s.act) { aiming = false; toss = noFire = true; }
@@ -390,9 +426,10 @@ function hud(dt) {
   armorBars.forEach((b, k) => { b.style.width = clamp((w.armor - k * 50) / 50, 0, 1) * 100 + '%'; });
   show($('plates'), `Plates ${w.plates}`); show($('meds'), `Med kits ${w.meds}`); show($('cash'), `$${w.cash}`);
   show($('gunname'), g.name + (w.att[gun]?.ammo ? ' · ' + PARTS[w.att[gun].ammo].name : '')); show($('ammo'), g.melee ? '' : `${w.mag[gun] ?? 0}<small> / ${g.sidearm ? '∞' : gun === 'launcher' ? w.rockets : w.ammo}</small>`);
-  const other = w.guns[1 - w.slot]; show($('gun2'), [other && GUNS[other].name + (touch ? '' : ` (${K('swap')})`), w.blade && GUNS[w.blade].name + (touch ? '' : ` (${K('melee')})`)].filter(Boolean).join(' · '));
-  const nn = w.nades[w.nk], any = Object.values(w.nades).some(Boolean); show($('nade'), (any ? `${nadeName(w.nk)} ×${nn}` + (touch ? '' : ` (${K('nade')}, ${K('nadeNext')} to change)`) : '') + (w.strikes ? `${any ? ' · ' : ''}Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : '')); $('strike').hidden = !(touch && w === me && w.strikes);
-  show($('gearline'), !touch && w.kit[w.kitPick] ? `${GEAR[w.kitPick].name} ×${w.kit[w.kitPick]}` + (touch ? '' : ` (${K('gear')}, ${K('gearNext')} to change)`) : '');
+  show($('gun2'), '');
+  const any = Object.values(w.nades).some(Boolean); show($('nade'), w.strikes ? `Air strike ×${w.strikes}` + (touch ? '' : ` (${K('strike')})`) : ''); $('strike').hidden = !(touch && w === me && w.strikes);
+  show($('gearline'), '');
+  if (w === me) barDraw(); else bar.hide();
   if (looting) { if (st !== 'ground') showBag(false); else fillBag(); }
   const pairs = Object.keys(me.gear), seeing = me.vision ? GOGGLES[me.vision].name + ' on' : '';
   show($('sky'), [G.dark > 0.5 ? 'Night' : G.dark > 0 ? 'The light is going' : '', pairs.length ? `${seeing || pairs.map(k => GOGGLES[k].name).join(', ')}${touch ? '' : ` (${K('goggles')})`}` : ''].filter(Boolean).join(' · '));
@@ -403,7 +440,7 @@ function hud(dt) {
     const mine = w === me, ride = st === 'ride', ship = st === 'ship', driver = ride && me.seat === 0, gunner = (ride || ship) && me.seat > 0, pilot = ship && me.seat === 0;
     const heli = driver && me.ride.kind === 'heli', hands = mine && !driver && !ship && (st === 'ground' || ride);
     const set = (id, on, label) => { $(id).hidden = !on; if (label) show($(id), label); };
-    set('fire', !driver, aiming ? 'THROW' : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming), aiming ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
+    set('fire', !driver, aiming ? 'THROW' : me.hand ? handHint(me, '').slice(4).toUpperCase() : g.melee ? 'SWING' : 'FIRE'); set('aim', !driver && (!g.melee || aiming || me.hand), aiming || me.hand ? 'CANCEL' : 'AIM'); set('reload', !driver && !g.melee && (!ship || me.seat === 3), ship ? 'BOMB' : 'RELOAD');
     set('plate', !driver && !ship); set('med', !driver && !ship);
     set('jump', !gunner, heli || pilot ? 'UP' : driver ? 'BRAKE' : st === 'fall' || st === 'chute' ? 'CHUTE' : mine && st === 'ground' && me.ledge ? me.ledge.kind.toUpperCase() : 'JUMP');
     set('crouch', !gunner && (!driver || heli), heli || pilot ? 'DOWN' : 'CROUCH');
@@ -426,7 +463,7 @@ function hud(dt) {
   const hint = st === 'plane' ? (touch ? 'Tap JUMP to leave the plane' : `Press ${K('jump')} to jump`) : st === 'fall' ? (touch ? 'Tap JUMP to open the parachute' : `${K('jump')} opens the parachute`) : st === 'chute' && me.s.pos.y - world.height(me.s.pos.x, me.s.pos.z) > 40 ? (touch ? 'Tap JUMP to cut the parachute' : `${K('jump')} cuts the parachute`) : st === 'down' ? `Downed. Crawl to a friend: ${Math.ceil(me.timer)} s` : st === 'out' && G.watch() !== me ? `Watching ${G.watch().name}` : st === 'dead' && !G.M.br ? 'Back in a moment' : '';
   const pr = G.prompt && active() ? G.prompt.text : '';
   const wet = st === 'ground' && me.swim;
-  const tossLine = aiming && !touch ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
+  const tossLine = aiming && !touch && !me.hand ? `${K('fire')} or ${K('nade')} throws · ${K('aim')} cancels` : ''; // phones: the buttons say it
   const R = me.ride, rideLine = st === 'ride' && R ? (R.hp <= 0 ? 'ON FIRE, get out · ' : '') + `${R.T.seats[me.seat]} · ${Math.max(0, Math.ceil(R.hp / R.T.hp * 100))}% · ${Math.round(R.speed * 3.6)} km/h` + (R.kind === 'heli' && me.seat === 0 && R.spin < 0.75 ? ' · starting up' : '') + (touch ? '' : (me.seat ? '' : R.kind === 'car' ? ` · ${K('jump')} brake` : ` · ${K('jump')} up, ${K('crouch')} down, ${K('sprint')} fast`) + ` · ${K('seat')} seat`) : '';
   const S = G.ship, line = rideLine || (st === 'ship' && S ? (S.hp <= 0 ? 'ON FIRE, get out · ' : '') + `Gunship ${Math.ceil(S.hp / 15)}% · fuel ${Math.ceil(Math.max(0, S.fuel))} s` + (me.seat === 0 ? (touch ? ' · hold UP to climb, DOWN to drop' : ` · ${K('jump')} climb, ${K('crouch')} drop, ${K('sprint')} fast`) : '') : '');
   const boxed = !touch && !looting && !pr && st === 'ground' && G.nearby().some(e => e.name.startsWith('Box:')) ? `<kbd>${K('bag')}</kbd>Look in the box` : '';
@@ -440,7 +477,7 @@ let near = [], kept = [], autoLoot = localStorage.getItem('drop-auto') !== 'off'
 function showBag(on) {
   on = on && !!G && G.me.state === 'ground';
   if (on === looting) return;
-  looting = on; $('bagbox').hidden = !on;
+  looting = on; $('bagbox').hidden = !on; document.body.classList.toggle('bagging', on); bar.close();
   if (on) { fillBag(); document.exitPointerLock?.(); } else lock();
 }
 // backpack: every thing is a card with its picture; the colour says what it is, or how good a gun is
@@ -476,7 +513,7 @@ function fillBag() {
 }
 $('bagbox').onclick = e => {
   const b = e.target.closest('button');
-  if (!b || !looting) return;
+  if (!b || !looting || bar.ate()) return;
   if (b.id === 'closebag') return showBag(false);
   if (b.id === 'autoloot') { autoLoot = !autoLoot; G.auto = autoLoot; localStorage.setItem('drop-auto', autoLoot ? 'on' : 'off'); }
   else if (b.dataset.take) { if (near[b.dataset.take]?.take() === false) ui.toast('You carry all you can'); }
@@ -509,14 +546,14 @@ function start(m) {
   setWeather(pickWeather());
   G = makeGame({ world, scene, fx, cam: camera, mode: m, Q, ui });
   if (weather.kind !== 'clear') ui.toast({ cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' }[weather.kind]);
-  G.auto = autoLoot; looting = false; $('bagbox').hidden = true;
+  G.auto = autoLoot; looting = false; $('bagbox').hidden = true; document.body.classList.remove('bagging'); bar.hide();
   yaw = G.M.br ? Math.atan2(G.plane.dir.x, G.plane.dir.z) : G.me.yaw; pitch = G.M.br ? -0.25 : 0;
   paused = buying = false; crouch = prone = aiming = aimTap = false; debt = 0; camY = null;
   ui.banner(G.M.br ? 'Jump when you are over the place you want' : G.M.zombie ? `Hold the town: ${LAST} rounds, and they grow` : 'Blue against red: first side to 100 kills', 4);
   lock();
 }
 function pause() { if (!G || G.over) return; showBag(false); paused = true; aiming = aimHeld = fireHeld = false; $('pausemenu').hidden = false; }
-function toMenu() { if (G) G.dispose(); G = null; looting = false; for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
+function toMenu() { if (G) G.dispose(); G = null; looting = false; bar.hide(); document.body.classList.remove('bagging'); for (const id of ['end', 'pausemenu', 'buy', 'bagbox', 'hud']) $(id).hidden = true; $('menu').hidden = false; fx.hush(); document.exitPointerLock?.(); }
 $('resume').onclick = () => { paused = false; $('pausemenu').hidden = true; lock(); };
 $('leave').onclick = toMenu; $('tomenu').onclick = toMenu; $('again').onclick = () => start(mode);
 function fillBuy() {
