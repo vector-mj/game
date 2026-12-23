@@ -1521,21 +1521,24 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if ((b.wait -= dt) > 0) { c.up = true; return; } // brakes on while the others get in
       if (b.leg === null || (b.leg && Math.hypot(b.leg[0] - p.x, b.leg[1] - p.z) < 20)) b.leg = leg(b, p) ?? false;
       const wx = b.leg ? b.leg[0] - p.x : dx, wz = b.leg ? b.leg[1] - p.z : dz, wd = Math.hypot(wx, wz);
-      const dry = y => world.height(p.x + Math.sin(y) * 14, p.z + Math.cos(y) * 14) > 0.6;
+      const dry = y => [8, 16, 10 + Math.abs(R.speed) * 1.4].every(k => world.floor(p.x + Math.sin(y) * k, p.z + Math.cos(y) * k, p.y + 1.5) > 0.4); // floor, so a bridge is dry
       let want = Math.atan2(wx, wz);
       if (!dry(want)) want = [0.5, -0.5, 1, -1, 1.6, -1.6].map(o => R.yaw + o).find(dry) ?? R.yaw + Math.PI; // not into the sea
+      const reach = Math.min(wd, 8 + Math.abs(R.speed)), clear = y => [-1.2, 1.2].every(side => world.ray(_r.set(p.x + Math.cos(y) * side, p.y + 0.8, p.z - Math.sin(y) * side), _e.set(Math.sin(y), 0, Math.cos(y)), reach).t >= reach - 0.1);
+      if (!clear(want)) want = [0.25, -0.25, 0.5, -0.5, 0.85, -0.85, 1.3, -1.3].map(o => want + o).find(y => dry(y) && clear(y)) ?? want; // round walls and trees
       const off = wrap(want - R.yaw); a.yaw = want;
       if (b.rev > 0) { b.rev -= dt; c.az = -1; c.ax = off > 0 ? 1 : -1; return; } // backing out of a tree, the nose swings round
-      c.ax = clamp(-off * 2, -1, 1); c.az = Math.abs(off) > 1.4 ? 0.4 : wd < 50 ? 0.55 : 1;
-      if ((b.slowT = Math.abs(R.speed) < 1.5 ? b.slowT + dt : 0) > 1.5) { b.slowT = 0; b.rev = 1.2; b.stuckN++; }
+      const pace = Math.abs(off) > 1.4 ? 7 : Math.min(wd < 50 ? 13 : 18, 20 - Math.abs(off) * 16); // slow for the corner
+      c.ax = clamp(-off * 2, -1, 1); c.az = R.speed > pace + 5 ? -0.5 : R.speed > pace ? 0 : 1;
+      if ((b.slowT = Math.abs(R.speed) < 1.5 ? b.slowT + dt : 0) > 1.5) { b.slowT = 0; b.rev = 1.2; b.stuckN = b.snag && Math.hypot(b.snag.x - p.x, b.snag.z - p.z) < 40 ? b.stuckN + 1 : 1; b.snag = { x: p.x, z: p.z }; } // tries in the same place
       return;
     }
     a.yaw = Math.atan2(dx, dz);
     if (d < 40 || R.hp < R.T.hp * 0.3) { c.down = true; if (R.landed) out(); return; } // down near the place, then out
     if ((b.wait -= dt) > 0) return;
-    const h = k => world.height(p.x + dx / d * k, p.z + dz / d * k), cruise = Math.max(0, world.height(p.x, p.z), h(40), h(90), h(150)) + 50;
+    const h = k => world.height(p.x + dx / d * k, p.z + dz / d * k), cruise = Math.max(0, world.height(p.x, p.z), h(40), h(90), h(150), h(250)) + 50;
     c.up = p.y < cruise - 4; c.down = p.y > cruise + 10;
-    if (p.y - world.height(p.x, p.z) > 20 || !c.up) { const k = Math.min(1, d / 160); c.mx = dx / d * k; c.mz = dz / d * k; c.run = d > 400; }
+    if (p.y - world.height(p.x, p.z) > 20 || !c.up) { const k = Math.min(1, d / 260); c.mx = dx / d * k; c.mz = dz / d * k; c.run = d > 400; }
   }
   function brain(a, dt) {
     const b = a.bot, c = Object.assign(a.c, IDLE), p = a.s.pos;
@@ -1561,7 +1564,7 @@ export function makeGame({ world, scene, fx, cam, mode, Q, ui }) {
       if (R.dead || R.hp <= 0 || a.state !== 'ground' || (b.join ? R.crew.indexOf(null, 1) < 0 || !R.crew.some(m => m?.team === a.team) : R.crew[0])) b.ride = null;
     }
     if (b.ride && p.distanceTo(b.ride.pos) < 3.6) { // in: a driver takes the place it was going and waits for its friends near by
-      const R = b.ride; b.dest.copy(b.goal); Object.assign(b, { wait: 3, rev: 0, slowT: 0, stuckN: 0, leg: null }); enter(a, R, b.join ? 1 : 0);
+      const R = b.ride; b.dest.copy(b.goal); Object.assign(b, { wait: 3, rev: 0, slowT: 0, stuckN: 0, snag: null, leg: null }); enter(a, R, b.join ? 1 : 0);
       if (!b.join) for (const m of agents) if (m.bot && m !== a && m.team === a.team && m.state === 'ground' && !m.bot.target && (!m.bot.ride || m.bot.ride === R) && m.s.pos.distanceTo(R.pos) < 30 && !(M.br && m.team === me.team)) Object.assign(m.bot, { ride: R, join: true });
       return;
     }

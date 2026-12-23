@@ -25,7 +25,7 @@ import { Soldier, twoBone, PEEK, SPRINT_HEAD, ANKLE, THIGH, SHIN } from './js/dr
 import { makeGame, STAGES } from './js/drop/game.js';
 import { makeFx } from './js/drop/fx.js';
 import { AIR, FLOAT, headUnder, breathe } from './js/drop/swim.js';
-import { makeRide, sail } from './js/drop/rides.js';
+import { makeRide, sail, drive, fly } from './js/drop/rides.js';
 import { into, out } from './js/drop/places.js';
 import { mount, climb } from './js/drop/ladders.js';
 import * as THREE from './vendor/three.js';
@@ -1239,6 +1239,20 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(!me.dive && me.p.grounded && me.hp === 100 && me.s.pos.z - from > 2.5, 'lands ' + (me.s.pos.z - from));
     D.dispose();
   }
+  { // how they handle, on flat ground: grip, braking, drift, sliding off a wall, tipping into a turn and hovering
+    const flat = { floor: () => 0, height: () => 5, push() {}, ram() {} }, dt = 1 / 60, car = makeRide('car', 0, 0, 0, 0), run = (s, c, world = flat) => { for (let f = 0; f < s * 60; f++) drive(car, dt, c, world); };
+    run(4, { az: 1 }); assert(car.speed > 25 && car.speed < 40, `0 to ${car.speed} m/s in 4 s`);
+    const v = car.speed, yaw = car.yaw; run(1, { az: 1, ax: -1 }); assert((car.yaw - yaw) * v < 14 && car.yaw - yaw > 0.2 && car.roll > 0.02, `grip limits a fast turn and the body leans out: ${car.yaw - yaw} rad, roll ${car.roll}`);
+    run(0.5, { up: true, ax: -1 }); assert(Math.abs(car.slip) > 1, `the handbrake drifts: ${car.slip}`);
+    run(3, { up: true }); assert(Math.abs(car.speed) < 0.5 && Math.abs(car.slip) < 0.5, 'and stops');
+    car.yaw = 0.25; car.speed = 20; car.slip = 0; car.pos.set(0, 0, 0); run(1, { az: 1 }, { ...flat, push: p => { p.x = Math.min(p.x, 2); } });
+    assert(car.speed > 15 && car.pos.z > 15 && car.pos.x < 2.5, `a glancing wall is slid along: ${car.speed} m/s`);
+    const heli = makeRide('heli', 0, 0, 0, 0), up = (s, c) => { for (let f = 0; f < s * 60; f++) fly(heli, dt, { mx: 0, mz: 0, ...c }, { yaw: 0 }, flat); };
+    up(5, { up: true }); up(1, { mz: 1 }); assert(heli.vel.z > 6 && heli.vel.z < 15 && heli.pitch > 0.2, `it tips and gathers speed: ${heli.vel.z} m/s, ${heli.pitch}`);
+    up(3, { mz: 1 }); up(0.5, { mx: -1 }); assert(heli.roll > 0.15, `banked into a right turn: ${heli.roll}`);
+    up(8, {}); const y = heli.pos.y; up(2, {}); assert(Math.hypot(heli.vel.x, heli.vel.z) < 0.5 && Math.abs(heli.pos.y - y) < 0.2, 'let go and it hovers');
+    up(20, { down: true }); assert(heli.landed && heli.hp === 900, 'and comes down softly');
+  }
   { // cars and helicopters: get in, drive, steer, shoot them, run people over, blow them up; fly, land, jump out, shot down
     const D = makeGame({ world: w, scene, fx, cam, mode: 'solo', Q, ui }), me = D.me, tick = (n = 1) => { for (let f = 0; f < n; f++) { cam.position.copy(me.s.pos); D.tick(1 / 30, pc); } };
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), HALF = 1024;
@@ -1253,7 +1267,7 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
     assert(car.pos.distanceTo(from) > 15 && car.speed > 8, `it drives: ${car.pos.distanceTo(from).toFixed(1)} m, ${car.speed.toFixed(1)} m/s`);
     assert(me.s.pos.distanceTo(car.pos) < 2 && me.s.wheel, 'the driver goes with it, hands on the wheel');
     pc.ax = 1; tick(30); pc.ax = 0; assert(Math.abs(wrap(car.yaw - yaw0)) > 0.3, 'it steers');
-    pc.up = true; tick(45); pc.up = false; assert(Math.abs(car.speed) < 0.5, 'the brake stops it');
+    pc.up = true; tick(75); pc.up = false; assert(Math.abs(car.speed) < 0.5, 'the brake stops it');
     pc.seat = true; tick(); pc.seat = false; assert(me.seat === 1 && !me.s.wheel && car.crew[0] === null, 'to the front seat');
     pc.usePressed = true; tick(); pc.usePressed = false;
     assert(me.state === 'ground' && car.crew.every(c => !c) && me.s.pos.distanceTo(car.pos) > 1.5, 'out of the car');

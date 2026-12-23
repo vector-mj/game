@@ -669,14 +669,14 @@ export function makeRide(kind, x, y, z, yaw, k = 0, low = false) {
   if (!BUILT.has(key)) BUILT.set(key, (kind === 'car' ? makeCar : kind === 'boat' ? makeBoat : makeHeli)(paint, low));
   const T = KINDS[kind], mesh = copy(BUILT.get(key));
   mesh.traverse(m => { if (m.isMesh) m.userData.paint = m.material; });
-  const R = { kind, T, mesh, home: { x, y, z, yaw }, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw, speed: 0, steer: 0, vy: 0, hp: T.hp, crew: [null, null, null, null], dead: 0, wait: 0, landed: true, spin: 0, smoke: 0, stage: 0, burn: 0, by: null, pitch: 0, roll: 0, hull: T.hull.map(() => new THREE.Vector3()) };
+  const R = { kind, T, mesh, home: { x, y, z, yaw }, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw, speed: 0, slip: 0, steer: 0, vy: 0, pv: 0, rv: 0, turning: 0, ax: 0, az: 0, hp: T.hp, crew: [null, null, null, null], dead: 0, wait: 0, landed: true, spin: 0, smoke: 0, stage: 0, burn: 0, by: null, pitch: 0, roll: 0, hull: T.hull.map(() => new THREE.Vector3()) };
   reset(R);
   return R;
 }
 export function reset(R) { // back home, as new
   R.flares = R.kind === 'heli' ? 3 : 0; R.flareT = 0;
   const h = R.home;
-  Object.assign(R, { yaw: h.yaw, speed: 0, steer: 0, vy: 0, hp: R.T.hp, dead: 0, wait: 0, landed: true, spin: 0, stage: 0, burn: 0, by: null, going: null, pitch: 0, roll: 0 });
+  Object.assign(R, { yaw: h.yaw, speed: 0, slip: 0, steer: 0, vy: 0, pv: 0, rv: 0, turning: 0, ax: 0, az: 0, hp: R.T.hp, dead: 0, wait: 0, landed: true, spin: 0, stage: 0, burn: 0, by: null, going: null, pitch: 0, roll: 0 });
   R.pos.set(h.x, h.y, h.z); R.vel.set(0, 0, 0); R.crew.fill(null);
   R.mesh.visible = true; R.mesh.traverse(m => { if (m.isMesh) m.material = m.userData.paint; });
   wear(R.mesh, 0);
@@ -701,44 +701,68 @@ export function place(R) {
 }
 
 // ---------- moving ----------
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector2();
+// Takes the part of the speed that goes into the thing pushing back; gives how hard that was. A glancing touch slides.
+function bounce(v, dx, dz) {
+  _n.set(dx, dz).normalize();
+  const into = -(v.x * _n.x + v.z * _n.y);
+  if (into <= 0) return 0;
+  v.x += _n.x * into * 1.25; v.z += _n.y * into * 1.25;
+  return into;
+}
+const ease = (rate, dt) => Math.min(1, dt * rate);
+const BRAKE = 12, GRIP = 11; // m/s², what the tyres can do stopping and cornering
 // c: the driver's controls, or null. Gives back how hard it hit something (m/s), for the game to turn into damage.
+// speed is along the nose, slip is sideways, to the left.
 export function drive(R, dt, c, world) {
   const p = R.pos, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), lx = fz, lz = -fx;
   const at = (f, l) => world.floor(p.x + fx * f + lx * l, p.z + fz * f + lz * l, p.y + 1.2);
   const hf = at(1.35, 0), hb = at(-1.35, 0), hl = at(0, 0.9), hr = at(0, -0.9), on = p.y - Math.max(hf, hb, world.floor(p.x, p.z, p.y + 1.2)) < 0.25;
   const gas = c ? clamp(c.az || 0, -1, 1) : 0, turn = c ? clamp(c.ax || 0, -1, 1) : 0, hand = !c || !!c.up, wet = p.y < -0.2 && world.height(p.x, p.z) < -1.2; // on a bridge the water is only underneath
+  const was = R.speed, v = Math.abs(was), stop = a => -Math.sign(was) * Math.min(v / dt, a);
   let acc = 0;
   if (on && !wet) {
-    if (hand) acc = -Math.sign(R.speed) * Math.min(Math.abs(R.speed) / dt, 14);
-    else if (gas > 0.1) acc = R.speed < -0.5 ? 16 * gas : 9 * gas * (1 - R.speed / (c.run ? 34 : 28));
-    else if (gas < -0.1) acc = R.speed > 0.5 ? 16 * gas : 6 * gas * (1 + R.speed / 9);
-    else acc = -Math.sign(R.speed) * Math.min(Math.abs(R.speed) / dt, 2.2);
-    if (!hand || Math.abs(R.speed) > 1) acc -= clamp((hf - hb) / 2.7, -0.8, 0.8) * 9.8; // uphill slows, downhill pulls; the handbrake holds it still
+    if (hand) acc = stop(BRAKE);
+    else if (gas > 0.1) acc = was < -0.5 ? BRAKE * gas : 8.5 * gas * (1 - (was / (c.run ? 46 : 40)) ** 2); // the pull fades near the top speed
+    else if (gas < -0.1) acc = was > 0.5 ? BRAKE * gas : 5 * gas * (1 + was / 11);
+    else acc = stop(1.2 + 0.0015 * v * v); // rolling and the air
+    if (!hand || v > 1) acc -= clamp((hf - hb) / 2.7, -0.8, 0.8) * 9.8; // uphill slows, downhill pulls; the handbrake holds it still
   }
-  if (wet) R.speed *= Math.exp(-dt * 3);
-  R.speed = clamp(R.speed + acc * dt, -10, 36);
-  R.steer += (turn * 0.55 * (1 - Math.min(0.6, Math.abs(R.speed) / 40)) - R.steer) * Math.min(1, dt * 6);
-  if (on) R.yaw -= R.speed * Math.tan(R.steer) / 2.7 * dt;
-  const ox = p.x, oz = p.z, oy = p.y;
-  p.x += Math.sin(R.yaw) * R.speed * dt; p.z += Math.cos(R.yaw) * R.speed * dt;
+  if (wet) { R.speed *= Math.exp(-dt * 3); R.slip *= Math.exp(-dt * 3); }
+  R.speed = clamp(R.speed + acc * dt, -11, 46);
+  const want = turn * 0.6 / (1 + v / 35);
+  R.steer += (want - R.steer) * ease(turn ? 7 : 10, dt);
+  if (on) { // the nose turns as fast as the tyres allow; the handbrake lets the tail come round
+    const most = (hand && c ? 1.7 : 1) * GRIP / Math.max(3, Math.abs(R.speed)), dy = -clamp(R.speed * Math.tan(R.steer) / 2.7, -most, most) * dt, cy = Math.cos(dy), sy = Math.sin(dy), f = R.speed;
+    R.yaw += dy; R.speed = f * cy + R.slip * sy; R.slip = R.slip * cy - f * sy;
+    R.slip -= Math.sign(R.slip) * Math.min(Math.abs(R.slip), (hand && c ? 4 : GRIP * 1.3) * dt);
+    R.turning = dy / dt;
+  } else R.turning = 0;
+  const ox = p.x, oz = p.z, oy = p.y, sin = Math.sin(R.yaw), cos = Math.cos(R.yaw), V = R.vel;
+  V.set(sin * R.speed + cos * R.slip, 0, cos * R.speed - sin * R.slip);
+  p.x += V.x * dt; p.z += V.z * dt;
   let bump = 0;
   for (const [x, z, r] of R.T.rings) { // walls and trees push it back
-    _a.set(p.x + Math.sin(R.yaw) * z + Math.cos(R.yaw) * x, p.y + 0.3, p.z + Math.cos(R.yaw) * z - Math.sin(R.yaw) * x); _b.copy(_a);
+    _a.set(p.x + sin * z + cos * x, p.y + 0.3, p.z + cos * z - sin * x); _b.copy(_a);
     if (Math.abs(R.speed) > 5) world.ram(_a, r + 0.2);
     world.push(_b, r, 1.2);
     const dx = _b.x - _a.x, dz = _b.z - _a.z;
-    if (dx || dz) { p.x += dx; p.z += dz; bump = Math.max(bump, Math.abs(R.speed)); }
+    if (!dx && !dz) continue;
+    p.x += dx; p.z += dz; bump = Math.max(bump, bounce(V, dx, dz));
+    R.yaw += clamp((dx * cos - dz * sin) * z * 0.25, -0.08, 0.08); // a knock on a corner swings it away
   }
-  if (world.floor(p.x, p.z, oy + 0.8) - oy > 0.8) { p.x = ox; p.z = oz; bump = Math.max(bump, Math.abs(R.speed)); } // a step too high: like a wall
-  if (bump) R.speed *= -0.25;
+  if (world.floor(p.x, p.z, oy + 0.8) - oy > Math.max(0.8, Math.hypot(p.x - ox, p.z - oz))) { p.x = ox; p.z = oz; bump = Math.max(bump, Math.abs(R.speed)); V.multiplyScalar(-0.25); } // a step too high: like a wall
+  if (bump) { R.speed = V.x * sin + V.z * cos; R.slip = V.x * cos - V.z * sin; }
   const floor = world.floor(p.x, p.z, p.y + 0.8);
   let fall = 0;
   if (p.y > floor + 0.05) { R.vy -= 17 * dt; p.y += R.vy * dt; } // over a crest, or off a ledge
-  if (p.y <= floor + 0.05) { fall = Math.max(0, -R.vy - 9); p.y = floor; R.vy = 0; }
-  R.pitch += (-Math.atan2(hf - hb, 2.7) - R.pitch) * Math.min(1, dt * 8);
-  R.roll += (Math.atan2(hl - hr, 1.8) - R.roll) * Math.min(1, dt * 8);
-  R.vel.set(Math.sin(R.yaw) * R.speed, R.vy, Math.cos(R.yaw) * R.speed);
+  if (p.y <= floor + 0.05) { fall = Math.max(0, -R.vy - 9); p.y = floor; R.vy = clamp((floor - oy) / dt, -6, 6); } // a fast crest throws it
+  // the body on its springs: the nose dips under the brakes and lifts with the gas, and it leans out of a turn
+  const gp = -Math.atan2(hf - hb, 2.7) - clamp(acc, -BRAKE, BRAKE) * 0.006, gr = Math.atan2(hl - hr, 1.8) + clamp(R.turning * R.speed, -GRIP, GRIP) * 0.009;
+  const h = Math.min(dt, 1 / 30);
+  R.pv += ((gp - R.pitch) * 90 - R.pv * 12) * h; R.pitch += R.pv * h;
+  R.rv += ((gr - R.roll) * 90 - R.rv * 12) * h; R.roll += R.rv * h;
+  V.y = R.vy;
   wheelsAt(R.mesh.userData, R.speed / 0.42 * dt, R.steer);
   R.mesh.userData.steer.rotation.y = -R.steer * 3;
   place(R);
@@ -771,28 +795,34 @@ export function sail(R, dt, c, world) {
 }
 
 // The helicopter flies where the pilot looks: forward, back and to the sides, up with jump, down with crouch.
+// It tips the way it wants to go and builds up speed; let go and it brakes itself to a hover.
 export function fly(R, dt, c, P, world) {
-  const p = R.pos, v = R.vel, on = !!c;
-  R.spin += ((on ? 1 : R.landed ? 0 : 0.6) - R.spin) * Math.min(1, dt * (on ? 0.9 : 0.3)); // the rotor takes a while to come up to speed
-  let tx = 0, tz = 0, ty = R.landed ? 0 : -4;
+  const p = R.pos, v = R.vel, on = !!c, was = R.landed;
+  R.spin += ((on ? 1 : R.landed ? 0 : 0.6) - R.spin) * ease(on ? 0.6 : 0.3, dt); // the rotor takes a while to come up to speed
+  const low = p.y - world.floor(p.x, p.z, p.y + 0.6);
+  let tx = 0, tz = 0, ty = R.landed ? 0 : -4, most = 4;
   if (on && R.spin > 0.75) {
-    R.yaw += wrap(P.yaw - R.yaw) * Math.min(1, dt * 1.8);
-    const top = R.landed ? 4 : c.run ? 68 : 46;
-    tx = c.mx * top; tz = c.mz * top; ty = (c.up ? 11 : 0) - (c.down ? 9 : 0);
+    R.yaw += clamp(wrap(P.yaw - R.yaw) * 2.6, -1.9, 1.9) * dt;
+    const top = R.landed ? 4 : c.run ? 70 : 50;
+    tx = c.mx * top; tz = c.mz * top; ty = (c.up ? 13 : 0) - (c.down ? Math.min(12, 4 + low * 0.5) : 0); // it eases off near the ground
+    most = 13;
   }
-  v.x += (tx - v.x) * Math.min(1, dt * 0.9); v.z += (tz - v.z) * Math.min(1, dt * 0.9); v.y += (ty - v.y) * Math.min(1, dt * 1.6);
+  let ax = (tx - v.x) * 1.1, az = (tz - v.z) * 1.1;
+  const k = Math.min(1, most / (Math.hypot(ax, az) || 1));
+  R.ax += (ax * k - R.ax) * ease(3.5, dt); R.az += (az * k - R.az) * ease(3.5, dt); // tipping over takes a moment
+  v.x += R.ax * dt; v.z += R.az * dt; v.y += clamp((ty - v.y) * 2.2, -10, 10) * dt;
   if (R.spin < 0.5 && !R.landed) v.y -= 9.8 * dt * (1 - R.spin * 2); // no lift: it drops
   p.addScaledVector(v, dt);
   let hit = 0;
   _a.set(p.x, p.y + 1.2, p.z); _b.copy(_a); world.push(_b, 2.2, 2.2);
-  if (_b.x !== _a.x || _b.z !== _a.z) { p.x += _b.x - _a.x; p.z += _b.z - _a.z; hit = Math.hypot(v.x, v.z); v.x *= -0.3; v.z *= -0.3; }
+  if (_b.x !== _a.x || _b.z !== _a.z) { p.x += _b.x - _a.x; p.z += _b.z - _a.z; hit = bounce(v, _b.x - _a.x, _b.z - _a.z); }
   const g = world.floor(p.x, p.z, p.y + 0.6);
-  if (p.y < g) { hit = Math.max(hit, -v.y); p.y = g; v.y = Math.max(0, v.y); v.x *= 0.5; v.z *= 0.5; }
+  if (p.y < g) { hit = Math.max(hit, -v.y, was ? 0 : Math.hypot(v.x, v.z) * 0.5); p.y = g; v.y = Math.max(0, v.y); v.x *= 0.5; v.z *= 0.5; R.ax = R.az = 0; } // a fast skid on to the ground hurts too
   p.y = Math.min(p.y, g + 420);
   R.landed = p.y - g < 0.12;
-  const fwd = Math.sin(R.yaw) * v.x + Math.cos(R.yaw) * v.z, side = Math.cos(R.yaw) * v.x - Math.sin(R.yaw) * v.z;
-  R.pitch += (clamp(fwd * 0.006, -0.35, 0.35) * (R.landed ? 0 : 1) - R.pitch) * Math.min(1, dt * 3); // nose down going forward, banking into the sideways drift
-  R.roll += (clamp(-side * 0.012, -0.4, 0.4) * (R.landed ? 0 : 1) - R.roll) * Math.min(1, dt * 3);
+  const s = Math.sin(R.yaw), co = Math.cos(R.yaw), flat = R.landed ? 0 : 1;
+  R.pitch += (clamp(Math.atan((s * R.ax + co * R.az) / 9.8) * 0.6 + (s * v.x + co * v.z) * 0.003, -0.45, 0.45) * flat - R.pitch) * ease(4, dt); // nose down going forward
+  R.roll += (clamp(-Math.atan((co * R.ax - s * R.az) / 9.8) * 0.8 - (co * v.x - s * v.z) * 0.003, -0.6, 0.6) * flat - R.roll) * ease(4, dt); // banked into the turn
   R.speed = Math.hypot(v.x, v.z);
   const u = R.mesh.userData;
   u.rotor.rotation.y += dt * 28 * R.spin; u.tail.rotation.x += dt * 50 * R.spin; u.disc.visible = R.spin > 0.6;
