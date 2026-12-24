@@ -681,4 +681,41 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   assert(wrong > 100);
   console.log(`lessons: ${taught} moves taught, every claim checked`);
 }
+
+// Relayed connections: every message arrives once and in order over relays that lose, repeat and damage things, and none can be read on the way.
+{
+  const subs = [], passing = [];
+  globalThis.WebSocket = class {
+    readyState = 0;
+    constructor() { setTimeout(() => { this.readyState = 1; this.onopen(); }); }
+    send(text) {
+      const [kind, a, b] = JSON.parse(text);
+      if (kind === 'REQ') subs.push([this, a, b['#x'][0]]);
+      if (kind !== 'EVENT') return;
+      passing.push(atob(a.content));
+      for (const [ws, id, topic] of subs) if (a.tags[0][1] === topic && Math.random() < 0.15) {
+        const bad = Math.random() < 0.2 ? { ...a, id: a.id + 'x', content: btoa(atob(a.content).slice(0, -1) + '?') } : a;
+        for (const e of [bad, a]) setTimeout(() => ws.readyState === 1 && ws.onmessage({ data: JSON.stringify(['EVENT', id, e]) }), Math.random() * 30);
+      }
+    }
+    close() { this.readyState = 3; }
+  };
+  const { RelayConnection } = await import('./js/relay.js');
+  const a = new RelayConnection(), b = new RelayConnection(), got = [];
+  const channel = a.createDataChannel(), opened = new Promise(done => { channel.onopen = done; });
+  b.ondatachannel = e => { e.channel.onmessage = m => got.push(new TextDecoder().decode(m.data)); };
+  await a.setLocalDescription();
+  await b.setRemoteDescription(a.localDescription);
+  await b.setLocalDescription();
+  await a.setRemoteDescription(b.localDescription);
+  await opened;
+  const said = Array.from({ length: 40 }, (_, i) => `secret ${i} ` + 'x'.repeat(i * 50));
+  for (const s of said) { channel.send(new TextEncoder().encode(s)); await new Promise(done => setTimeout(done, 5)); }
+  for (let i = 0; i < 300 && got.length < said.length; i++) await new Promise(done => setTimeout(done, 50));
+  assert.deepEqual(got, said);
+  assert(!passing.some(p => p.includes('secret')));
+  a.close();
+  for (let i = 0; i < 20 && b.connectionState !== 'closed'; i++) await new Promise(done => setTimeout(done, 50));
+  b.close();
+}
 console.log('all ok');

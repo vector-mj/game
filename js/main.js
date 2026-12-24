@@ -621,7 +621,7 @@ async function joinTable(id, code, hostUser) {
     },
     error(code) {
       if (code === 'room-full') status('This table is full', 'Ask your friend to open another one.');
-      if (code === 'peer-connect-failed') status('Couldn’t connect', 'One of your networks blocks direct connections. Try mobile data or another Wi-Fi.');
+      if (code === 'peer-connect-failed') status('Couldn’t connect', 'One of your networks blocks the game. Try mobile data, another Wi-Fi, or turn your VPN on or off.');
     },
   });
   if (g !== game) return net.close();
