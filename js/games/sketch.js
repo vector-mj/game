@@ -36,6 +36,9 @@ export function judge(text, word) { // 'right', 'near' or 'wrong'
   return names.some(n => apart(said, n) <= (n.length > 7 ? 2 : n.length > 3 ? 1 : 0)) ? 'near' : 'wrong';
 }
 
+export const gives = (s, text) => s.phase === 'draw' && s.word.split('/').map(plain).some(n => // the chat must not give the word away
+  (n.length > 4 && plain(text).includes(n)) || text.split(/[^\p{L}\p{N}\p{M}]+/u).some(w => [n, n + 's'].includes(plain(w))));
+
 const CHOOSE = 15, LOOK = 7, GONE = 10; // seconds to pick a word, to see how it ended, and for someone who lost the connection to come back
 const unused = {};
 function three({ words }, rng) { // no word comes back before its list runs out

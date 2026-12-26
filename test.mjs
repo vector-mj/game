@@ -718,4 +718,22 @@ console.log(`go: rules ok; computer beat random play by ${leads.join(' and ')} p
   for (let i = 0; i < 20 && b.connectionState !== 'closed'; i++) await new Promise(done => setTimeout(done, 50));
   b.close();
 }
+
+// Chat: tidy text, not too much at once, and the word being drawn stays secret
+{
+  const { tidyText, mayTalk } = await import('./js/chat.js');
+  assert.equal(tidyText('  hi \n there '), 'hi there');
+  for (const junk of [null, 5, {}, ['a'], '   ']) assert.equal(tidyText(junk), '');
+  assert.equal(tidyText('😀'.repeat(300)), '😀'.repeat(200));
+  const times = [];
+  for (let i = 0; i < 6; i++) assert(mayTalk(times, 6, 1000 + i));
+  assert(!mayTalk(times, 6, 2000));
+  assert(mayTalk(times, 6, 11000));
+  const s = { phase: 'draw', word: 'Bicycle/Bike' };
+  for (const text of ['bike', 'it is a BIKE!', 'b i c y c l e', 'two bikes']) assert(Sketch.gives(s, text), text);
+  for (const text of ['nice one', 'hiker', '😀', 'привет']) assert(!Sketch.gives(s, text), text);
+  assert(!Sketch.gives({ phase: 'draw', word: 'Ear' }, 'I hear you, dear'));
+  assert(!Sketch.gives({ ...s, phase: 'show' }, 'bike'));
+  assert(!Sketch.gives({ phase: 'pick', word: null }, 'bike'));
+}
 console.log('all ok');

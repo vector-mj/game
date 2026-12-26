@@ -21,6 +21,7 @@ import { goBoard, othelloBoard, on as boards } from './goban.js';
 import { paper, icon, MARKS } from './paper.js';
 import { chessBoard } from './chessboard.js';
 import { backgammonBoard } from './backgammonboard.js';
+import { chatBox, tidyText, mayTalk } from './chat.js';
 
 // A setting: [label, choices, usual choice, how to write one, when it applies, which choices fit the settings above it]. "players" is how many sit down; the rest go to the rules.
 const upTo = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -312,7 +313,7 @@ function drawStudio(g, v) {
   $('choose').hidden = !s.words;
   guess.hidden = !s.guesses;
   input.placeholder = s.tip;
-  if (s.guesses && typed) { input.value = ''; if (matchMedia('(pointer: fine)').matches && !sheetEl.open) input.focus(); }
+  if (s.guesses && typed) { input.value = ''; if (matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.focus(); }
   $('kit').hidden = !s.draws;
   if (Number(talk.dataset.round) !== v.round) { talk.replaceChildren(); talk.dataset.round = v.round; talk.dataset.last = 0; }
   for (const t of s.talk) if (t.id > talk.dataset.last) { talk.append(el('li', { className: t.is }, t.text)); talk.dataset.last = t.id; }
@@ -488,7 +489,7 @@ function drawResult(g) {
   sheet(
     el('h2', {}, title), el('p', {}, text),
     over && !g.host ? el('p', {}, `Waiting for ${g.seats[0].name} to start again.`) : button(over ? 'Play again' : 'Deal again', again, 'main'),
-    button('Leave the table', leave),
+    ...(g.net && !alone ? [chat.way()] : []), button('Leave the table', leave),
   );
 }
 
@@ -498,6 +499,19 @@ let nearby = null;
 fetch('lan.json').then(r => r.json()).then(j => { if (j.port) nearby = j; }, () => {});
 const inApp = () => !!nearby && ['127.0.0.1', 'localhost'].includes(location.hostname);
 const onWifi = () => !!nearby && !inApp(); // this page came from a friend's phone, so tables go through it
+
+// Chat: the host passes every message on, like the moves.
+const chat = chatBox(text => {
+  const g = game?.lesson?.paused ?? game;
+  if (g?.host) passChat(g, g.me, text); else g?.net?.send({ k: 'chat', text }, g.hostUser);
+}, () => sheetEl.open);
+function passChat(g, seat, said) { // host only
+  let text = tidyText(said);
+  if (!text || !mayTalk(g.seats[seat].spoke ??= [], 12)) return; // more than an honest player's own box lets through
+  if (g.state && g.engine.gives?.(g.state, text)) text = '•••';
+  g.seats.forEach(s => { if (s.user && !s.bot) g.net?.send({ k: 'chat', seat, text }, s.user); });
+  chat.add(g.seats[seat].name, text, seat === g.me);
+}
 
 async function hostTable(id, anyone = false, wifi = onWifi()) {
   const g = game = newGame(id, myRules(id), true), size = g.seats.length;
@@ -526,6 +540,7 @@ async function hostTable(id, anyone = false, wifi = onWifi()) {
         return;
       }
       const seat = g.seats.findIndex(s => s.user === user && !s.bot);
+      if (msg.k === 'chat' && seat >= 0) return passChat(g, seat, msg.text);
       if (msg.k === 'ink' && g.state && seat >= 0) return passOn(g, seat, msg.round, msg.ops);
       if (msg.k === 'move' && g.state && seat >= 0 && !act(g, seat, msg.move)) g.net.send(messageFor(g, seat), user);
     },
@@ -533,6 +548,7 @@ async function hostTable(id, anyone = false, wifi = onWifi()) {
   });
   if (g !== game) return net.close();
   g.net = net;
+  chat.reset(true);
   if (anyone) g.lobby = (await import('./net.js')).openLobby();
   changed();
 }
@@ -571,7 +587,7 @@ async function drawRoom(g, warning = '') {
     seatList(g),
     ...(g.people || g.wifi ? [] : [el('label', { className: 'check' }, open, el('span', {}, 'Let anyone join', el('small', {}, 'Lists your table under “Join an open table” for everyone.')))]), // strangers couldn't talk to each other
     el('p', { className: 'fine' }, describe(g.id, g.rules)),
-    go, share, button('Leave the table', leave),
+    go, share, ...(g.seats.some(s => s.user) ? [chat.way()] : []), button('Leave the table', leave),
   );
 }
 const advertise = g => g.lobby?.post({ game: g.id, code: g.code, host: g.net.me, name: myName(), free: g.seats.filter(s => s.bot).length });
@@ -603,6 +619,11 @@ async function joinTable(id, code, hostUser) {
         if (g.engine.readable?.(msg.ops, 1e5) && !takeInk(g, msg) && Date.now() - asked > 1500) { asked = Date.now(); hello(); } // the host then sends all of it
         return;
       }
+      if (msg.k === 'chat') {
+        const text = tidyText(msg.text), from = g.seats[msg.seat];
+        if (from && text) chat.add(from.name, text, msg.seat === g.me);
+        return;
+      }
       if (msg.k !== 'table' || !Array.isArray(msg.seats) || !msg.seats[msg.me]) return;
       g.seats = msg.seats.map(s => ({ name: clean(s.name), bot: !!s.bot }));
       g.me = msg.me;
@@ -616,7 +637,7 @@ async function joinTable(id, code, hostUser) {
       }
       later(g, () => {
         g.view = null;
-        sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), el('p', { className: 'fine' }, describe(id, g.rules)), button('Leave the table', leave));
+        sheet(el('h2', {}, g.title), el('p', {}, `Waiting for ${g.seats[0].name} to start.`), seatList(g), el('p', { className: 'fine' }, describe(id, g.rules)), chat.way(), button('Leave the table', leave));
       });
     },
     error(code) {
@@ -626,6 +647,7 @@ async function joinTable(id, code, hostUser) {
   });
   if (g !== game) return net.close();
   g.net = net;
+  chat.reset(true);
   hello();
 }
 
@@ -670,8 +692,8 @@ addEventListener('beforeunload', e => { const g = game?.lesson?.paused ?? game; 
 
 // ---------- catalog and menus ----------
 const sheetEl = $('sheet');
-function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) sheetEl.showModal(); }
-function closeSheet() { if (sheetEl.open) sheetEl.close(); }
+function sheet(...kids) { sheetEl.replaceChildren(...kids); if (!sheetEl.open) chat.over(() => sheetEl.showModal()); }
+function closeSheet() { if (sheetEl.open) chat.over(() => sheetEl.close()); }
 sheetEl.addEventListener('cancel', e => { if (game && !game.view) e.preventDefault(); }); // Escape must not strand you in a waiting room
 
 // The front page: a shelf for each kind of game. A new kind is one more line here, and each game a cover in assets/covers.
@@ -684,6 +706,7 @@ $('shelves').replaceChildren(...SHELVES.map(([kind, ids]) => el('section', {}, e
 
 function catalog() {
   game = null;
+  chat.reset(false);
   closeCoach();
   $('front').hidden = false;
   $('studio').hidden = true;
